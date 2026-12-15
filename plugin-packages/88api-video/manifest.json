@@ -1,0 +1,425 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "88api-video",
+  "name": "88API Video",
+  "version": "1.0.0",
+  "author": "88API / 影策",
+  "description": "88API 视频生成协议，支持参考图、首尾帧和兼容模式的结果下载。",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "88api-video",
+        "label": "88API 视频生成",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://88api.ai",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "videoReferences": {
+          "layout": "images",
+          "token": "@图片{n}"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "88API 视频模型 ID，输出档位由模型版本决定。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "视频提示词。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "images / metadata.firstFrame / metadata.lastFrame",
+            "description": "普通参考图、首帧和尾帧；模型可按角色自行筛选。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": false,
+            "mapping": "metadata.referenceVideos",
+            "description": "参考视频，使用公网 HTTP(S) 地址。"
+          },
+          {
+            "name": "audios",
+            "type": "media[]",
+            "required": false,
+            "mapping": "metadata.referenceAudios",
+            "description": "参考音频，使用公网 HTTP(S) 地址。"
+          },
+          {
+            "name": "duration",
+            "type": "integer",
+            "required": false,
+            "mapping": "seconds",
+            "description": "视频时长秒数。"
+          },
+          {
+            "name": "generateAudio",
+            "type": "boolean",
+            "required": false,
+            "mapping": "generate_audio",
+            "description": "支持原生音频的视频模型可发送。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "provider-specific fields",
+            "description": "高级请求字段。"
+          }
+        ],
+        "requestBindings": [
+          {
+            "name": "referenceImages",
+            "value": {
+              "$map": {
+                "from": {
+                  "$filter": {
+                    "from": {
+                      "$sortByOrder": {
+                        "$ref": "request.images"
+                      }
+                    },
+                    "as": "media",
+                    "where": {
+                      "$not": {
+                        "$in": [
+                          {
+                            "$ref": "media.role"
+                          },
+                          [
+                            "first_frame",
+                            "last_frame",
+                            "mask"
+                          ]
+                        ]
+                      }
+                    }
+                  }
+                },
+                "as": "media",
+                "in": {
+                  "$ref": "media.url"
+                }
+              }
+            }
+          },
+          {
+            "name": "firstFrame",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.88api-video.firstFrame"
+                },
+                {
+                  "$first": {
+                    "$map": {
+                      "from": {
+                        "$filter": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.images"
+                            }
+                          },
+                          "as": "media",
+                          "where": {
+                            "$eq": [
+                              {
+                                "$ref": "media.role"
+                              },
+                              "first_frame"
+                            ]
+                          }
+                        }
+                      },
+                      "as": "media",
+                      "in": {
+                        "$ref": "media.url"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "lastFrame",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.88api-video.lastFrame"
+                },
+                {
+                  "$first": {
+                    "$map": {
+                      "from": {
+                        "$filter": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.images"
+                            }
+                          },
+                          "as": "media",
+                          "where": {
+                            "$eq": [
+                              {
+                                "$ref": "media.role"
+                              },
+                              "last_frame"
+                            ]
+                          }
+                        }
+                      },
+                      "as": "media",
+                      "in": {
+                        "$ref": "media.url"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "referenceVideos",
+            "value": {
+              "$map": {
+                "from": {
+                  "$sortByOrder": {
+                    "$ref": "request.videos"
+                  }
+                },
+                "as": "media",
+                "in": {
+                  "$ref": "media.url"
+                }
+              }
+            }
+          },
+          {
+            "name": "referenceAudios",
+            "value": {
+              "$map": {
+                "from": {
+                  "$sortByOrder": {
+                    "$ref": "request.audios"
+                  }
+                },
+                "as": "media",
+                "in": {
+                  "$ref": "media.url"
+                }
+              }
+            }
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$trim": {
+                      "$ref": "request.model"
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请填写 88API 视频模型 ID"
+          },
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$trim": {
+                      "$ref": "request.prompt"
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请填写视频提示词"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/videos",
+          "contentType": "application/json",
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "prompt": {
+              "$ref": "request.prompt"
+            },
+            "seconds": {
+              "$omitEmpty": {
+                "$coalesce": [
+                  {
+                    "$ref": "request.output.duration"
+                  },
+                  {
+                    "$ref": "request.duration"
+                  }
+                ]
+              }
+            },
+            "images": {
+              "$omitEmpty": {
+                "$ref": "bindings.referenceImages"
+              }
+            },
+            "generate_audio": {
+              "$omitEmpty": {
+                "$ref": "request.generateAudio"
+              }
+            },
+            "negative_prompt": {
+              "$omitEmpty": {
+                "$ref": "request.providerOptions.88api-video.negativePrompt"
+              }
+            },
+            "metadata": {
+              "$omitEmpty": {
+                "firstFrame": {
+                  "$omitEmpty": {
+                    "$ref": "bindings.firstFrame"
+                  }
+                },
+                "lastFrame": {
+                  "$omitEmpty": {
+                    "$ref": "bindings.lastFrame"
+                  }
+                },
+                "referenceVideos": {
+                  "$omitEmpty": {
+                    "$ref": "bindings.referenceVideos"
+                  }
+                },
+                "referenceAudios": {
+                  "$omitEmpty": {
+                    "$ref": "bindings.referenceAudios"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}",
+          "contentType": "application/json"
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}/content",
+          "headers": {
+            "Accept": "video/mp4"
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.id"
+              },
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "response.data.id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              {
+                "$ref": "response.data.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.message"
+              }
+            ]
+          },
+          "videos": {
+            "$coalesce": [
+              {
+                "$ref": "response.video_url"
+              },
+              {
+                "$ref": "response.url"
+              },
+              {
+                "$ref": "response.data.video_url"
+              },
+              {
+                "$ref": "response.data.url"
+              },
+              {
+                "$ref": "response.output.url"
+              }
+            ]
+          },
+          "errorPaths": [
+            "error.code",
+            "code"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  },
+  "documentation": "# 88API Video\n\n88API 视频生成协议。模型支持的标准字段会发送 `seconds`、`images` 和\n`generate_audio`；首尾帧、参考视频与参考音频放在 `metadata`，兼容 88API\n不同视频模型的参数结构。结果无直链时从 `/v1/videos/{taskId}/content` 下载。\n\n---\n\n# 88API Video Interface\n\n- Provider ID：`88api-video`\n- 能力：`video`\n- 鉴权：Bearer API Key\n- 创建：`POST /v1/videos`\n- 查询：`GET /v1/videos/{taskId}`\n- 内容：`GET /v1/videos/{taskId}/content`\n\n普通参考图写入 `images`。首帧和尾帧写入 `metadata.firstFrame` 与\n`metadata.lastFrame`。参考视频和音频分别写入 `metadata.referenceVideos` 与\n`metadata.referenceAudios`。参考媒体必须是 88API 可访问的公网地址。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"88api-video\",\n  \"name\": \"88API Video\",\n  \"version\": \"1.0.0\",\n  \"author\": \"88API / 影策\",\n  \"description\": \"88API 视频生成协议，支持参考图、首尾帧和兼容模式的结果下载。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"88api-video\",\n        \"label\": \"88API 视频生成\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://88api.ai\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"videoReferences\": {\n          \"layout\": \"images\",\n          \"token\": \"@图片{n}\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"88API 视频模型 ID，输出档位由模型版本决定。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"视频提示词。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"images / metadata.firstFrame / metadata.lastFrame\",\n            \"description\": \"普通参考图、首帧和尾帧；模型可按角色自行筛选。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"metadata.referenceVideos\",\n            \"description\": \"参考视频，使用公网 HTTP(S) 地址。\"\n          },\n          {\n            \"name\": \"audios\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"metadata.referenceAudios\",\n            \"description\": \"参考音频，使用公网 HTTP(S) 地址。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"seconds\",\n            \"description\": \"视频时长秒数。\"\n          },\n          {\n            \"name\": \"generateAudio\",\n            \"type\": \"boolean\",\n            \"required\": false,\n            \"mapping\": \"generate_audio\",\n            \"description\": \"支持原生音频的视频模型可发送。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"provider-specific fields\",\n            \"description\": \"高级请求字段。\"\n          }\n        ],\n        \"requestBindings\": [\n          {\n            \"name\": \"referenceImages\",\n            \"value\": {\n              \"$map\": {\n                \"from\": {\n                  \"$filter\": {\n                    \"from\": {\n                      \"$sortByOrder\": {\n                        \"$ref\": \"request.images\"\n                      }\n                    },\n                    \"as\": \"media\",\n                    \"where\": {\n                      \"$not\": {\n                        \"$in\": [\n                          {\n                            \"$ref\": \"media.role\"\n                          },\n                          [\n                            \"first_frame\",\n                            \"last_frame\",\n                            \"mask\"\n                          ]\n                        ]\n                      }\n                    }\n                  }\n                },\n                \"as\": \"media\",\n                \"in\": {\n                  \"$ref\": \"media.url\"\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"firstFrame\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.providerOptions.88api-video.firstFrame\"\n                },\n                {\n                  \"$first\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$filter\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.images\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"where\": {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"media.role\"\n                              },\n                              \"first_frame\"\n                            ]\n                          }\n                        }\n                      },\n                      \"as\": \"media\",\n                      \"in\": {\n                        \"$ref\": \"media.url\"\n                      }\n                    }\n                  }\n                }\n              ]\n            }\n          },\n          {\n            \"name\": \"lastFrame\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.providerOptions.88api-video.lastFrame\"\n                },\n                {\n                  \"$first\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$filter\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.images\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"where\": {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"media.role\"\n                              },\n                              \"last_frame\"\n                            ]\n                          }\n                        }\n                      },\n                      \"as\": \"media\",\n                      \"in\": {\n                        \"$ref\": \"media.url\"\n                      }\n                    }\n                  }\n                }\n              ]\n            }\n          },\n          {\n            \"name\": \"referenceVideos\",\n            \"value\": {\n              \"$map\": {\n                \"from\": {\n                  \"$sortByOrder\": {\n                    \"$ref\": \"request.videos\"\n                  }\n                },\n                \"as\": \"media\",\n                \"in\": {\n                  \"$ref\": \"media.url\"\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"referenceAudios\",\n            \"value\": {\n              \"$map\": {\n                \"from\": {\n                  \"$sortByOrder\": {\n                    \"$ref\": \"request.audios\"\n                  }\n                },\n                \"as\": \"media\",\n                \"in\": {\n                  \"$ref\": \"media.url\"\n                }\n              }\n            }\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$gt\": [\n                {\n                  \"$len\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.model\"\n                    }\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"请填写 88API 视频模型 ID\"\n          },\n          {\n            \"assert\": {\n              \"$gt\": [\n                {\n                  \"$len\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.prompt\"\n                    }\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"请填写视频提示词\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/videos\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"prompt\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"seconds\": {\n              \"$omitEmpty\": {\n                \"$coalesce\": [\n                  {\n                    \"$ref\": \"request.output.duration\"\n                  },\n                  {\n                    \"$ref\": \"request.duration\"\n                  }\n                ]\n              }\n            },\n            \"images\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"bindings.referenceImages\"\n              }\n            },\n            \"generate_audio\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"request.generateAudio\"\n              }\n            },\n            \"negative_prompt\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"request.providerOptions.88api-video.negativePrompt\"\n              }\n            },\n            \"metadata\": {\n              \"$omitEmpty\": {\n                \"firstFrame\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"bindings.firstFrame\"\n                  }\n                },\n                \"lastFrame\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"bindings.lastFrame\"\n                  }\n                },\n                \"referenceVideos\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"bindings.referenceVideos\"\n                  }\n                },\n                \"referenceAudios\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"bindings.referenceAudios\"\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/videos/{{taskId}}\",\n          \"contentType\": \"application/json\"\n        },\n        \"result\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/videos/{{taskId}}/content\",\n          \"headers\": {\n            \"Accept\": \"video/mp4\"\n          }\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.id\"\n              },\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.status\"\n              },\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              }\n            ]\n          },\n          \"videos\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.video_url\"\n              },\n              {\n                \"$ref\": \"response.url\"\n              },\n              {\n                \"$ref\": \"response.data.video_url\"\n              },\n              {\n                \"$ref\": \"response.data.url\"\n              },\n              {\n                \"$ref\": \"response.output.url\"\n              }\n            ]\n          },\n          \"errorPaths\": [\n            \"error.code\",\n            \"code\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}

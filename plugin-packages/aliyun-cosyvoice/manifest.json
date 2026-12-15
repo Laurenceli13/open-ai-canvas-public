@@ -1,0 +1,142 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "aliyun-cosyvoice",
+  "name": "阿里云 CosyVoice",
+  "version": "1.0.0",
+  "author": "Alibaba Cloud / 影策",
+  "description": "阿里云百炼 CosyVoice 官方 WebSocket 双向流语音合成协议。",
+  "runtime": {
+    "backend": "host:aliyun-cosyvoice"
+  },
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "百炼 API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "aliyun-cosyvoice",
+        "label": "阿里云 CosyVoice",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://cn-beijing.maas.aliyuncs.com",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "payload.model",
+            "description": "CosyVoice 模型 ID，例如 cosyvoice-v3-flash。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "continue-task.payload.input.text",
+            "description": "待合成文本，按 1000 字分片发送。"
+          },
+          {
+            "name": "audioVoice",
+            "type": "string",
+            "required": false,
+            "mapping": "payload.parameters.voice",
+            "description": "官方音色 ID，默认 longanyang。"
+          },
+          {
+            "name": "audioFormat",
+            "type": "string",
+            "required": false,
+            "mapping": "payload.parameters.format",
+            "description": "输出格式：mp3 或 wav。"
+          },
+          {
+            "name": "audioSpeed",
+            "type": "number",
+            "required": false,
+            "mapping": "payload.parameters.rate",
+            "description": "语速倍率，支持 0.5-2。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api-ws/v1/inference",
+          "contentType": "application/json",
+          "body": {
+            "header": {
+              "action": "run-task",
+              "task_id": {
+                "$ref": "request.extra.idempotencyKey"
+              },
+              "streaming": "duplex"
+            },
+            "payload": {
+              "task_group": "audio",
+              "task": "tts",
+              "function": "SpeechSynthesizer",
+              "model": {
+                "$ref": "request.model"
+              },
+              "parameters": {
+                "text_type": "PlainText",
+                "voice": {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.extra.audioVoice"
+                    },
+                    "longanyang"
+                  ]
+                },
+                "format": {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.extra.audioFormat"
+                    },
+                    "mp3"
+                  ]
+                },
+                "sample_rate": 24000,
+                "volume": 50,
+                "rate": 1,
+                "pitch": 1,
+                "enable_ssml": false
+              },
+              "input": {}
+            }
+          }
+        },
+        "response": {
+          "status": "succeeded",
+          "errorPaths": [
+            "header.error_message"
+          ],
+          "messagePaths": [
+            "header.error_message"
+          ]
+        }
+      }
+    ]
+  },
+  "documentation": "# 阿里云 CosyVoice\n\n阿里云百炼 CosyVoice 官方 WebSocket 直连协议，使用百炼 API Key 和北京或新加坡业务空间专属域名。适用于管理员系统渠道。\n\n完整接口见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# 阿里云 CosyVoice 接口\n\n## 协议\n\n- 插件 ID：`aliyun-cosyvoice`。\n- Provider ID：`aliyun-cosyvoice`。\n- 能力：`audio`。\n- 默认 Base URL：`https://cn-beijing.maas.aliyuncs.com`。\n- 鉴权：`Authorization: Bearer <API Key>`，API Key 必须与所选业务空间地域一致。\n- 创建：WebSocket `wss://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference` 或 `wss://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference`。\n- 模型：`cosyvoice-v3-flash`。\n- 业务空间 ID：在渠道自定义请求头中配置 `X-DashScope-WorkSpace`。\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | 百炼 API Key |\n| `X-DashScope-WorkSpace` | header | 是 | 百炼业务空间 ID，填写在渠道请求头中 |\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `payload.model` | CosyVoice 模型 ID。 |\n| `prompt` | string | 是 | `continue-task.payload.input.text` | 待合成文本，按 1000 字分片发送。 |\n| `audioVoice` | string | 否 | `payload.parameters.voice` | 官方音色 ID，默认 `longanyang`。 |\n| `audioFormat` | string | 否 | `payload.parameters.format` | `mp3` 或 `wav`，默认 `mp3`。 |\n| `audioSpeed` | number | 否 | `payload.parameters.rate` | 语速倍率，支持 0.5-2。 |\n\n## 响应与错误\n\n客户端依次发送 `run-task`、一个或多个 `continue-task`、`finish-task`，接收二进制音频流并累加。`task-finished` 后返回完整音频；`task-failed` 读取 `header.error_message`，握手失败、超时或空音频均按失败处理。临时音频由宿主持久化，不依赖上游短期链接。\n\n## 兼容边界\n\n该协议只实现阿里云百炼 CosyVoice WebSocket 实时语音合成。北京和新加坡均使用对应地域的业务空间专属域名。每个任务生成独立 `task_id`；同一任务的三类事件使用同一 ID。官方文档说明可通过 WebSocket 复用连接提高效率，当前每次生成使用独立连接以保证任务隔离。\n\n依据：[阿里云 CosyVoice WebSocket API](https://help.aliyun.com/zh/model-studio/cosyvoice-websocket-api)。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"aliyun-cosyvoice\",\n  \"name\": \"阿里云 CosyVoice\",\n  \"version\": \"1.0.0\",\n  \"author\": \"Alibaba Cloud / 影策\",\n  \"description\": \"阿里云百炼 CosyVoice 官方 WebSocket 双向流语音合成协议。\",\n  \"runtime\": {\n    \"backend\": \"host:aliyun-cosyvoice\"\n  },\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"百炼 API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"aliyun-cosyvoice\",\n        \"label\": \"阿里云 CosyVoice\",\n        \"capabilities\": [\n          \"audio\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://cn-beijing.maas.aliyuncs.com\",\n        \"requiresPublicMediaUrls\": false,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"payload.model\",\n            \"description\": \"CosyVoice 模型 ID，例如 cosyvoice-v3-flash。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"continue-task.payload.input.text\",\n            \"description\": \"待合成文本，按 1000 字分片发送。\"\n          },\n          {\n            \"name\": \"audioVoice\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"payload.parameters.voice\",\n            \"description\": \"官方音色 ID，默认 longanyang。\"\n          },\n          {\n            \"name\": \"audioFormat\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"payload.parameters.format\",\n            \"description\": \"输出格式：mp3 或 wav。\"\n          },\n          {\n            \"name\": \"audioSpeed\",\n            \"type\": \"number\",\n            \"required\": false,\n            \"mapping\": \"payload.parameters.rate\",\n            \"description\": \"语速倍率，支持 0.5-2。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api-ws/v1/inference\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"header\": {\n              \"action\": \"run-task\",\n              \"task_id\": {\n                \"$ref\": \"request.extra.idempotencyKey\"\n              },\n              \"streaming\": \"duplex\"\n            },\n            \"payload\": {\n              \"task_group\": \"audio\",\n              \"task\": \"tts\",\n              \"function\": \"SpeechSynthesizer\",\n              \"model\": {\n                \"$ref\": \"request.model\"\n              },\n              \"parameters\": {\n                \"text_type\": \"PlainText\",\n                \"voice\": {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.extra.audioVoice\"\n                    },\n                    \"longanyang\"\n                  ]\n                },\n                \"format\": {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.extra.audioFormat\"\n                    },\n                    \"mp3\"\n                  ]\n                },\n                \"sample_rate\": 24000,\n                \"volume\": 50,\n                \"rate\": 1,\n                \"pitch\": 1,\n                \"enable_ssml\": false\n              },\n              \"input\": {}\n            }\n          }\n        },\n        \"response\": {\n          \"status\": \"succeeded\",\n          \"errorPaths\": [\n            \"header.error_message\"\n          ],\n          \"messagePaths\": [\n            \"header.error_message\"\n          ]\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}
