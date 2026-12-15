@@ -1,0 +1,98 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "tokendance-image",
+  "name": "TokenDance Image",
+  "version": "1.0.0",
+  "author": "TokenDance / 影策",
+  "description": "TokenDance 图片协议，支持 OpenAI Images 与方舟 Seedream 模型线。",
+  "runtime": {
+    "backend": "host:tokendance-image"
+  },
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "tokendance-image",
+        "label": "TokenDance 图片",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://tokendance.space/gateway/v1",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "TokenDance 图片模型 ID。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "图片提示词。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "mapping": "image/images",
+            "description": "参考图或编辑源图。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "mapping": "size",
+            "description": "画幅比例或像素尺寸。"
+          },
+          {
+            "name": "quality",
+            "type": "string",
+            "mapping": "quality",
+            "description": "图片质量档。"
+          },
+          {
+            "name": "imageCount",
+            "type": "integer",
+            "mapping": "n",
+            "description": "生成张数。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "contentType": "application/json"
+        },
+        "response": {
+          "status": "succeeded"
+        }
+      }
+    ]
+  },
+  "documentation": "# TokenDance Image\n\nTokenDance 图片协议。普通图片模型使用 OpenAI Images 路径；Seedream、\nDoubao 和方舟图片模型切换到 `/ark/v3/images/generations`。参考图优先使用\nData URL 或公网 URL，多参考图按 OpenAI multipart edits 发送。\n\n---\n\n# TokenDance Image Interface\n\n- Provider ID：`tokendance-image`\n- 能力：`image`\n- 鉴权：Bearer API Key\n- 请求附带 `X-App-URL: https://infinite-canvas`\n- OpenAI 兼容模型：`POST /v1/images/generations` 或 `/v1/images/edits`\n- Seedream / Ark 模型：`POST /ark/v3/images/generations`\n\n响应读取 `data[].url` 或 `data[].b64_json`。余额不足、Key 失效和额度耗尽由\nTokenDance 的恢复响应头转换为可读错误。\n\n| 字段 | 说明 |\n| --- | --- |\n| `model` | 图片模型 ID |\n| `prompt` | 图片提示词 |\n| `images` | 参考图或编辑源图 |\n| `aspectRatio` | 画幅比例或像素尺寸 |\n| `quality` | 图片质量档 |\n| `imageCount` | 生成张数 |\n| `apiKey` | 渠道 API Key |\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"tokendance-image\",\n  \"name\": \"TokenDance Image\",\n  \"version\": \"1.0.0\",\n  \"author\": \"TokenDance / 影策\",\n  \"description\": \"TokenDance 图片协议，支持 OpenAI Images 与方舟 Seedream 模型线。\",\n  \"runtime\": {\n    \"backend\": \"host:tokendance-image\"\n  },\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"tokendance-image\",\n        \"label\": \"TokenDance 图片\",\n        \"capabilities\": [\n          \"image\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://tokendance.space/gateway/v1\",\n        \"requiresPublicMediaUrls\": false,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"TokenDance 图片模型 ID。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"图片提示词。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"mapping\": \"image/images\",\n            \"description\": \"参考图或编辑源图。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"mapping\": \"size\",\n            \"description\": \"画幅比例或像素尺寸。\"\n          },\n          {\n            \"name\": \"quality\",\n            \"type\": \"string\",\n            \"mapping\": \"quality\",\n            \"description\": \"图片质量档。\"\n          },\n          {\n            \"name\": \"imageCount\",\n            \"type\": \"integer\",\n            \"mapping\": \"n\",\n            \"description\": \"生成张数。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/images/generations\",\n          \"contentType\": \"application/json\"\n        },\n        \"response\": {\n          \"status\": \"succeeded\"\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}
