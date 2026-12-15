@@ -524,7 +524,7 @@ func (s *Service) queryPaymentOrder(ctx context.Context, order *model.PaymentOrd
 		return err
 	}
 	_ = config
-	result, err := provider.QueryOrder(ctx, values, payment.QueryRequest{MerchantOrderNo: order.MerchantOrderNo})
+	result, _, err := s.queryOrderWithCompatibleConfig(ctx, order, provider, values)
 	if errors.Is(err, payment.ErrOrderNotFound) {
 		_ = s.repo.RecordPaymentQuery(order.ID, "NOT_FOUND")
 		return nil
@@ -546,7 +546,8 @@ func (s *Service) closePaymentOrder(ctx context.Context, order *model.PaymentOrd
 		return err
 	}
 	queryNotFound := false
-	result, queryErr := provider.QueryOrder(ctx, values, payment.QueryRequest{MerchantOrderNo: order.MerchantOrderNo})
+	result, queryValues, queryErr := s.queryOrderWithCompatibleConfig(ctx, order, provider, values)
+	values = queryValues
 	if queryErr == nil {
 		if strings.TrimSpace(result.MerchantOrderNo) != order.MerchantOrderNo {
 			return repository.ErrPaymentEvidenceMismatch
@@ -581,7 +582,7 @@ func (s *Service) closePaymentOrder(ctx context.Context, order *model.PaymentOrd
 	// A payment can complete after the first query and immediately before the
 	// close request. Query once more on every close failure so a successful
 	// payment is credited instead of being left in a closing retry loop.
-	recheck, recheckErr := provider.QueryOrder(ctx, values, payment.QueryRequest{MerchantOrderNo: order.MerchantOrderNo})
+	recheck, _, recheckErr := s.queryOrderWithCompatibleConfig(ctx, order, provider, values)
 	if recheckErr == nil {
 		if strings.TrimSpace(recheck.MerchantOrderNo) != order.MerchantOrderNo {
 			return repository.ErrPaymentEvidenceMismatch
@@ -602,6 +603,51 @@ func (s *Service) closePaymentOrder(ctx context.Context, order *model.PaymentOrd
 		return s.repo.MarkPaymentOrderClosed(order.ID, "NOT_FOUND")
 	}
 	return WrapAppError(http.StatusBadGateway, "支付渠道关单失败，请稍后重试", err)
+}
+
+// 同一支付渠道轮换密钥后，旧订单仍优先使用下单时的配置查单。
+// 仅当旧配置请求失败，且最新启用配置保持同一商户身份时，才用新配置重查；
+// 这样既不会信任新商户的返回，也能让旧待支付订单在确认 NOT_FOUND 后正常关闭。
+func (s *Service) queryOrderWithCompatibleConfig(ctx context.Context, order *model.PaymentOrder, provider payment.Provider, values payment.Config) (payment.Result, payment.Config, error) {
+	request := payment.QueryRequest{MerchantOrderNo: order.MerchantOrderNo}
+	result, err := provider.QueryOrder(ctx, values, request)
+	if err == nil || errors.Is(err, payment.ErrOrderNotFound) {
+		return result, values, err
+	}
+	fallback, ok := s.latestCompatiblePaymentValues(order, provider, values)
+	if !ok {
+		return result, values, err
+	}
+	fallbackResult, fallbackErr := provider.QueryOrder(ctx, fallback, request)
+	if fallbackErr == nil || errors.Is(fallbackErr, payment.ErrOrderNotFound) {
+		return fallbackResult, fallback, fallbackErr
+	}
+	return result, values, err
+}
+
+func (s *Service) latestCompatiblePaymentValues(order *model.PaymentOrder, provider payment.Provider, current payment.Config) (payment.Config, bool) {
+	if order == nil || provider == nil {
+		return nil, false
+	}
+	identityFields := provider.Descriptor().IdentityFields
+	if len(identityFields) == 0 {
+		return nil, false
+	}
+	latest, err := s.repo.LatestPaymentProviderConfig(order.ProviderID)
+	if err != nil || latest == nil || !latest.Enabled || latest.ID == order.ProviderConfigID || latest.ProviderID != order.ProviderID || latest.PluginID != order.PluginID {
+		return nil, false
+	}
+	latestValues, err := s.decryptPaymentConfig(latest)
+	if err != nil {
+		return nil, false
+	}
+	for _, field := range identityFields {
+		expected := strings.TrimSpace(current[field])
+		if expected == "" || strings.TrimSpace(latestValues[field]) != expected {
+			return nil, false
+		}
+	}
+	return latestValues, true
 }
 
 func (s *Service) applyPaymentResult(providerID string, result payment.Result) (*model.PaymentOrder, error) {
