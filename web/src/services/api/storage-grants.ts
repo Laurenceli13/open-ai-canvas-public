@@ -21,9 +21,17 @@ export type UserStorageGrant = {
     createdAt: string;
 };
 
+export type UserStorageLimit = {
+    bytes: number;
+    note?: string;
+    updatedBy?: string;
+    updatedAt: string;
+};
+
 export type AdminUserStorage = {
     usage: AccountFileStorageUsage;
     grants: UserStorageGrant[];
+    limit?: UserStorageLimit;
 };
 
 export function listMyStorageGrants() {
@@ -40,6 +48,14 @@ export function grantAdminUserStorage(userId: string, input: { bytes: number; du
 
 export function revokeAdminStorageGrant(grantId: string, reason: string) {
     return http.post<{ grant: UserStorageGrant }>(`/admin/storage-grants/${encodeURIComponent(grantId)}/revoke`, { reason });
+}
+
+export function setAdminUserStorageLimit(userId: string, input: { bytes: number; note?: string }) {
+    return http.put<{ limit: UserStorageLimit }>(`/admin/users/${encodeURIComponent(userId)}/storage-limit`, input);
+}
+
+export function clearAdminUserStorageLimit(userId: string) {
+    return http.delete<{ cleared: boolean }>(`/admin/users/${encodeURIComponent(userId)}/storage-limit`);
 }
 
 export function storageGrantActive(grant: UserStorageGrant, now = Date.now()) {

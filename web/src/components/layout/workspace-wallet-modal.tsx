@@ -269,6 +269,7 @@ export function WorkspaceWalletModal({
     const reserved = account ? account.reservedMicrocredits + (account.imageReservedMicrocredits || 0) + (account.videoReservedMicrocredits || 0) : 0;
     const hasRestrictedCredits = Boolean(account && ((account.imageAvailableMicrocredits || 0) > 0 || (account.videoAvailableMicrocredits || 0) > 0));
     const totalPages = Math.max(1, Math.ceil((historyWallet?.total || 0) / 20));
+    const storageTotalLabel = storageMeter.unlimited ? t("account.layout.storage.unlimited") : storageMeter.totalLabel;
 
     return (
         <>
@@ -305,18 +306,24 @@ export function WorkspaceWalletModal({
                                 <span>
                                     <HardDrive className="inline size-3 align-[-1px]" aria-hidden="true" /> {t("account.wallet.storage")}
                                 </span>
-                                <strong>{storageQuery.data ? `${storageMeter.usedLabel} / ${storageMeter.totalLabel}` : "--"}</strong>
-                                <span className="wallet-topup-storage-track" aria-hidden="true">
-                                    <span style={{ width: `${storageMeter.percent}%` }} />
-                                </span>
+                                <strong>{storageQuery.data ? `${storageMeter.usedLabel} / ${storageTotalLabel}` : "--"}</strong>
+                                {!storageMeter.unlimited ? (
+                                    <span className="wallet-topup-storage-track" aria-hidden="true">
+                                        <span style={{ width: `${storageMeter.percent}%` }} />
+                                    </span>
+                                ) : null}
                                 <small>
                                     {storageMeter.state === "read_only"
                                         ? t("account.wallet.storageReadOnly")
                                         : storageMeter.state === "grace"
                                           ? t("account.wallet.storageGrace")
-                                          : storageMeter.purchasedLabel
-                                            ? t("account.wallet.storagePurchased", { size: storageMeter.purchasedLabel })
-                                            : t("account.layout.storage.remaining", { size: storageMeter.remainingLabel })}
+                                          : storageMeter.unlimited
+                                            ? t("account.layout.storage.unlimitedHint")
+                                            : storageMeter.customLimitLabel
+                                              ? t("account.layout.storage.personalLimit", { size: storageMeter.customLimitLabel })
+                                              : storageMeter.purchasedLabel
+                                                ? t("account.wallet.storagePurchased", { size: storageMeter.purchasedLabel })
+                                                : t("account.layout.storage.remaining", { size: storageMeter.remainingLabel })}
                                 </small>
                             </button>
                         </div>

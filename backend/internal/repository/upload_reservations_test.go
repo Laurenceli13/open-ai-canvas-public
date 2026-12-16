@@ -159,6 +159,22 @@ func TestUploadReservationCommitAndExpiry(t *testing.T) {
 	}
 }
 
+func TestUploadReservationZeroStoredLimitSkipsOnlyStorageCapacity(t *testing.T) {
+	_, r, _ := uploadReservationTestDB(t)
+	resource := model.Resource{ID: "unlimited", UserID: "user", Size: 500, ObjectKey: "unlimited", Status: model.ResourceStatusReady}
+	if err := r.SaveResourceWithinStorageLimit(&resource, 0, 1000, ""); err != nil {
+		t.Fatalf("zero stored limit should be unlimited: %v", err)
+	}
+	first := model.UploadReservation{ID: "first", UserID: "user", Size: 60, ExpiresAt: time.Now().Add(time.Hour)}
+	if err := r.ReserveUploadSession(&first, 100, 0, 2); err != nil {
+		t.Fatalf("first unlimited reservation: %v", err)
+	}
+	second := model.UploadReservation{ID: "second", UserID: "user", Size: 60, ExpiresAt: time.Now().Add(time.Hour)}
+	if err := r.ReserveUploadSession(&second, 100, 0, 2); !errors.Is(err, ErrDailyUploadLimitExceeded) {
+		t.Fatalf("daily quota should still apply: %v", err)
+	}
+}
+
 func TestUploadReservationCommitAcrossUTCDay(t *testing.T) {
 	db, r, _ := uploadReservationTestDB(t)
 	today := time.Now().UTC().Format("2006-01-02")

@@ -9,7 +9,7 @@ const GB = 1024 ** 3;
 
 describe("account storage meter", () => {
     test("exposes remaining capacity and total capacity", () => {
-        const meter = accountStorageMeter({ usedBytes: 2 * GB, totalBytes: 10 * GB });
+        const meter = accountStorageMeter({ usedBytes: 2 * GB, totalBytes: 10 * GB, limitEnabled: true });
 
         expect(meter.usedLabel).toBe("2.0 GB");
         expect(meter.remainingLabel).toBe("8.0 GB");
@@ -20,7 +20,7 @@ describe("account storage meter", () => {
     });
 
     test("warns when usage reaches seventy percent", () => {
-        const meter = accountStorageMeter({ usedBytes: 7 * GB, totalBytes: 10 * GB });
+        const meter = accountStorageMeter({ usedBytes: 7 * GB, totalBytes: 10 * GB, limitEnabled: true });
 
         expect(meter.percent).toBe(70);
         expect(meter.tone).toBe("warn");
@@ -28,7 +28,7 @@ describe("account storage meter", () => {
     });
 
     test("marks full accounts as critical with zero remaining", () => {
-        const meter = accountStorageMeter({ usedBytes: 10 * GB, totalBytes: 10 * GB });
+        const meter = accountStorageMeter({ usedBytes: 10 * GB, totalBytes: 10 * GB, limitEnabled: true });
 
         expect(meter.full).toBe(true);
         expect(meter.tone).toBe("critical");
@@ -45,6 +45,26 @@ describe("account storage meter", () => {
         expect(meter.totalLabel).toBe("0 B");
         expect(meter.tone).toBe("ok");
         expect(meter.full).toBe(false);
+    });
+
+    test("marks globally disabled capacity limits as unlimited", () => {
+        const meter = accountStorageMeter({
+            usedBytes: 12 * GB,
+            totalBytes: 0,
+            baseBytes: 20 * GB,
+            purchasedBytes: 0,
+            limitEnabled: false,
+            overLimit: true,
+            readOnly: true,
+        });
+
+        expect(meter.unlimited).toBe(true);
+        expect(meter.percent).toBe(0);
+        expect(meter.full).toBe(false);
+        expect(meter.tone).toBe("ok");
+        expect(meter.state).toBe("ok");
+        expect(meter.totalLabel).toBe("");
+        expect(meter.remainingLabel).toBe("");
     });
 });
 

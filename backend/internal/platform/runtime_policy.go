@@ -62,6 +62,7 @@ type RuntimeResourcePolicy struct {
 	GeneratedFileMB         int64 `json:"generatedFileMB"`
 	DailyUploadMB           int64 `json:"dailyUploadMB"`
 	StoredFileGB            int64 `json:"storedFileGB"`
+	StorageLimitEnabled     bool  `json:"storageLimitEnabled"`
 	StructuredDataMB        int64 `json:"structuredDataMB"`
 	TaskDataGB              int64 `json:"taskDataGB"`
 	AssetCount              int64 `json:"assetCount"`
@@ -143,6 +144,7 @@ type PublicRuntimeLimits struct {
 	ActiveTaskLimit         int   `json:"activeTaskLimit"`
 	ResourceUploadMB        int64 `json:"resourceUploadMB"`
 	StoredFileGB            int64 `json:"storedFileGB"`
+	StorageLimitEnabled     bool  `json:"storageLimitEnabled"`
 	RecycleBinRetentionDays int   `json:"recycleBinRetentionDays"`
 }
 
@@ -158,6 +160,7 @@ func DefaultRuntimePolicy() RuntimePolicySetting {
 			GeneratedFileMB:         64,
 			DailyUploadMB:           2048,
 			StoredFileGB:            20,
+			StorageLimitEnabled:     true,
 			StructuredDataMB:        256,
 			TaskDataGB:              1,
 			AssetCount:              2_000,
@@ -220,7 +223,7 @@ func selfUseRuntimePolicy() RuntimePolicySetting {
 		AgentHistoryQuota: model.AgentHistoryQuota{AgentHistoryMB: model.MaxAgentHistoryMB, AgentHistoryGlobalMB: model.MaxAgentHistoryGlobalMB},
 		ResourceUploadMB:  maxRuntimeUploadMB, GeneratedFileMB: maxRuntimeUploadMB,
 		DailyUploadMB: maxRuntimeDataMB, StoredFileGB: maxRuntimeStorageGB, StructuredDataMB: maxRuntimeDataMB,
-		TaskDataGB: maxRuntimeStorageGB, AssetCount: maxRuntimeCount, CanvasCount: maxRuntimeCount,
+		StorageLimitEnabled: false, TaskDataGB: maxRuntimeStorageGB, AssetCount: maxRuntimeCount, CanvasCount: maxRuntimeCount,
 		TaskCount: maxRuntimeCount, APICallLogCount: maxRuntimeCount,
 		RecycleBinRetentionDays: 0,
 	}
@@ -289,6 +292,7 @@ func (s *Service) PublicRuntimeLimits() (*PublicRuntimeLimits, error) {
 	return &PublicRuntimeLimits{
 		ActiveTaskLimit: policy.Task.ActiveTaskLimit, ResourceUploadMB: policy.Resource.ResourceUploadMB,
 		StoredFileGB:            policy.Resource.StoredFileGB,
+		StorageLimitEnabled:     policy.Resource.StorageLimitEnabled,
 		RecycleBinRetentionDays: policy.Resource.RecycleBinRetentionDays,
 	}, nil
 }
@@ -332,6 +336,11 @@ func (s *Service) UpdateRuntimePolicySetting(actor *model.User, value RuntimePol
 	}
 	if err := s.repo.SaveSystemSetting(&setting); err != nil {
 		return nil, err
+	}
+	if before.Resource.StorageLimitEnabled && !value.Resource.StorageLimitEnabled {
+		if err := s.repo.ClearAllUserStorageOverLimit(time.Now()); err != nil {
+			return nil, err
+		}
 	}
 
 	s.concurrencyCache.Clear()

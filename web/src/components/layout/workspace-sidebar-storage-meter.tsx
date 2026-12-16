@@ -22,16 +22,18 @@ export function WorkspaceSidebarStorageMeter({ collapsed }: { collapsed: boolean
     const meter = accountStorageMeter(query.data);
     const usedText = query.data ? t("account.layout.storage.used", { size: meter.usedLabel }) : query.isError ? t("account.layout.storage.unavailable") : t("account.layout.storage.counting");
     const remainingText = query.data
-        ? meter.state === "read_only"
-            ? t("account.layout.storage.readOnly")
-            : meter.state === "grace"
-              ? t("account.layout.storage.over")
-              : meter.full
-                ? t("account.layout.storage.full")
-                : t("account.layout.storage.remaining", { size: meter.remainingLabel })
+        ? meter.unlimited
+            ? ""
+            : meter.state === "read_only"
+              ? t("account.layout.storage.readOnly")
+              : meter.state === "grace"
+                ? t("account.layout.storage.over")
+                : meter.full
+                  ? t("account.layout.storage.full")
+                  : t("account.layout.storage.remaining", { size: meter.remainingLabel })
         : "";
-    const totalText = query.data ? t("account.layout.storage.total", { size: meter.totalLabel }) : "";
-    const summary = query.data ? t("account.layout.storage.summary", { used: usedText, remaining: remainingText, total: totalText }) : usedText;
+    const totalText = query.data ? (meter.unlimited ? t("account.layout.storage.unlimited") : t("account.layout.storage.total", { size: meter.totalLabel })) : "";
+    const summary = query.data ? (meter.unlimited ? `${usedText} · ${totalText}` : t("account.layout.storage.summary", { used: usedText, remaining: remainingText, total: totalText })) : usedText;
     const stateMessage = accountStorageStateMessage(meter);
 
     const track = (
@@ -40,8 +42,8 @@ export function WorkspaceSidebarStorageMeter({ collapsed }: { collapsed: boolean
             role="progressbar"
             aria-label={t("account.layout.storage.progress")}
             aria-valuemin={0}
-            aria-valuemax={query.data?.totalBytes ?? 0}
-            aria-valuenow={query.data ? Math.min(query.data.usedBytes, query.data.totalBytes) : 0}
+            aria-valuemax={meter.unlimited ? 100 : (query.data?.totalBytes ?? 0)}
+            aria-valuenow={query.data ? (meter.unlimited ? 0 : Math.min(query.data.usedBytes, query.data.totalBytes)) : 0}
             aria-valuetext={summary}
         >
             <span style={progressFillStyle(meter.percent)} />

@@ -2,16 +2,20 @@ import { App, Button, Form, InputNumber, Skeleton } from "antd";
 import { AlertTriangle, Database, Gauge, Infinity as InfinityIcon, Network, RefreshCw, RotateCcw, Save, ShieldCheck, TimerReset, Orbit } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 
+import { accountFileStorageUsageQueryKey } from "@/lib/account-storage-usage";
 import { cn } from "@/lib/utils";
 import { getAdminRuntimePolicySetting, getAdminSelfUseRuntimePolicy, resetAdminRuntimePolicySetting, updateAdminRuntimePolicySetting, type RuntimePolicySetting } from "@/services/api/auth";
 import { useAdminContext } from "../admin-context";
 import { AdminPageFrame } from "../components/admin-shell";
 import { AdminStatTile, AdminStatusBadge, SettingsSectionCard } from "../components/admin-ui";
+import { AdminSwitch } from "../ui/controls";
 
 type PolicyGroup = "resource" | "storage" | "task" | "request";
 type RuntimePolicyDraft = Pick<RuntimePolicySetting, "resource" | "storage" | "task" | "request">;
 type PolicyField = { group: PolicyGroup; name: string; label: string; extra: string; unit: string; min?: number; max: number };
+type PolicySwitchField = { group: PolicyGroup; name: string; label: string; extra: string };
 type PolicySectionDefinition = {
     id: string;
     icon: ReactNode;
@@ -19,6 +23,7 @@ type PolicySectionDefinition = {
     shortTitle: string;
     description: string;
     fields: PolicyField[];
+    switches?: PolicySwitchField[];
     status?: ReactNode;
 };
 
@@ -34,6 +39,15 @@ const resourceFields: PolicyField[] = [
     { group: "resource", name: "taskCount", label: "任务历史数量", extra: "单账号保留的任务历史记录数。", unit: "条", max: 999_999_999 },
     { group: "resource", name: "apiCallLogCount", label: "请求日志数量", extra: "单账号保留的上游请求日志数。", unit: "条", max: 999_999_999 },
     { group: "resource", name: "recycleBinRetentionDays", label: "回收站自动清理时间", extra: "素材移入回收站后自动彻底删除的天数，0 表示不自动清理。", unit: "天", min: 0, max: 365 },
+];
+
+const resourceSwitches: PolicySwitchField[] = [
+    {
+        group: "resource",
+        name: "storageLimitEnabled",
+        label: "启用账号容量限制",
+        extra: "关闭后所有账号暂停文件容量校验、超额拦截和存储只读限制；基础容量、个人上限、扩容记录及其他配额继续保留。",
+    },
 ];
 
 const storageFields: PolicyField[] = [
@@ -134,7 +148,7 @@ const relayFields: PolicyField[] = [
 ];
 
 const policySections: PolicySectionDefinition[] = [
-    { id: "policy-resource", icon: <Database className="size-4" aria-hidden="true" />, title: "资源与账号配额", shortTitle: "资源配额", description: "上传、文件容量、结构化数据和历史记录上限。", fields: resourceFields },
+    { id: "policy-resource", icon: <Database className="size-4" aria-hidden="true" />, title: "资源与账号配额", shortTitle: "资源配额", description: "上传、文件容量、结构化数据和历史记录上限。", switches: resourceSwitches, fields: resourceFields },
     {
         id: "policy-storage",
         icon: <Database className="size-4" aria-hidden="true" />,
@@ -167,10 +181,13 @@ const policySections: PolicySectionDefinition[] = [
     { id: "policy-relay", icon: <Network className="size-4" aria-hidden="true" />, title: "渠道中转与熔断", shortTitle: "中转与熔断", description: "请求体、响应体、并发、超时和上游故障保护。", fields: relayFields },
 ];
 const allPolicyFields = policySections.flatMap((section) => section.fields);
+const allPolicySwitches = policySections.flatMap((section) => section.switches || []);
+const policyFieldCount = allPolicyFields.length + allPolicySwitches.length;
 
 export default function RuntimePolicySettingsPage() {
     const { message, modal } = App.useApp();
     const { references } = useAdminContext();
+    const queryClient = useQueryClient();
     const [savedSetting, setSavedSetting] = useState<RuntimePolicySetting | null>(null);
     const [draft, setDraft] = useState<RuntimePolicyDraft | null>(null);
     const [loading, setLoading] = useState(true);
@@ -231,7 +248,7 @@ export default function RuntimePolicySettingsPage() {
 
     const dirtyFields = useMemo(() => {
         if (!savedSetting || !draft) return [];
-        return allPolicyFields.filter((field) => readPolicyValue(savedSetting, field) !== readPolicyValue(draft, field));
+        return [...allPolicySwitches.filter((field) => readPolicyToggle(savedSetting, field) !== readPolicyToggle(draft, field)), ...allPolicyFields.filter((field) => readPolicyValue(savedSetting, field) !== readPolicyValue(draft, field))];
     }, [draft, savedSetting]);
     const dirty = dirtyFields.length > 0;
     const busy = loading || refreshing || saving || resetting || presetLoading;
@@ -306,7 +323,7 @@ export default function RuntimePolicySettingsPage() {
             title: "填入自用模式上限？",
             content: (
                 <div className="admin-runtime-policy-confirm-copy">
-                    <p>这会把全部 42 项配额、并发、频控和超时填到允许范围的高值，并把熔断等待缩短到 1 秒。</p>
+                    <p>这会把全部 {policyFieldCount} 项配额、并发、频控和超时填到允许范围的高值，关闭账号容量限制总开关，并把熔断等待缩短到 1 秒。</p>
                     <p>{dirty ? `当前 ${dirtyFields.length} 项暂存调整会被覆盖。` : "只会改动本页草稿，点击保存修改后生效。"}</p>
                 </div>
             ),
@@ -342,7 +359,7 @@ export default function RuntimePolicySettingsPage() {
             title: "恢复全部系统默认策略？",
             content: (
                 <div className="admin-runtime-policy-confirm-copy">
-                    <p>确认后会删除管理员保存的自定义策略，全部 42 项立即恢复系统默认值。</p>
+                    <p>确认后会删除管理员保存的自定义策略，全部 {policyFieldCount} 项立即恢复系统默认值。</p>
                     {dirty ? <p>当前 {dirtyFields.length} 项未保存调整也会一并丢弃。</p> : null}
                 </div>
             ),
@@ -360,6 +377,7 @@ export default function RuntimePolicySettingsPage() {
                     setSavedSetting(value);
                     setDraft(nextDraft);
                     form.setFieldsValue(nextDraft);
+                    void queryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
                     message.success("已恢复系统默认策略");
                 } catch (error) {
                     const errorMessage = error instanceof Error ? error.message : "恢复系统默认策略失败";
@@ -393,6 +411,7 @@ export default function RuntimePolicySettingsPage() {
             setSavedSetting(value);
             setDraft(nextDraft);
             form.setFieldsValue(nextDraft);
+            void queryClient.invalidateQueries({ queryKey: accountFileStorageUsageQueryKey });
             message.success("资源与策略已保存并即时生效");
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : "保存资源与策略失败";
@@ -538,10 +557,17 @@ export default function RuntimePolicySettingsPage() {
     );
 }
 
-function PolicySection({ icon, title, description, fields, status }: PolicySectionDefinition) {
+function PolicySection({ icon, title, description, fields, switches = [], status }: PolicySectionDefinition) {
     return (
         <SettingsSectionCard icon={icon} title={title} description={description} status={status}>
             <div className="admin-runtime-policy-field-grid">
+                {switches.map((field) => (
+                    <Form.Item key={`${field.group}.${field.name}`} label={field.label} extra={field.extra}>
+                        <Form.Item noStyle name={[field.group, field.name]} valuePropName="checked">
+                            <AdminSwitch checkedChildren="开启" unCheckedChildren="关闭" aria-label={field.label} />
+                        </Form.Item>
+                    </Form.Item>
+                ))}
                 {fields.map((field) => {
                     const inputId = `admin-runtime-policy-${field.group}-${field.name}`;
                     const min = field.min ?? 1;
@@ -578,12 +604,16 @@ function readPolicyValue(value: RuntimePolicyDraft, field: PolicyField) {
     return Number((value[field.group] as unknown as Record<string, unknown>)?.[field.name]);
 }
 
+function readPolicyToggle(value: RuntimePolicyDraft, field: PolicySwitchField) {
+    return (value[field.group] as unknown as Record<string, unknown>)?.[field.name];
+}
+
 function readDraftNumber(value: RuntimePolicyDraft, group: PolicyGroup, name: string) {
     return Number((value[group] as unknown as Record<string, unknown>)?.[name]);
 }
 
 function samePolicy(left: RuntimePolicyDraft, right: RuntimePolicyDraft) {
-    return allPolicyFields.every((field) => readPolicyValue(left, field) === readPolicyValue(right, field));
+    return allPolicyFields.every((field) => readPolicyValue(left, field) === readPolicyValue(right, field)) && allPolicySwitches.every((field) => readPolicyToggle(left, field) === readPolicyToggle(right, field));
 }
 
 function parseRuntimePolicySetting(value: RuntimePolicySetting): RuntimePolicySetting {
@@ -592,6 +622,9 @@ function parseRuntimePolicySetting(value: RuntimePolicySetting): RuntimePolicySe
         const fieldValue = readPolicyValue(value, field);
         const min = field.min ?? 1;
         if (!Number.isInteger(fieldValue) || fieldValue < min || fieldValue > field.max) throw new Error(`服务端返回的“${field.label}”无效`);
+    }
+    for (const field of allPolicySwitches) {
+        if (typeof readPolicyToggle(value, field) !== "boolean") throw new Error(`服务端返回的“${field.label}”无效`);
     }
     if (typeof value.configured !== "boolean") throw new Error("服务端未返回有效的配置来源状态");
     return value;

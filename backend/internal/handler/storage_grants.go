@@ -73,4 +73,35 @@ func RegisterStorageGrantRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, gin.H{"grant": grant})
 	})
+	r.PUT("/admin/users/:id/storage-limit", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+		var req service.AdminStorageLimitRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		limit, err := svc.AdminSetUserStorageLimit(user, c.Param("id"), req)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"limit": limit})
+	})
+	r.DELETE("/admin/users/:id/storage-limit", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err := svc.AdminClearUserStorageLimit(user, c.Param("id")); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"cleared": true})
+	})
 }

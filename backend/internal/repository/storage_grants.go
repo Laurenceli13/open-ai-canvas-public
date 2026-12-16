@@ -52,6 +52,19 @@ func (r *Repository) CreateUserStorageGrant(grant *model.UserStorageGrant) error
 	return r.db.Create(grant).Error
 }
 
+// SetUserStorageLimit 只更新个人容量上限字段，不覆盖正在生效的超额宽限起点。
+func (r *Repository) SetUserStorageLimit(userID string, limitBytes int64, note, actorID string, now time.Time) error {
+	state := model.UserStorageState{
+		UserID: userID, LimitBytes: limitBytes, LimitNote: note, LimitUpdatedBy: actorID, LimitUpdatedAt: &now, UpdatedAt: now,
+	}
+	return r.db.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "user_id"}},
+		DoUpdates: clause.Assignments(map[string]any{
+			"limit_bytes": limitBytes, "limit_note": note, "limit_updated_by": actorID, "limit_updated_at": now, "updated_at": now,
+		}),
+	}).Create(&state).Error
+}
+
 func (r *Repository) RevokeUserStorageGrant(id, actorID, reason string, now time.Time) (*model.UserStorageGrant, error) {
 	var grant model.UserStorageGrant
 	err := r.db.Transaction(func(tx *gorm.DB) error {
@@ -104,5 +117,10 @@ func (r *Repository) MarkUserStorageOverLimit(userID string, since time.Time) (*
 
 func (r *Repository) ClearUserStorageOverLimit(userID string, now time.Time) error {
 	return r.db.Model(&model.UserStorageState{}).Where("user_id = ? AND over_limit_since IS NOT NULL", userID).
+		Updates(map[string]any{"over_limit_since": nil, "updated_at": now}).Error
+}
+
+func (r *Repository) ClearAllUserStorageOverLimit(now time.Time) error {
+	return r.db.Model(&model.UserStorageState{}).Where("over_limit_since IS NOT NULL").
 		Updates(map[string]any{"over_limit_since": nil, "updated_at": now}).Error
 }

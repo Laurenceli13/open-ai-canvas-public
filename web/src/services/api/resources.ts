@@ -68,6 +68,10 @@ export type AccountFileStorageUsage = {
     totalBytes: number;
     baseBytes: number;
     purchasedBytes: number;
+    /** 全局容量限制开关；关闭时 totalBytes 为 0，账号不受容量限制。 */
+    limitEnabled: boolean;
+    /** 管理员为当前账号设置的绝对上限；与基础容量和扩容共同计算。 */
+    customLimitBytes?: number;
     nextExpiresAt?: string;
     overLimit: boolean;
     overLimitSince?: string;

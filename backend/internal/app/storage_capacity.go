@@ -26,15 +26,17 @@ const (
 )
 
 type AccountFileStorageUsage struct {
-	UsedBytes      int64      `json:"usedBytes"`
-	TotalBytes     int64      `json:"totalBytes"`
-	BaseBytes      int64      `json:"baseBytes"`
-	PurchasedBytes int64      `json:"purchasedBytes"`
-	NextExpiresAt  *time.Time `json:"nextExpiresAt,omitempty"`
-	OverLimit      bool       `json:"overLimit"`
-	OverLimitSince *time.Time `json:"overLimitSince,omitempty"`
-	ReadOnlyAt     *time.Time `json:"readOnlyAt,omitempty"`
-	ReadOnly       bool       `json:"readOnly"`
+	UsedBytes        int64      `json:"usedBytes"`
+	TotalBytes       int64      `json:"totalBytes"`
+	BaseBytes        int64      `json:"baseBytes"`
+	PurchasedBytes   int64      `json:"purchasedBytes"`
+	LimitEnabled     bool       `json:"limitEnabled"`
+	CustomLimitBytes int64      `json:"customLimitBytes,omitempty"`
+	NextExpiresAt    *time.Time `json:"nextExpiresAt,omitempty"`
+	OverLimit        bool       `json:"overLimit"`
+	OverLimitSince   *time.Time `json:"overLimitSince,omitempty"`
+	ReadOnlyAt       *time.Time `json:"readOnlyAt,omitempty"`
+	ReadOnly         bool       `json:"readOnly"`
 }
 
 type storageStatusEntry struct {
@@ -52,6 +54,18 @@ type RevokeStorageGrantRequest struct {
 	Reason string `json:"reason"`
 }
 
+type AdminStorageLimitRequest struct {
+	Bytes int64  `json:"bytes"`
+	Note  string `json:"note"`
+}
+
+type AdminUserStorageLimit struct {
+	Bytes     int64     `json:"bytes"`
+	Note      string    `json:"note,omitempty"`
+	UpdatedBy string    `json:"updatedBy,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
 func validStorageGrantSize(bytes int64, days int) error {
 	if bytes <= 0 || bytes > maxStorageGrantBytes || bytes%(int64(1)<<30) != 0 {
 		return BadAuthRequest("扩容容量必须是 1-100000 GB 的整数")
@@ -62,14 +76,32 @@ func validStorageGrantSize(bytes int64, days int) error {
 	return nil
 }
 
+func validUserStorageLimit(bytes int64) error {
+	if bytes <= 0 || bytes > maxStorageGrantBytes || bytes%(int64(1)<<30) != 0 {
+		return BadAuthRequest("个人容量上限必须是 1-100000 GB 的整数")
+	}
+	return nil
+}
+
 // storedFileLimit 是所有账号文件容量判断的唯一入口。
 func (s *Service) storedFileLimit(userID string, policy RuntimePolicySetting) (int64, error) {
+	if !policy.Resource.StorageLimitEnabled {
+		return 0, nil
+	}
 	base := gigabytes(policy.Resource.StoredFileGB)
 	purchased, _, err := s.repo.UserStorageGrantSummary(userID, time.Now())
 	if err != nil {
 		return 0, err
 	}
-	return capStoredFileLimit(base + purchased), nil
+	limit := capStoredFileLimit(base + purchased)
+	state, err := s.repo.UserStorageState(userID)
+	if err != nil {
+		return 0, err
+	}
+	if state != nil && state.LimitBytes > 0 && state.LimitBytes < limit {
+		limit = capStoredFileLimit(state.LimitBytes)
+	}
+	return limit, nil
 }
 
 func capStoredFileLimit(value int64) int64 {
@@ -104,15 +136,31 @@ func (s *Service) computeAccountStorageStatus(userID string, now time.Time, obse
 		return nil, err
 	}
 	base := gigabytes(policy.Resource.StoredFileGB)
-	usage := &AccountFileStorageUsage{
-		UsedBytes: used, BaseBytes: base, PurchasedBytes: purchased,
-		TotalBytes: capStoredFileLimit(base + purchased), NextExpiresAt: nextExpiry,
-	}
-	usage.OverLimit = usage.UsedBytes > usage.TotalBytes
 	state, err := s.repo.UserStorageState(userID)
 	if err != nil {
 		return nil, err
 	}
+	customLimit := int64(0)
+	if state != nil {
+		customLimit = state.LimitBytes
+	}
+	usage := &AccountFileStorageUsage{
+		UsedBytes: used, BaseBytes: base, PurchasedBytes: purchased,
+		LimitEnabled: policy.Resource.StorageLimitEnabled, CustomLimitBytes: customLimit, NextExpiresAt: nextExpiry,
+	}
+	if !usage.LimitEnabled {
+		if observe && state != nil && state.OverLimitSince != nil {
+			if err := s.repo.ClearUserStorageOverLimit(userID, now); err != nil {
+				return nil, err
+			}
+		}
+		return usage, nil
+	}
+	usage.TotalBytes = capStoredFileLimit(base + purchased)
+	if customLimit > 0 && customLimit < usage.TotalBytes {
+		usage.TotalBytes = capStoredFileLimit(customLimit)
+	}
+	usage.OverLimit = usage.UsedBytes > usage.TotalBytes
 	if !usage.OverLimit {
 		if observe && state != nil && state.OverLimitSince != nil {
 			if err := s.repo.ClearUserStorageOverLimit(userID, now); err != nil {
@@ -167,14 +215,35 @@ func (s *Service) invalidateStorageStatus(userID string) {
 	delete(s.storageStatusCache, userID)
 }
 
+func (s *Service) clearStorageStatusCache() {
+	s.storageStatusMu.Lock()
+	defer s.storageStatusMu.Unlock()
+	s.storageStatusCache = make(map[string]storageStatusEntry)
+}
+
 // RequireStorageWritable 供只读守卫调用：宽限期结束仍超额时拒绝内容写入。
 func (s *Service) RequireStorageWritable(userID string) error {
 	if strings.TrimSpace(userID) == "" {
 		return nil
 	}
+	policy, err := s.RuntimePolicy()
+	if err != nil {
+		return err
+	}
+	if !policy.Resource.StorageLimitEnabled {
+		return nil
+	}
 	usage, err := s.cachedStorageStatus(userID)
 	if err != nil {
 		return err
+	}
+	if !usage.LimitEnabled {
+		fresh, computeErr := s.computeAccountStorageStatus(userID, time.Now(), true)
+		if computeErr != nil {
+			return computeErr
+		}
+		s.storeStorageStatus(userID, *fresh)
+		usage = *fresh
 	}
 	if !usage.ReadOnly {
 		return nil
@@ -196,6 +265,7 @@ func (s *Service) UserStorageGrants(actor *model.User) ([]model.UserStorageGrant
 type AdminUserStorage struct {
 	Usage  AccountFileStorageUsage  `json:"usage"`
 	Grants []model.UserStorageGrant `json:"grants"`
+	Limit  *AdminUserStorageLimit   `json:"limit,omitempty"`
 }
 
 func (s *Service) AdminUserStorage(actor *model.User, userID string) (*AdminUserStorage, error) {
@@ -214,7 +284,21 @@ func (s *Service) AdminUserStorage(actor *model.User, userID string) (*AdminUser
 	if err != nil {
 		return nil, err
 	}
-	return &AdminUserStorage{Usage: *usage, Grants: grants}, nil
+	state, err := s.repo.UserStorageState(user.ID)
+	if err != nil {
+		return nil, err
+	}
+	var limit *AdminUserStorageLimit
+	if state != nil && state.LimitBytes > 0 {
+		updatedAt := state.UpdatedAt
+		if state.LimitUpdatedAt != nil {
+			updatedAt = *state.LimitUpdatedAt
+		}
+		limit = &AdminUserStorageLimit{
+			Bytes: state.LimitBytes, Note: state.LimitNote, UpdatedBy: state.LimitUpdatedBy, UpdatedAt: updatedAt,
+		}
+	}
+	return &AdminUserStorage{Usage: *usage, Grants: grants, Limit: limit}, nil
 }
 
 func (s *Service) AdminGrantUserStorage(actor *model.User, userID string, request AdminStorageGrantRequest) (*model.UserStorageGrant, error) {
@@ -268,6 +352,51 @@ func (s *Service) AdminRevokeUserStorageGrant(actor *model.User, grantID string,
 		return nil, err
 	}
 	return grant, nil
+}
+
+func (s *Service) AdminSetUserStorageLimit(actor *model.User, userID string, request AdminStorageLimitRequest) (*AdminUserStorageLimit, error) {
+	if err := s.RequireAdmin(actor); err != nil {
+		return nil, err
+	}
+	user, err := s.repo.User(strings.TrimSpace(userID))
+	if err != nil {
+		return nil, err
+	}
+	if err := validUserStorageLimit(request.Bytes); err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	note := truncateRunes(strings.TrimSpace(request.Note), 500)
+	if err := s.repo.SetUserStorageLimit(user.ID, request.Bytes, note, actor.ID, now); err != nil {
+		return nil, err
+	}
+	s.invalidateStorageStatus(user.ID)
+	if _, err := s.AccountFileStorageUsage(user.ID); err != nil {
+		return nil, err
+	}
+	if err := s.appendAdminAudit(actor, "storage_limit.set", "user", user.ID, "设置个人容量上限", map[string]any{"bytes": request.Bytes, "note": note}); err != nil {
+		return nil, err
+	}
+	return &AdminUserStorageLimit{Bytes: request.Bytes, Note: note, UpdatedBy: actor.ID, UpdatedAt: now}, nil
+}
+
+func (s *Service) AdminClearUserStorageLimit(actor *model.User, userID string) error {
+	if err := s.RequireAdmin(actor); err != nil {
+		return err
+	}
+	user, err := s.repo.User(strings.TrimSpace(userID))
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	if err := s.repo.SetUserStorageLimit(user.ID, 0, "", actor.ID, now); err != nil {
+		return err
+	}
+	s.invalidateStorageStatus(user.ID)
+	if _, err := s.AccountFileStorageUsage(user.ID); err != nil {
+		return err
+	}
+	return s.appendAdminAudit(actor, "storage_limit.clear", "user", user.ID, "清除个人容量上限", nil)
 }
 
 // afterStorageOrderGranted 让本实例的只读判定立即看到新容量；其它实例依赖短 TTL。

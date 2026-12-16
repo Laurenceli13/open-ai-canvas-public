@@ -138,7 +138,7 @@ async function renderWallet() {
             case "/resources/storage-grants":
                 return response({ grants: [] });
             case "/resources/storage-usage":
-                return response({ usage: { usedBytes: 0, totalBytes: 1024 ** 3, baseBytes: 1024 ** 3, purchasedBytes: 0, overLimit: false, readOnly: false } });
+                return response({ usage: { usedBytes: 0, totalBytes: 1024 ** 3, baseBytes: 1024 ** 3, purchasedBytes: 0, limitEnabled: true, overLimit: false, readOnly: false } });
             default:
                 throw new Error(`Unexpected request ${request.url}`);
         }

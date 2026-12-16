@@ -51,6 +51,43 @@ func TestPublicRuntimeLimitsStoredFileGB(t *testing.T) {
 		if got := fields["storedFileGB"]; got != float64(policy.Resource.StoredFileGB) {
 			t.Errorf("configured=%v: storedFileGB = %v, want %d; JSON=%s", configured, got, policy.Resource.StoredFileGB, data)
 		}
+		if got := fields["storageLimitEnabled"]; got != true {
+			t.Errorf("configured=%v: storageLimitEnabled = %v, want true; JSON=%s", configured, got, data)
+		}
+	}
+}
+
+func TestRuntimePolicyLegacyJSONKeepsStorageLimitEnabled(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.SystemSetting{}); err != nil {
+		t.Fatal(err)
+	}
+	policy := DefaultRuntimePolicy()
+	encoded, err := json.Marshal(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var value map[string]any
+	if err := json.Unmarshal(encoded, &value); err != nil {
+		t.Fatal(err)
+	}
+	delete(value["resource"].(map[string]any), "storageLimitEnabled")
+	encoded, err = json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.SystemSetting{Key: runtimePolicySettingKey, ValueJSON: string(encoded)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	effective, err := New(repository.New(db), nil, nil).RuntimePolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !effective.Resource.StorageLimitEnabled {
+		t.Fatal("legacy policy without storageLimitEnabled did not keep the default enabled state")
 	}
 }
 

@@ -492,7 +492,9 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 
 ## 存储容量与只读
 
-账号有效文件容量 = 后台全局 `storedFileGB` + 当前生效的存储扩容（支付购买或管理员赠送，多笔叠加、各自到期）。
+后台全局 `storageLimitEnabled` 是账号文件容量限制总开关，默认开启。关闭后上传、分片、生成落库、媒体生成任务准入和只读守卫都跳过账号容量判断，`GET /api/resources/storage-usage` 返回 `limitEnabled=false`、`totalBytes=0`、`overLimit=false`、`readOnly=false`；每日上传、结构化数据、素材数量和画布数量等其它配额继续生效。
+
+开启时，账号有效文件容量 = `min(后台全局 storedFileGB + 当前生效的存储扩容（支付购买或管理员赠送，多笔叠加、各自到期）, 个人容量上限)`。个人上限为空时只按基础容量与扩容计算。
 
 `GET /api/resources/storage-usage` 返回 `{ usage }`：
 
@@ -500,6 +502,8 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 | --- | --- |
 | `usedBytes` / `totalBytes` | 已用与有效总容量 |
 | `baseBytes` / `purchasedBytes` | 全局基础容量与生效扩容合计 |
+| `limitEnabled` | 全局容量限制总开关；关闭时以下超额与只读状态固定为 `false` |
+| `customLimitBytes` | 管理员设置的当前账号个人上限；未设置为 0 或省略 |
 | `nextExpiresAt` | 最近一笔有期限扩容的到期时间，可为空 |
 | `overLimit` | `usedBytes > totalBytes` |
 | `overLimitSince` / `readOnlyAt` | 首次观察到超额的时间及其 7 天后进入只读的时间 |
@@ -519,6 +523,8 @@ handle 放错端点、格式错误或行 ID 不存在时，工具错误回执提
 | GET | `/api/resources/storage-grants` | 当前用户的扩容记录（含已到期、已撤销），最多 100 条 |
 | GET | `/api/admin/users/:id/storage` | 管理员查看用户有效容量（不写入超额状态）和扩容记录 |
 | POST | `/api/admin/users/:id/storage-grants` | 管理员赠送，请求 `{ "bytes": 10737418240, "durationDays": 30, "note": "" }`；`bytes` 必须是整 GB，`durationDays=0` 为永久；写管理员审计 |
+| PUT | `/api/admin/users/:id/storage-limit` | 设置个人容量上限，请求 `{ "bytes": 32212254720, "note": "" }`；`bytes` 必须是整 GB，范围 1–100000 GB；写管理员审计 |
+| DELETE | `/api/admin/users/:id/storage-limit` | 清除个人容量上限，恢复“全局基础容量 + 生效扩容”；写管理员审计 |
 | POST | `/api/admin/storage-grants/:id/revoke` | 管理员撤销，请求 `{ "reason": "线下退款" }`，原因必填；写管理员审计 |
 
 存储空间商品与积分商品共用 `/api/payments/*` 和 `/api/admin/payments/products`。商品和订单增加 `kind`/`productKind`（`credits`|`storage`）、`storageBytes`、`storageDurationDays`。`/payments/providers` 与下单不再要求积分功能；积分功能关闭时，`/payments/products` 只返回存储空间商品，积分商品下单返回功能未开启。商品类型创建后不能修改。

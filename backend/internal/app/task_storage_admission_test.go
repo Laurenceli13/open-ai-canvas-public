@@ -122,3 +122,23 @@ func TestRequireStoredFileCapacityForTaskSkipsFileQuotasForText(t *testing.T) {
 		t.Fatalf("requireStoredFileCapacityForTask(text) error = %v, want nil", err)
 	}
 }
+
+func TestRequireStoredFileCapacityForTaskKeepsOtherQuotasWhenStorageLimitDisabled(t *testing.T) {
+	svc, db := newTimelineTaskTestService(t)
+	userID := "usr-admission-unlimited"
+	policy := defaultRuntimePolicy()
+	policy.Resource.StorageLimitEnabled = false
+	if err := db.Create(&model.Resource{ID: "resource-unlimited", UserID: userID, Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "unlimited.bin", Size: gigabytes(policy.Resource.StoredFileGB)}).Error; err != nil {
+		t.Fatalf("seed stored resource: %v", err)
+	}
+	if err := svc.requireStoredFileCapacityForTask(userID, "canvas_image", policy); err != nil {
+		t.Fatalf("disabled storage limit should not block: %v", err)
+	}
+	policy.Resource.AssetCount = 1
+	if err := db.Create(&model.Asset{ID: "asset-unlimited", UserID: userID}).Error; err != nil {
+		t.Fatalf("seed asset: %v", err)
+	}
+	if err := svc.requireStoredFileCapacityForTask(userID, "canvas_image", policy); err == nil || !strings.Contains(err.Error(), "账号素材数量") {
+		t.Fatalf("asset quota after disabling storage limit = %v", err)
+	}
+}

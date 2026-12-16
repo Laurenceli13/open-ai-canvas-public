@@ -107,11 +107,19 @@ func (s *Service) AdminSelfUseRuntimePolicy(actor *model.User) (*PublicRuntimePo
 }
 
 func (s *Service) UpdateRuntimePolicySetting(actor *model.User, value RuntimePolicySetting) (*PublicRuntimePolicySetting, error) {
-	return s.platformDomain().UpdateRuntimePolicySetting(actor, value)
+	setting, err := s.platformDomain().UpdateRuntimePolicySetting(actor, value)
+	if err == nil {
+		s.clearStorageStatusCache()
+	}
+	return setting, err
 }
 
 func (s *Service) ResetRuntimePolicySetting(actor *model.User) (*PublicRuntimePolicySetting, error) {
-	return s.platformDomain().ResetRuntimePolicySetting(actor)
+	setting, err := s.platformDomain().ResetRuntimePolicySetting(actor)
+	if err == nil {
+		s.clearStorageStatusCache()
+	}
+	return setting, err
 }
 
 func (s *Service) FeatureAvailability() (*PublicFeatureAvailability, error) {

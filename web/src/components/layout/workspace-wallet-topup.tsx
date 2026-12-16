@@ -166,11 +166,12 @@ function StorageSummary({ usage, grants, onCleanAssets }: { usage?: AccountFileS
     const meter = accountStorageMeter(usage);
     const stateMessage = accountStorageStateMessage(meter);
     const activeGrants = grants.filter((grant) => storageGrantActive(grant));
+    const totalDisplay = meter.unlimited ? t("account.layout.storage.unlimited") : meter.totalLabel;
     return (
         <div className="wallet-topup-storage">
             <div className="wallet-topup-storage-usage">
                 <span>
-                    <Trans i18nKey="account.wallet.topup.used" values={{ used: usage ? meter.usedLabel : "--", total: usage ? meter.totalLabel : "--" }} components={{ b: <b /> }} />
+                    <Trans i18nKey="account.wallet.topup.used" values={{ used: usage ? meter.usedLabel : "--", total: usage ? totalDisplay : "--" }} components={{ b: <b /> }} />
                 </span>
                 <span
                     className={cn("wallet-topup-storage-track", meter.tone !== "ok" && `is-${meter.tone}`)}
@@ -182,7 +183,15 @@ function StorageSummary({ usage, grants, onCleanAssets }: { usage?: AccountFileS
                 >
                     <span style={{ width: `${meter.percent}%` }} />
                 </span>
-                <span className="wallet-topup-storage-split">{meter.purchasedLabel ? t("account.wallet.topup.basePurchased", { base: meter.baseLabel, purchased: meter.purchasedLabel }) : t("account.wallet.topup.base", { size: meter.baseLabel })}</span>
+                <span className="wallet-topup-storage-split">
+                    {meter.unlimited
+                        ? t("account.layout.storage.unlimitedHint")
+                        : meter.customLimitLabel
+                          ? t("account.layout.storage.personalLimit", { size: meter.customLimitLabel })
+                          : meter.purchasedLabel
+                            ? t("account.wallet.topup.basePurchased", { base: meter.baseLabel, purchased: meter.purchasedLabel })
+                            : t("account.wallet.topup.base", { size: meter.baseLabel })}
+                </span>
             </div>
             {stateMessage ? (
                 <div className={cn("wallet-topup-storage-alert", meter.state === "read_only" && "is-read-only")} role="status">
@@ -193,7 +202,7 @@ function StorageSummary({ usage, grants, onCleanAssets }: { usage?: AccountFileS
                     </Button>
                 </div>
             ) : null}
-            {activeGrants.length ? (
+            {activeGrants.length && !meter.unlimited ? (
                 <ul className="wallet-topup-grants" aria-label={t("account.wallet.topup.activeGrants")}>
                     {activeGrants.slice(0, 4).map((grant) => (
                         <li key={grant.id} title={grant.productName || (grant.source === "admin" ? t("account.wallet.topup.grantAdmin") : t("account.wallet.topup.grantDefault"))}>

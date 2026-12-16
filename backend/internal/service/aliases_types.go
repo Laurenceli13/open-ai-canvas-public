@@ -55,6 +55,8 @@ type (
 	AccountFileStorageUsage                = app.AccountFileStorageUsage
 	AdminAppearanceSetting                 = app.AdminAppearanceSetting
 	AdminStorageGrantRequest               = app.AdminStorageGrantRequest
+	AdminStorageLimitRequest               = app.AdminStorageLimitRequest
+	AdminUserStorageLimit                  = app.AdminUserStorageLimit
 	AdminUserStorage                       = app.AdminUserStorage
 	AdminAuditPage                         = app.AdminAuditPage
 	AdminCacheClearGroupResult             = app.AdminCacheClearGroupResult

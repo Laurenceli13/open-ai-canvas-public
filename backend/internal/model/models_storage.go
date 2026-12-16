@@ -38,5 +38,9 @@ type UserStorageGrant struct {
 type UserStorageState struct {
 	UserID         string     `json:"userId" gorm:"primaryKey;size:36"`
 	OverLimitSince *time.Time `json:"overLimitSince,omitempty" gorm:"index"`
+	LimitBytes     int64      `json:"limitBytes,omitempty" gorm:"not null;default:0"`
+	LimitNote      string     `json:"limitNote,omitempty" gorm:"size:500"`
+	LimitUpdatedBy string     `json:"limitUpdatedBy,omitempty" gorm:"size:36"`
+	LimitUpdatedAt *time.Time `json:"limitUpdatedAt,omitempty"`
 	UpdatedAt      time.Time  `json:"updatedAt"`
 }

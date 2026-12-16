@@ -15,8 +15,10 @@ export type AccountStorageMeter = {
     totalLabel: string;
     baseLabel: string;
     purchasedLabel: string;
+    customLimitLabel: string;
     remainingLabel: string;
     percentLabel: string;
+    unlimited: boolean;
     tone: AccountStorageTone;
     full: boolean;
     state: AccountStorageState;
@@ -50,22 +52,25 @@ export function formatStorageDate(value?: string) {
 
 export function accountStorageMeter(usage?: AccountFileStorageUsage | null): AccountStorageMeter {
     const usedBytes = usage && Number.isFinite(usage.usedBytes) ? Math.max(0, usage.usedBytes) : 0;
-    const totalBytes = usage && Number.isFinite(usage.totalBytes) ? Math.max(0, usage.totalBytes) : 0;
+    const unlimited = usage?.limitEnabled === false;
+    const totalBytes = !unlimited && usage && Number.isFinite(usage.totalBytes) ? Math.max(0, usage.totalBytes) : 0;
     const remainingBytes = Math.max(0, totalBytes - usedBytes);
     const percent = totalBytes > 0 ? Math.min(100, (usedBytes / totalBytes) * 100) : 0;
-    const full = totalBytes > 0 && usedBytes >= totalBytes;
+    const full = !unlimited && totalBytes > 0 && usedBytes >= totalBytes;
     const tone: AccountStorageTone = full || percent >= 90 ? "critical" : percent >= 70 ? "warn" : "ok";
-    const state: AccountStorageState = usage?.readOnly ? "read_only" : usage?.overLimit ? "grace" : "ok";
+    const state: AccountStorageState = unlimited ? "ok" : usage?.readOnly ? "read_only" : usage?.overLimit ? "grace" : "ok";
 
     return {
         percent,
         remainingBytes,
         usedLabel: formatStorageBytes(usedBytes),
-        totalLabel: formatStorageBytes(totalBytes),
+        totalLabel: unlimited ? "" : formatStorageBytes(totalBytes),
         baseLabel: formatStorageCapacity(usage?.baseBytes ?? totalBytes),
         purchasedLabel: usage?.purchasedBytes ? formatStorageCapacity(usage.purchasedBytes) : "",
-        remainingLabel: formatStorageBytes(remainingBytes),
-        percentLabel: usedBytes && percent < 0.1 ? "<0.1%" : `${Math.round(percent * 10) / 10}%`,
+        customLimitLabel: usage?.customLimitBytes ? formatStorageCapacity(usage.customLimitBytes) : "",
+        remainingLabel: unlimited ? "" : formatStorageBytes(remainingBytes),
+        percentLabel: unlimited ? "" : usedBytes && percent < 0.1 ? "<0.1%" : `${Math.round(percent * 10) / 10}%`,
+        unlimited,
         tone,
         full,
         state,
@@ -76,6 +81,7 @@ export function accountStorageMeter(usage?: AccountFileStorageUsage | null): Acc
 
 /** 超额提示文案，侧栏、素材页和扩容弹窗共用。 */
 export function accountStorageStateMessage(meter: AccountStorageMeter) {
+    if (meter.unlimited) return "";
     if (meter.state === "read_only") return "已超出容量且宽限期已结束，账号处于只读状态。删除素材或购买空间后恢复。";
     if (meter.state === "grace") return `已超出容量，暂停上传和生成。${meter.readOnlyAtLabel ? `${meter.readOnlyAtLabel} 后` : "宽限期结束后"}将进入只读状态。`;
     if (meter.full) return "容量已满，暂停上传和生成。";

@@ -109,7 +109,7 @@ func (s *Service) StartDiscoverCanvasClone(userID string, discoverID string) (Di
 		if usageErr != nil {
 			return DiscoverCloneStatus{}, usageErr
 		}
-		if usedBytes+totalBytes >= storedLimit {
+		if storedLimit > 0 && usedBytes+totalBytes >= storedLimit {
 			return DiscoverCloneStatus{}, StorageCapacityExceeded(
 				fmt.Sprintf("账号资源容量不足（本次复刻需 %s），请清理素材或购买存储空间", formatBytesReadable(totalBytes)),
 			)

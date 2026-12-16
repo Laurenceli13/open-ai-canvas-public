@@ -181,7 +181,12 @@ export function AdminUserDetailDrawer({ userId, onClose, previousUserId, nextUse
                                                             <span className="text-foreground/60">{item.label}</span>
                                                             <span className="shrink-0 tabular-nums text-foreground/75">{item.display}</span>
                                                         </div>
-                                                        <Progress percent={Math.min(100, item.limit > 0 ? Math.round((item.value / item.limit) * 100) : 0)} size="small" showInfo={false} status={item.value >= item.limit ? "exception" : "normal"} />
+                                                        <Progress
+                                                            percent={Math.min(100, item.limit > 0 ? Math.round((item.value / item.limit) * 100) : 0)}
+                                                            size="small"
+                                                            showInfo={false}
+                                                            status={item.limit > 0 && item.value >= item.limit ? "exception" : "normal"}
+                                                        />
                                                         {item.agentHistory && item.value > 0 ? (
                                                             <Button danger size="small" icon={<Trash2 size={14} />} onClick={() => confirmClearHistory(detail)}>
                                                                 清理 Agent 历史
@@ -295,13 +300,24 @@ function quotaUsageItems(detail: AdminUserDetail) {
     const structuredBytes = detail.storageUsage.assetBytes + detail.storageUsage.canvasBytes;
     const bytes = (value: number) => (value >= 1024 ** 3 ? `${(value / 1024 ** 3).toFixed(2)} GB` : `${(value / 1024 ** 2).toFixed(1)} MB`);
     const number = (value: number) => new Intl.NumberFormat("zh-CN").format(value);
+    const storageUnlimited = detail.storageCapacity?.limitEnabled === false;
+    const storageLimit = storageUnlimited ? 0 : (detail.storageCapacity?.totalBytes ?? detail.quota.storedFileGB * 1024 ** 3);
+    const storageLabel = storageUnlimited
+        ? "资源与附件（不限容量）"
+        : detail.storageCapacity?.customLimitBytes
+          ? "资源与附件（个人上限）"
+          : detail.storageCapacity?.readOnly
+            ? "资源与附件（只读）"
+            : detail.storageCapacity?.overLimit
+              ? "资源与附件（超额宽限期）"
+              : "资源与附件";
     return [
-        // 有效容量包含已购扩容；旧响应缺少 storageCapacity 时退回全局基础容量。
+        // 有效容量由全局容量、生效扩容与可选个人上限共同计算。
         {
-            label: detail.storageCapacity?.readOnly ? "资源与附件（只读）" : detail.storageCapacity?.overLimit ? "资源与附件（超额宽限期）" : "资源与附件",
+            label: storageLabel,
             value: detail.storedFileBytes,
-            limit: detail.storageCapacity?.totalBytes ?? detail.quota.storedFileGB * 1024 ** 3,
-            display: `${bytes(detail.storedFileBytes)} / ${bytes(detail.storageCapacity?.totalBytes ?? detail.quota.storedFileGB * 1024 ** 3)}`,
+            limit: storageLimit,
+            display: storageUnlimited ? `${bytes(detail.storedFileBytes)} / 不限` : `${bytes(detail.storedFileBytes)} / ${bytes(storageLimit)}`,
         },
         { label: "今日上传（UTC）", value: detail.dailyUploadBytes, limit: detail.quota.dailyUploadMB * 1024 ** 2, display: `${bytes(detail.dailyUploadBytes)} / ${detail.quota.dailyUploadMB} MB` },
         { label: "画布与素材数据", value: structuredBytes, limit: detail.quota.structuredDataMB * 1024 ** 2, display: `${bytes(structuredBytes)} / ${detail.quota.structuredDataMB} MB` },

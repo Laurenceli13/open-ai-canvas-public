@@ -71,6 +71,7 @@ export type RuntimeLimits = {
     activeTaskLimit: number;
     resourceUploadMB: number;
     storedFileGB: number;
+    storageLimitEnabled: boolean;
     recycleBinRetentionDays?: number;
 };
 
@@ -413,6 +414,8 @@ export type RuntimeResourcePolicy = {
     generatedFileMB: number;
     dailyUploadMB: number;
     storedFileGB: number;
+    /** 关闭后暂停所有账号文件容量限制，其他资源配额不受影响。 */
+    storageLimitEnabled: boolean;
     structuredDataMB: number;
     agentHistoryMB: number;
     agentHistoryGlobalMB: number;

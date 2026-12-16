@@ -190,7 +190,7 @@ func (s *Service) PrepareCanvasTransferImport(userID string, req CanvasTransferI
 			if err != nil {
 				return err
 			}
-			if used > limit {
+			if limit > 0 && used > limit {
 				return transferError(403, "transfer_quota_exceeded", "账号文件容量不足")
 			}
 		}

@@ -14,14 +14,15 @@ export function AssetStorageUsage() {
     const usage = query.data;
     const meter = accountStorageMeter(usage);
     const stateMessage = accountStorageStateMessage(meter);
-    const showUpsell = meter.state !== "ok" || meter.tone !== "ok";
+    const showUpsell = !meter.unlimited && (meter.state !== "ok" || meter.tone !== "ok");
+    const totalLabel = meter.unlimited ? t("library.assets.storage.unlimited") : usage ? formatStorageBytes(usage.totalBytes) : "--";
 
     return (
         <section
             className={`assets-storage-usage${meter.full || meter.state !== "ok" ? " is-full" : ""}${usage?.usedBytes ? " has-usage" : ""}`}
             aria-label={t("library.assets.storage.label")}
             aria-busy={query.isPending}
-            title={stateMessage ? t("library.assets.storage.hintWithState", { state: stateMessage }) : t("library.assets.storage.hint")}
+            title={meter.unlimited ? t("library.assets.storage.unlimitedHint") : stateMessage ? t("library.assets.storage.hintWithState", { state: stateMessage }) : t("library.assets.storage.hint")}
         >
             <span className="assets-storage-usage-icon" aria-hidden="true">
                 <HardDrive />
@@ -29,24 +30,30 @@ export function AssetStorageUsage() {
             <span className="assets-storage-usage-title">{meter.state === "read_only" ? t("library.assets.storage.readOnly") : meter.state === "grace" ? t("library.assets.storage.overQuota") : t("library.assets.storage.title")}</span>
             {usage ? (
                 <>
-                    <span className="assets-storage-usage-value">
-                        {formatStorageBytes(usage.usedBytes)} / {formatStorageBytes(usage.totalBytes)}
+                    <span className="assets-storage-usage-value" aria-label={meter.unlimited ? t("library.assets.storage.valueTextUnlimited", { used: formatStorageBytes(usage.usedBytes) }) : undefined}>
+                        {formatStorageBytes(usage.usedBytes)} / {totalLabel}
                     </span>
-                    <span
-                        className="assets-storage-usage-track"
-                        role="progressbar"
-                        aria-label={t("library.assets.storage.progress")}
-                        aria-valuemin={0}
-                        aria-valuemax={usage.totalBytes}
-                        aria-valuenow={Math.min(usage.usedBytes, usage.totalBytes)}
-                        aria-valuetext={t("library.assets.storage.valueText", { used: formatStorageBytes(usage.usedBytes), total: formatStorageBytes(usage.totalBytes) })}
-                    >
-                        <span style={progressFillStyle(meter.percent)} />
-                    </span>
-                    <span className="assets-storage-usage-percent">{meter.percentLabel}</span>
-                    <button type="button" className="assets-storage-usage-action" onClick={() => openStoragePurchase()}>
-                        {showUpsell ? t("library.assets.storage.expand") : t("library.assets.storage.buy")}
-                    </button>
+                    {meter.unlimited ? (
+                        <span className="assets-storage-usage-percent">{t("library.assets.storage.unlimited")}</span>
+                    ) : (
+                        <>
+                            <span
+                                className="assets-storage-usage-track"
+                                role="progressbar"
+                                aria-label={t("library.assets.storage.progress")}
+                                aria-valuemin={0}
+                                aria-valuemax={usage.totalBytes}
+                                aria-valuenow={Math.min(usage.usedBytes, usage.totalBytes)}
+                                aria-valuetext={t("library.assets.storage.valueText", { used: formatStorageBytes(usage.usedBytes), total: totalLabel })}
+                            >
+                                <span style={progressFillStyle(meter.percent)} />
+                            </span>
+                            <span className="assets-storage-usage-percent">{meter.percentLabel}</span>
+                            <button type="button" className="assets-storage-usage-action" onClick={() => openStoragePurchase()}>
+                                {showUpsell ? t("library.assets.storage.expand") : t("library.assets.storage.buy")}
+                            </button>
+                        </>
+                    )}
                 </>
             ) : query.isError ? (
                 <span className="assets-storage-usage-status">

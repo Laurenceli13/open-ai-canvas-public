@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 127
+const CurrentSchemaVersion int64 = 128
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -477,6 +477,9 @@ var schemaMigrations = []migration{
 	}},
 	{version: 127, name: "discover_canvases", checksum: "sha256:discover-canvases-v122-20261206", apply: func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&model.DiscoverCanvas{}, &model.DiscoverCanvasLike{}, &model.DiscoverCanvasClone{})
+	}},
+	{version: 128, name: "user_storage_limits", checksum: "sha256:user-storage-limits-v128-20261216", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.UserStorageState{})
 	}},
 }
 
