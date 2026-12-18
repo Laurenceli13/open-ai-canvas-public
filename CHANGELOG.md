@@ -4,6 +4,10 @@
 
 ## v1.9.4
 
+### 插件兼容
+
+- 将 Flow2API 官方插件升至 `1.0.1`，保留线上自定义 Base URL 与已安装 `1.0.0` 历史，避免官方包同版本摘要冲突。
+
 ### Muse2API 音频
 
 - 新增官方声明式插件 `muse2api-audio` 与同步 Speech 兼容 Provider `muse2api-audio-speech`，支持异步创建、轮询、内容下载、云存储结果优先和 302 跳转；跨域重定向清空全部渠道鉴权头并拒绝 HTTPS 降级。

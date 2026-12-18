@@ -26,7 +26,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "flow2api",
   "name": "Flow2API",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Flow2API / 影策",
   "description": "Google Flow 的 OpenAI Chat Completions 图片与视频协议。",
   "permissions": [
