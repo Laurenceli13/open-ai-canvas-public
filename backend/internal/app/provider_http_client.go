@@ -450,7 +450,7 @@ func recordProviderRequest(req *http.Request, startedAt time.Time, statusCode in
 	if metadata.RequestKind != "" {
 		requestKind = metadata.RequestKind
 	}
-	if status == model.ApiCallStatusSucceeded && (requestKind == "create" || requestKind == "poll") && (metadata.Capability == "image" || metadata.Capability == "video") {
+	if status == model.ApiCallStatusSucceeded && (requestKind == "create" || requestKind == "poll") && (metadata.Capability == "image" || metadata.Capability == "video" || metadata.Capability == "audio") {
 		metadata.Service.syncProviderTaskProgress(metadata.TaskID, responseBody)
 	}
 	apiFormat := "openai"

@@ -159,7 +159,35 @@ export function capabilitySpecFromChannelModel(item?: ChannelModel): CapabilityS
             }),
         };
     }
-    return emptyCapabilitySpec("audio");
+    const wildcard = { values: ["*"] };
+    const protocol = String(item.protocol || "").trim().toLowerCase();
+    const museAsync = protocol === "muse2api-audio";
+    const museSpeech = protocol === "muse2api-audio-speech";
+    return {
+        version: 1,
+        capability,
+        inputs: {},
+        options: compactOptions({
+            audioVoice: wildcard,
+            audioFormat: museAsync || museSpeech ? { values: ["mp3"] } : wildcard,
+            audioSpeed: wildcard,
+            audioInstructions: wildcard,
+            ...(!museSpeech ? { audioLanguage: wildcard } : {}),
+            ...(museAsync
+                ? {
+                      audioMuseMode: { values: ["auto", "voice", "music", "mix"] },
+                      audioMuseDuration: { min: 1, max: 300, step: 1 },
+                      audioMuseTone: wildcard,
+                      audioMuseStyle: wildcard,
+                      audioMuseEmotion: wildcard,
+                      audioMuseBackground: wildcard,
+                      audioMuseMusic: wildcard,
+                      audioMuseSound: wildcard,
+                      audioMuseTimeout: { min: 30, max: 3600, step: 1 },
+                  }
+                : {}),
+        }),
+    };
 }
 
 export function mergeCapabilitySpecs(capability: CapabilityKind, specs: CapabilitySpec[]) {

@@ -415,6 +415,16 @@ func skuSelectorForIntent(intent ModelRequestIntent) map[string]string {
 		if value := strings.ToLower(strings.TrimSpace(rawSize)); value != "" && value != "auto" && value != "any" {
 			selector["size"] = value
 		}
+	case "audio":
+		for name, value := range intent.Options {
+			canonical := canonicalCapabilityOptionName(name)
+			if value == nil || !isCapabilityOptionFor("audio", canonical) {
+				continue
+			}
+			if normalized := normalizedScalar(value); normalized != "" && normalized != "<nil>" {
+				selector[canonical] = normalized
+			}
+		}
 	}
 	return selector
 }

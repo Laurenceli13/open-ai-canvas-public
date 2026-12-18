@@ -1,4 +1,5 @@
 import { mediaSettingIssues } from "@/lib/media-settings";
+import { hasMuse2APIAudioContent } from "@/lib/audio-generation";
 import { modelCapabilityConfigFor, videoDraftCapabilityFor, videoProfileForOperation } from "@/lib/model-capabilities";
 import { InputNumber } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -229,20 +230,20 @@ export function CanvasNodePromptPanel({
                 videoGenerateAudio: node.metadata?.generateAudio ?? globalConfig.videoGenerateAudio,
                 videoWatermark: node.metadata?.watermark ?? globalConfig.videoWatermark,
                 audioVoice: node.metadata?.audioVoice ?? globalConfig.audioVoice,
-                audioFormat: node.metadata?.audioFormat || globalConfig.audioFormat,
-                audioSpeed: node.metadata?.audioSpeed || globalConfig.audioSpeed,
-                audioLanguage: node.metadata?.audioLanguage || globalConfig.audioLanguage,
-                audioDialect: node.metadata?.audioDialect || globalConfig.audioDialect,
-                audioInstructions: node.metadata?.audioInstructions || globalConfig.audioInstructions,
-                audioMuseMode: node.metadata?.audioMuseMode || globalConfig.audioMuseMode,
-                audioMuseDuration: node.metadata?.audioMuseDuration || globalConfig.audioMuseDuration,
-                audioMuseTone: node.metadata?.audioMuseTone || globalConfig.audioMuseTone,
-                audioMuseStyle: node.metadata?.audioMuseStyle || globalConfig.audioMuseStyle,
-                audioMuseEmotion: node.metadata?.audioMuseEmotion || globalConfig.audioMuseEmotion,
-                audioMuseBackground: node.metadata?.audioMuseBackground || globalConfig.audioMuseBackground,
-                audioMuseMusic: node.metadata?.audioMuseMusic || globalConfig.audioMuseMusic,
-                audioMuseSound: node.metadata?.audioMuseSound || globalConfig.audioMuseSound,
-                audioMuseTimeout: node.metadata?.audioMuseTimeout || globalConfig.audioMuseTimeout,
+                audioFormat: node.metadata?.audioFormat ?? globalConfig.audioFormat,
+                audioSpeed: node.metadata?.audioSpeed ?? globalConfig.audioSpeed,
+                audioLanguage: node.metadata?.audioLanguage ?? globalConfig.audioLanguage,
+                audioDialect: node.metadata?.audioDialect ?? globalConfig.audioDialect,
+                audioInstructions: node.metadata?.audioInstructions ?? globalConfig.audioInstructions,
+                audioMuseMode: node.metadata?.audioMuseMode ?? globalConfig.audioMuseMode,
+                audioMuseDuration: node.metadata?.audioMuseDuration ?? globalConfig.audioMuseDuration,
+                audioMuseTone: node.metadata?.audioMuseTone ?? globalConfig.audioMuseTone,
+                audioMuseStyle: node.metadata?.audioMuseStyle ?? globalConfig.audioMuseStyle,
+                audioMuseEmotion: node.metadata?.audioMuseEmotion ?? globalConfig.audioMuseEmotion,
+                audioMuseBackground: node.metadata?.audioMuseBackground ?? globalConfig.audioMuseBackground,
+                audioMuseMusic: node.metadata?.audioMuseMusic ?? globalConfig.audioMuseMusic,
+                audioMuseSound: node.metadata?.audioMuseSound ?? globalConfig.audioMuseSound,
+                audioMuseTimeout: node.metadata?.audioMuseTimeout ?? globalConfig.audioMuseTimeout,
             },
             mode,
         ),
@@ -330,7 +331,8 @@ export function CanvasNodePromptPanel({
     const videoIssue = remakeIssue || frameIssue || mentionIssue || (videoMode && config.model ? modelCompatibilityError(config, config.model, resolvedRequirements) : "");
     const teamGenerationIssue = workspaceTeamId && mode !== "text" ? "团队空间当前仅支持文本生成，图片和视频模型暂不可用" : "";
     const hasDraftReferences = config.videoDraftMode && videoDraftCapabilityFor(config, config.model)?.referenceOnly && activeReferences.some((reference) => reference.kind !== "text");
-    const isSubmitDisabled = Boolean(settingsError || videoIssue || teamGenerationIssue || (!prompt.trim() && !hasDraftReferences) || isRunning || pickingCanvasReference);
+    const hasAudioContent = mode === "audio" && hasMuse2APIAudioContent(config, prompt);
+    const isSubmitDisabled = Boolean(settingsError || videoIssue || teamGenerationIssue || (!prompt.trim() && !hasDraftReferences && !hasAudioContent) || isRunning || pickingCanvasReference);
     const canExpandPrompt = mode === "image" || mode === "video";
     const canOptimizePrompt = Boolean(promptOptimizerProvider) && canExpandPrompt;
     const isPortraitTexture = mode === "image" && Boolean(node.metadata?.portraitTexture);

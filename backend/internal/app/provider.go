@@ -176,9 +176,6 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 			input.Prompt = appendStoryboardContinuity(input.Prompt, values["continuityFromPreviousShot"])
 		}
 	}
-	if strings.TrimSpace(input.Prompt) == "" {
-		return nil, errors.New("prompt is required")
-	}
 	// 将 @[tool:type:ID:label:icon] 令牌替换为对应工具的提示词文本
 	resolved, err := s.ResolveToolMentionTokens(userID, input.Mode, input.Prompt)
 	if err != nil {
@@ -191,6 +188,9 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 		return nil, err
 	}
 	input.Config = config
+	if strings.TrimSpace(input.Prompt) == "" && !providerConfigHasMuseAudioContent(input.Mode, config) {
+		return nil, errors.New("prompt is required")
+	}
 	if config.releaseWithdrawn && resumedProviderRequestID(ctx) == "" {
 		return nil, errors.New("原任务的插件已撤下，无法创建新的上游任务")
 	}
@@ -332,6 +332,18 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 	default:
 		return nil, fmt.Errorf("不支持的生成模式：%s", input.Mode)
 	}
+}
+
+func providerConfigHasMuseAudioContent(mode string, config providerConfig) bool {
+	if mode != "audio" || !strings.EqualFold(strings.TrimSpace(config.InterfaceType), string(model.ChannelInterfaceMuse2APIAudio)) {
+		return false
+	}
+	for _, value := range []string{config.AudioInstructions, config.AudioMuseBackground, config.AudioMuseMusic, config.AudioMuseSound} {
+		if strings.TrimSpace(value) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 type providerMediaHydrationPolicy struct {

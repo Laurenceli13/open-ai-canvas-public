@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 	"time"
 
@@ -140,7 +141,7 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), taskExecutionTimeout(task, policy.Task))
+	ctx, cancel := context.WithTimeout(context.Background(), s.taskExecutionTimeout(task, policy.Task))
 	defer cancel()
 	leaseDone := make(chan struct{})
 	leaseLost := make(chan error, 1)
@@ -259,7 +260,7 @@ func (w *taskWorkerCoordinator) processClaimedTask(task *model.Task, globalSlot 
 	}
 	task.Stage = "调用生成模型"
 	task.Progress = 35
-	if taskUsesUpstreamReportedProgress(task.Type) {
+	if s.taskUsesUpstreamReportedProgress(task) {
 		// 图片/视频百分比只能来自供应商状态响应。连接和提交阶段只展示文案，
 		// 不能再用统一的 35% 冒充真实生成进度。
 		task.Stage = "作品创作中"
@@ -408,6 +409,27 @@ func taskUsesUpstreamReportedProgress(taskType string) bool {
 	return taskType == "canvas_image" || taskType == "canvas_video" || strings.HasPrefix(taskType, "video_")
 }
 
+func (s *Service) taskUsesUpstreamReportedProgress(task *model.Task) bool {
+	if task == nil {
+		return false
+	}
+	if task.Type != "canvas_audio" {
+		return taskUsesUpstreamReportedProgress(task.Type)
+	}
+	if s == nil || strings.TrimSpace(task.InputJSON) == "" {
+		return false
+	}
+	decrypted, err := s.decryptTaskInputJSON(task.InputJSON)
+	if err != nil {
+		return false
+	}
+	var input map[string]any
+	if json.Unmarshal([]byte(decrypted), &input) != nil {
+		return false
+	}
+	return taskInputIsMuseAudio(input)
+}
+
 func taskFailureMessage(err error) string {
 	if err == nil {
 		return "任务处理失败"
@@ -441,6 +463,47 @@ func taskExecutionTimeout(task *model.Task, policy RuntimeTaskPolicy) time.Durat
 		return time.Duration(policy.DefaultTimeoutMinutes) * time.Minute
 	}
 	return taskExecutionTimeoutWithPolicy(task.Type, policy)
+}
+
+func (s *Service) taskExecutionTimeout(task *model.Task, policy RuntimeTaskPolicy) time.Duration {
+	base := taskExecutionTimeout(task, policy)
+	if s == nil || task == nil || task.Type != "canvas_audio" || strings.TrimSpace(task.InputJSON) == "" {
+		return base
+	}
+	decrypted, err := s.decryptTaskInputJSON(task.InputJSON)
+	if err != nil {
+		return base
+	}
+	var input map[string]any
+	if json.Unmarshal([]byte(decrypted), &input) != nil {
+		return base
+	}
+	return taskExecutionTimeoutWithAudioInput(base, input)
+}
+
+func taskExecutionTimeoutWithAudioInput(base time.Duration, input map[string]any) time.Duration {
+	config, _ := input["config"].(map[string]any)
+	if config == nil || !strings.EqualFold(strings.TrimSpace(stringValue(config["interfaceType"])), string(model.ChannelInterfaceMuse2APIAudio)) {
+		return base
+	}
+	seconds := 0
+	switch value := config["audioMuseTimeout"].(type) {
+	case string:
+		seconds, _ = strconv.Atoi(strings.TrimSpace(value))
+	case float64:
+		seconds = int(value)
+	case int:
+		seconds = value
+	}
+	if seconds <= 0 {
+		return base
+	}
+	seconds = min(max(seconds, 30), 3600)
+	requested := time.Duration(seconds+120) * time.Second
+	if requested > base {
+		return requested
+	}
+	return base
 }
 
 func taskExecutionTimeoutWithPolicy(taskType string, policy RuntimeTaskPolicy) time.Duration {

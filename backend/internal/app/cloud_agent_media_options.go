@@ -155,8 +155,22 @@ func applyCloudAgentMediaDraftOptions(a *cloudAgentMediaArgs, options contract.O
 	if options.Watermark != nil {
 		a.VideoWatermark = options.Watermark
 	}
-	if options.AudioMode != nil && a.AudioMode == "" {
-		a.AudioMode = *options.AudioMode
+	for _, field := range []struct {
+		stored *string
+		target *string
+	}{
+		{options.AudioMode, &a.AudioMode}, {options.AudioVoice, &a.AudioVoice},
+		{options.AudioFormat, &a.AudioFormat}, {options.AudioSpeed, &a.AudioSpeed},
+		{options.AudioLanguage, &a.AudioLanguage}, {options.AudioDialect, &a.AudioDialect},
+		{options.AudioInstructions, &a.AudioInstructions}, {options.AudioMuseMode, &a.AudioMuseMode},
+		{options.AudioMuseDuration, &a.AudioMuseDuration}, {options.AudioMuseTone, &a.AudioMuseTone},
+		{options.AudioMuseStyle, &a.AudioMuseStyle}, {options.AudioMuseEmotion, &a.AudioMuseEmotion},
+		{options.AudioMuseBackground, &a.AudioMuseBackground}, {options.AudioMuseMusic, &a.AudioMuseMusic},
+		{options.AudioMuseSound, &a.AudioMuseSound}, {options.AudioMuseTimeout, &a.AudioMuseTimeout},
+	} {
+		if field.stored != nil && strings.TrimSpace(*field.target) == "" {
+			*field.target = *field.stored
+		}
 	}
 }
 

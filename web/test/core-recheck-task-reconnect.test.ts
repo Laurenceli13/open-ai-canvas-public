@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { apiClient } from "../src/services/api/request";
-import { createGenerationTaskSubscriptionService, isGenerationTaskTerminalError, waitForGenerationTask, type GenerationTask } from "../src/services/api/task-center";
+import { createGenerationTaskSubscriptionService, isGenerationTaskTerminalError, taskWaitTimeoutMs, waitForGenerationTask, type GenerationTask } from "../src/services/api/task-center";
 
 const originalWindow = globalThis.window;
 const originalFetch = globalThis.fetch;
@@ -16,6 +16,10 @@ const running: GenerationTask = {
 };
 const terminal: GenerationTask = { ...running, status: "succeeded" };
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+test("audio tasks wait longer than the backend's maximum Muse timeout", () => {
+    expect(taskWaitTimeoutMs({ ...running, type: "canvas_audio" })).toBeGreaterThan((3600 + 120) * 1000);
+});
 
 beforeEach(() => {
     Object.defineProperty(globalThis, "window", {

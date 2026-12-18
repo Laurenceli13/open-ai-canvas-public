@@ -4,6 +4,23 @@ import { GENERATION_CONTRACT_VERSION, GENERATION_LIMITS, GENERATION_OPTION_FIELD
 
 export type { GenerationSpec, ModelSelection, ReferenceBinding } from "./generation-contract.generated";
 
+const EXPLICIT_EMPTY_AUDIO_OPTIONS = new Set([
+    "audioVoice",
+    "audioLanguage",
+    "audioDialect",
+    "audioInstructions",
+    "audioMuseTone",
+    "audioMuseStyle",
+    "audioMuseEmotion",
+    "audioMuseBackground",
+    "audioMuseMusic",
+    "audioMuseSound",
+]);
+
+function preservesExplicitEmpty(field: (typeof GENERATION_OPTION_FIELDS)[number]) {
+    return field.kind === "string" && EXPLICIT_EMPTY_AUDIO_OPTIONS.has(field.name);
+}
+
 export function canvasGenerationMode(mode: string): GenerationSpec["mode"] | undefined {
     return mode === "image" || mode === "video" || mode === "audio" ? mode : undefined;
 }
@@ -118,7 +135,7 @@ export function readNodeGenerationSpec(node: Pick<CanvasNodeData, "type" | "meta
             if (!(field.modes as readonly string[]).includes(mode)) continue;
             const value = field.node in metadata ? metadata[field.node] : rawStored && typeof rawStored.options === "object" && !Array.isArray(rawStored.options) ? (rawStored.options as Record<string, unknown>)[field.name] : undefined;
             if (value === undefined && !(field.node in metadata)) continue;
-            if (value === undefined || value === null || (value === "" && field.name !== "audioVoice")) delete options[field.name];
+            if (value === undefined || value === null || (value === "" && !preservesExplicitEmpty(field))) delete options[field.name];
             else options[field.name] = optionValue(value, field.kind, field.node);
         }
     } else if (mode === "video" && !Object.prototype.hasOwnProperty.call(options, "durationSeconds")) {
@@ -197,7 +214,7 @@ export function specFromConfig(mode: GenerationSpec["mode"], prompt: string, con
     for (const field of GENERATION_OPTION_FIELDS) {
         if (!(field.modes as readonly string[]).includes(mode)) continue;
         const value = config[field.task as keyof AiConfig];
-        if (value !== undefined && value !== null && (value !== "" || field.name === "audioVoice")) options[field.name] = optionValue(value, field.kind, field.task);
+        if (value !== undefined && value !== null && (value !== "" || preservesExplicitEmpty(field))) options[field.name] = optionValue(value, field.kind, field.task);
     }
     return validateGenerationSpec({ version: GENERATION_CONTRACT_VERSION, mode, prompt, modelSelection: selectionForConfig(config), options, referenceBindings, textInputMode });
 }
@@ -224,7 +241,7 @@ export function synchronizeGenerationSpec(node: CanvasNodeData, patch: Partial<C
     for (const field of GENERATION_OPTION_FIELDS) {
         if (!(field.modes as readonly string[]).includes(current.mode) || !Object.prototype.hasOwnProperty.call(patch, field.node)) continue;
         const value = patch[field.node as keyof CanvasNodeMetadata];
-        if (value === undefined || value === null || (value === "" && field.name !== "audioVoice")) delete next.options[field.name as keyof Options];
+        if (value === undefined || value === null || (value === "" && !preservesExplicitEmpty(field))) delete next.options[field.name as keyof Options];
         else next.options[field.name as keyof Options] = optionValue(value, field.kind, field.node) as never;
     }
     if (Object.prototype.hasOwnProperty.call(patch, "composerContent") && typeof patch.composerContent === "string") next.prompt = patch.composerContent;

@@ -176,6 +176,21 @@ type cloudAgentMediaArgs struct {
 	CharacterLabels            []string                            `json:"-"`
 	Mode                       string                              `json:"mode"`
 	AudioMode                  string                              `json:"audioMode"`
+	AudioVoice                 string                              `json:"audioVoice"`
+	AudioFormat                string                              `json:"audioFormat"`
+	AudioSpeed                 string                              `json:"audioSpeed"`
+	AudioLanguage              string                              `json:"audioLanguage"`
+	AudioDialect               string                              `json:"audioDialect"`
+	AudioInstructions          string                              `json:"audioInstructions"`
+	AudioMuseMode              string                              `json:"audioMuseMode"`
+	AudioMuseDuration          string                              `json:"audioMuseDuration"`
+	AudioMuseTone              string                              `json:"audioMuseTone"`
+	AudioMuseStyle             string                              `json:"audioMuseStyle"`
+	AudioMuseEmotion           string                              `json:"audioMuseEmotion"`
+	AudioMuseBackground        string                              `json:"audioMuseBackground"`
+	AudioMuseMusic             string                              `json:"audioMuseMusic"`
+	AudioMuseSound             string                              `json:"audioMuseSound"`
+	AudioMuseTimeout           string                              `json:"audioMuseTimeout"`
 	AudioVoiceBindings         []cloudAgentAudioVoiceBinding       `json:"audioVoiceBindings"`
 	Prompt                     string                              `json:"prompt"`
 	LogicalModelID             string                              `json:"logicalModelId"`
@@ -686,7 +701,7 @@ func validateCloudAgentMediaShape(a cloudAgentMediaArgs, state *cloudAgentRuntim
 			return cloudAgentFieldError(fmt.Sprintf("referenceTransientIds[%d]", i), "invalid_value", cloudAgentSafeToolError(err))
 		}
 	}
-	if strings.TrimSpace(a.Prompt) == "" {
+	if strings.TrimSpace(a.Prompt) == "" && !cloudAgentMediaHasMuseAudioContent(a) {
 		return cloudAgentFieldError("prompt", "required", "生成提示词不能为空，请补充完整提示词")
 	}
 	if strings.TrimSpace(a.Title) == "" || utf8.RuneCountInString(a.Title) > 240 {
@@ -724,6 +739,20 @@ func validateCloudAgentMediaShape(a cloudAgentMediaArgs, state *cloudAgentRuntim
 		return BadAuthRequest("Agent 状态无效")
 	}
 	return nil
+}
+
+func cloudAgentMediaHasMuseAudioContent(a cloudAgentMediaArgs) bool {
+	if strings.ToLower(strings.TrimSpace(a.Mode)) != "audio" {
+		return false
+	}
+	// 形状校验无法提前知道所选模型协议；这里允许音频指令等回退内容，
+	// 具体是否属于 Muse2API 仍由任务准入按实际协议强校验。
+	for _, value := range []string{a.AudioInstructions, a.AudioMuseBackground, a.AudioMuseMusic, a.AudioMuseSound} {
+		if strings.TrimSpace(value) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func validateCloudAgentMediaBudget(a cloudAgentMediaArgs, state *cloudAgentRuntime) error {

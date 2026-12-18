@@ -162,7 +162,7 @@ OpenAI Speech 同步兼容：POST /v1/audio/speech 直接返回 audio/mpeg 字�
   "apiVersion": "yingce.plugin/v2",
   "id": "muse2api-audio",
   "name": "MUSE2API 音频",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "MUSE2API / 影策",
   "description": "MUSE2API 音频 独立请求协议插件。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
@@ -659,6 +659,9 @@ OpenAI Speech 同步兼容：POST /v1/audio/speech 直接返回 audio/mpeg 字�
               },
               {
                 "$ref": "response.fail_reason"
+              },
+              {
+                "$ref": "response.error"
               }
             ]
           },

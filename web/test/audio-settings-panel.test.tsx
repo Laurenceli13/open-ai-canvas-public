@@ -6,7 +6,7 @@ import { canvasThemes } from "../src/lib/canvas-theme";
 import { createModelChannel, defaultConfig } from "../src/stores/use-config-store";
 import { readNodeGenerationSpec, specFromConfig, synchronizeGenerationSpec } from "../src/lib/canvas/generation-contract";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
-import { canvasAudioSource } from "../src/lib/audio-generation";
+import { canvasAudioSource, hasMuse2APIAudioContent } from "../src/lib/audio-generation";
 
 const theme = Object.values(canvasThemes)[0];
 const config = {
@@ -91,5 +91,34 @@ describe("canvas audio settings", () => {
         expect(readNodeGenerationSpec(edited)?.options.audioVoice).toBe("");
         expect(buildNodeConfig(global, edited, "audio", { capability: "audio" }).audioVoice).toBe("");
         expect(specFromConfig("audio", "你好", config).options.audioVoice).toBe("");
+    });
+
+    test("allows pure Muse music without prompt and keeps cleared node fields empty", () => {
+        const channel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
+        const global = {
+            ...defaultConfig,
+            model: "muse-audio",
+            audioModel: "muse-audio",
+            channels: [channel],
+            audioMuseMusic: "global-piano",
+            audioMuseBackground: "global-rain",
+        };
+        expect(hasMuse2APIAudioContent({ ...global, audioMuseMusic: "", audioMuseBackground: "", audioMuseSound: "", audioInstructions: "" }, "")).toBe(false);
+        expect(hasMuse2APIAudioContent({ ...global, audioMuseMusic: "轻柔钢琴", audioMuseBackground: "" }, "")).toBe(true);
+        const node = {
+            id: "audio",
+            type: CanvasNodeType.Audio,
+            metadata: { audioMuseMusic: "", audioMuseBackground: "" },
+        } as CanvasNodeData;
+        const built = buildNodeConfig(global, node, "audio", { capability: "audio" });
+        expect(built.audioMuseMusic).toBe("");
+        expect(built.audioMuseBackground).toBe("");
+        expect(buildNodeConfig(global, { ...node, metadata: {} }, "audio", { capability: "audio" }).audioMuseMusic).toBe("global-piano");
+        expect(buildNodeConfig({ ...global, audioMuseMode: "mix" }, { ...node, metadata: { audioMuseMode: "" } }, "audio", { capability: "audio" }).audioMuseMode).toBe("mix");
+        const edited = synchronizeGenerationSpec({ ...node, metadata: { audioMuseMusic: "old-piano", audioMuseBackground: "old-rain" } }, { audioMuseMusic: "", audioMuseBackground: "" });
+        expect(readNodeGenerationSpec(edited)?.options.audioMuseMusic).toBe("");
+        expect(readNodeGenerationSpec(edited)?.options.audioMuseBackground).toBe("");
+        const reloaded = JSON.parse(JSON.stringify(edited)) as CanvasNodeData;
+        expect(buildNodeConfig(global, reloaded, "audio", { capability: "audio" }).audioMuseMusic).toBe("");
     });
 });

@@ -101,7 +101,8 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		prompt = processing.Prompt
 		normalizedInput["prompt"] = prompt
 	}
-	if prompt == "" {
+	allowEmptyMusePrompt := prompt == "" && taskType == "canvas_audio" && taskInputHasAudioFallbackContent(normalizedInput)
+	if prompt == "" && !allowEmptyMusePrompt {
 		return nil, errors.New("prompt is required")
 	}
 	// Fail admission before queueing or charging; the worker validates again in
@@ -145,6 +146,9 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		if err != nil {
 			return nil, err
 		}
+	}
+	if prompt == "" && !(taskType == "canvas_audio" && taskInputIsMuseAudio(normalizedInput) && taskInputHasAudioFallbackContent(normalizedInput)) {
+		return nil, errors.New("prompt is required")
 	}
 
 	if strings.HasPrefix(taskType, "video_") && !hasExecutableProviderVideoConfig(normalizedInput) {
@@ -494,6 +498,21 @@ func normalizeTaskInput(input map[string]any) (map[string]any, error) {
 		normalized["canvasSnapshot"] = compactPersistedValue(snapshot)
 	}
 	return normalized, nil
+}
+
+func taskInputHasAudioFallbackContent(input map[string]any) bool {
+	config, _ := input["config"].(map[string]any)
+	for _, key := range []string{"audioInstructions", "audioMuseBackground", "audioMuseMusic", "audioMuseSound"} {
+		if strings.TrimSpace(stringValue(config[key])) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func taskInputIsMuseAudio(input map[string]any) bool {
+	config, _ := input["config"].(map[string]any)
+	return strings.EqualFold(strings.TrimSpace(stringValue(config["interfaceType"])), string(model.ChannelInterfaceMuse2APIAudio))
 }
 
 func taskInputRequestsLayeredGeneration(input map[string]any) (bool, error) {

@@ -99,8 +99,32 @@ func cloudAgentMediaOptions(a cloudAgentMediaArgs) contract.Options {
 			options.Quality = &a.Quality
 		}
 	}
-	if a.Mode == "audio" && strings.TrimSpace(a.AudioMode) != "" {
-		options.AudioMode = &a.AudioMode
+	if a.Mode == "audio" {
+		for _, field := range []struct {
+			value string
+			set   func(*string)
+		}{
+			{a.AudioMode, func(value *string) { options.AudioMode = value }},
+			{a.AudioVoice, func(value *string) { options.AudioVoice = value }},
+			{a.AudioFormat, func(value *string) { options.AudioFormat = value }},
+			{a.AudioSpeed, func(value *string) { options.AudioSpeed = value }},
+			{a.AudioLanguage, func(value *string) { options.AudioLanguage = value }},
+			{a.AudioDialect, func(value *string) { options.AudioDialect = value }},
+			{a.AudioInstructions, func(value *string) { options.AudioInstructions = value }},
+			{a.AudioMuseMode, func(value *string) { options.AudioMuseMode = value }},
+			{a.AudioMuseDuration, func(value *string) { options.AudioMuseDuration = value }},
+			{a.AudioMuseTone, func(value *string) { options.AudioMuseTone = value }},
+			{a.AudioMuseStyle, func(value *string) { options.AudioMuseStyle = value }},
+			{a.AudioMuseEmotion, func(value *string) { options.AudioMuseEmotion = value }},
+			{a.AudioMuseBackground, func(value *string) { options.AudioMuseBackground = value }},
+			{a.AudioMuseMusic, func(value *string) { options.AudioMuseMusic = value }},
+			{a.AudioMuseSound, func(value *string) { options.AudioMuseSound = value }},
+			{a.AudioMuseTimeout, func(value *string) { options.AudioMuseTimeout = value }},
+		} {
+			if value := strings.TrimSpace(field.value); value != "" {
+				field.set(&value)
+			}
+		}
 	}
 	return options
 }

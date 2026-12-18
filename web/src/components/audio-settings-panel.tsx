@@ -55,7 +55,7 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
     const currentVoice = voices.some((item) => item.value === voice) ? voices : [{ value: voice, label: voice || "不指定音色" }, ...voices];
     const formats = audioFormatOptionsForConfig(config);
     const format = normalizeAudioFormatForConfig(config, config.audioFormat);
-    const speed = normalizeMuseAudioSpeed(config.audioSpeed);
+    const speed = normalizeAudioSpeedForConfig(config, config.audioSpeed);
     const selectVoice = (value: string) => onConfigChange("audioVoice", value);
     const referenceVoice = config.audioMode === "unified_edit" && Boolean(referenceAudioLabels?.length);
     const audioReferences = references.filter((reference) => reference.active && reference.kind === "audio");
@@ -240,7 +240,7 @@ function MuseAudioSettings({ config, asyncMode, onConfigChange, theme }: { confi
     const mode = normalizeMuseAudioMode(config.audioMuseMode);
     const duration = normalizeMuseAudioDuration(config.audioMuseDuration);
     const timeout = normalizeMuseAudioTimeout(config.audioMuseTimeout);
-    const speed = normalizeAudioSpeedForConfig(config, config.audioSpeed);
+    const speed = normalizeMuseAudioSpeed(config.audioSpeed);
     return (
         <>
             {asyncMode ? (

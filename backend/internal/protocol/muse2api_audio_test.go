@@ -64,6 +64,13 @@ func TestOfficialMuse2APIAudioAsyncFlow(t *testing.T) {
 		completed.Result.Audios[0].URL != "https://cdn.example/audio.mp3" || !completed.Result.Audios[0].Ephemeral {
 		t.Fatalf("completed = %#v", completed)
 	}
+	failed, err := adapter.ParsePoll(context.Background(), PollContext{TaskID: created.TaskID, Request: request}, []byte(`{"id":"audio-task-1","status":"failed","error":"Muse 媒体服务暂时不可用，请稍后重试"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failed.Status != StatusFailed || failed.Message != "Muse 媒体服务暂时不可用，请稍后重试" {
+		t.Fatalf("failed task lost upstream error: %#v", failed)
+	}
 	resultAdapter, ok := adapter.(ResultAdapter)
 	if !ok {
 		t.Fatal("MUSE2API audio adapter does not implement result download")

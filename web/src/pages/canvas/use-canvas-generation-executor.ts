@@ -17,6 +17,7 @@ import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution
 import { generationErrorMessage, generationFailureMetadata } from "@/lib/generation-error";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelCompatibilityError, modelGroupReferenceLimits, modelPromptLengthError, modelRequestOptions, type ModelRequirements } from "@/lib/model-selection";
+import { hasMuse2APIAudioContent } from "@/lib/audio-generation";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { resetGenerationTaskMetadata } from "@/lib/canvas/canvas-task-state";
 import type { Skill } from "@/services/api/skills";
@@ -286,7 +287,7 @@ export function useCanvasGenerationExecutor({
                         }
                         generationConfig = { ...generationConfig, audioVoice: voice.voiceKey, audioInstructions: [voice.instructions, generationConfig.audioInstructions].filter(Boolean).join("；") };
                     }
-                    if (!effectivePrompt && (mode === "text" || mode === "audio")) {
+                    if (!effectivePrompt && (mode === "text" || (mode === "audio" && !hasMuse2APIAudioContent(generationConfig, effectivePrompt)))) {
                         resetUnsubmittedNode();
                         finishGenerationRequest(nodeId, preparationController);
                         setRunningNodeId(null);

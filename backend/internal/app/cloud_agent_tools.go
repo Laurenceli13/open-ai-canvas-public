@@ -307,9 +307,17 @@ func cloudAgentAllToolSchemas() []map[string]any {
 		"gap":    map[string]any{"type": "number", "minimum": 0, "maximum": cloudAgentArrangeMaxGap, "description": "分带间距（像素）"},
 		"dryRun": map[string]any{"type": "boolean", "description": "true 只预演不写入"},
 	}, "snapshotHash")
-	add("generate_media", "自动建草稿和连线，报价审批后提交。角色卡自带设定和三视图，引用一次。不可覆盖成品或任务。提交前按回执限次纠正，提交失败禁自动重提或换模型。", map[string]any{
-		"mode": map[string]any{"type": "string", "enum": cloudAgentGenerationModeNames()}, "prompt": str("完整提示词；媒体按 referenceNodeIds 各类型分别编号 @图片1/@视频1/@音频1，文本来源不计数。漏标签由服务端补齐，不推断用途"),
-		"audioMode":          map[string]any{"type": "string", "enum": []any{"tts", "unified_edit"}, "description": "tts禁音频引用；unified_edit必需音频；省略自动判定。"},
+	add("generate_media", "自动建草稿和连线，报价审批后提交。角色卡自带设定和三视图，引用一次。不可覆盖成品或任务。提交前按回执限次纠正，提交失败禁自动重提或换模型。Muse 音频的纯音乐/配乐场景可只填写背景、音乐、音效或声音指令。", map[string]any{
+		"mode": map[string]any{"type": "string", "enum": cloudAgentGenerationModeNames()}, "prompt": str("完整提示词；媒体按 referenceNodeIds 各类型分别编号 @图片1/@视频1/@音频1，文本来源不计数。漏标签由服务端补齐，不推断用途。Muse 纯音乐可留空并填写配乐字段"),
+		"audioMode":  map[string]any{"type": "string", "enum": []any{"tts", "unified_edit"}, "description": "tts禁音频引用；unified_edit必需音频；省略自动判定。"},
+		"audioVoice": str("音频音色 ID；Muse 可省略"), "audioFormat": str("音频格式；Muse 仅 MP3"),
+		"audioSpeed": str("语速倍率或 Muse 支持的语速文本"), "audioLanguage": str("音频语言"),
+		"audioDialect": str("音频方言"), "audioInstructions": str("演绎或声音指令"),
+		"audioMuseMode":     map[string]any{"type": "string", "enum": []any{"auto", "voice", "music", "mix"}, "description": "Muse 音频模式"},
+		"audioMuseDuration": map[string]any{"type": "string", "description": "Muse 目标时长（1-300 秒整数字符串）"},
+		"audioMuseTone":     str("Muse 语气风格"), "audioMuseStyle": str("Muse 风格"), "audioMuseEmotion": str("Muse 情绪"),
+		"audioMuseBackground": str("Muse 背景描述"), "audioMuseMusic": str("Muse 背景音乐"), "audioMuseSound": str("Muse 音效"),
+		"audioMuseTimeout":   map[string]any{"type": "string", "description": "Muse 等待超时（30-3600 秒整数字符串）"},
 		"audioVoiceBindings": map[string]any{"type": "array", "maxItems": 3, "description": "本次角色/音频绑定，均须在referenceNodeIds。", "items": map[string]any{"type": "object", "properties": map[string]any{"characterNodeId": str("角色节点真实ID"), "audioNodeId": str("参考音频节点真实ID")}, "required": []string{"characterNodeId", "audioNodeId"}, "additionalProperties": false}},
 		"logicalModelId":     str("selection.logicalModelId"), "channelId": str("selection.channelId"), "channelModelKey": str("selection.channelModelKey"),
 		"durationSeconds": map[string]any{"type": "integer", "minimum": 0}, "size": str(cloudAgentMediaSizeDescription), "imageResolution": str("model_list 档位，未启用时省略"), "quality": str("本轮 model_list 的 image.quality 或 video.resolutions，保留原大小写"), "videoGenerateAudio": map[string]any{"type": "boolean", "description": "仅视频可用"},
@@ -323,7 +331,7 @@ func cloudAgentAllToolSchemas() []map[string]any {
 			}, "required": []string{"fields", "userInstruction"}, "additionalProperties": false,
 		},
 		"snapshotHash": str("省略取当前快照"), "nodeId": str("续用草稿填真实ID，新建时省略可获稳定ID"), "title": str("省略时保留草稿原名或用默认名"), "sourceNodeId": str("文本/镜头提示词节点ID"), "referenceNodeIds": map[string]any{"type": "array", "maxItems": 16, "items": str("媒体参考ID，按引用顺序，无参考传[]")}, "referenceTransientIds": map[string]any{"type": "array", "maxItems": 4, "items": str("标注工具返回的临时参考ID")},
-	}, "mode", "prompt", "referenceNodeIds")
+	}, "mode", "referenceNodeIds")
 	cloudAgentDeclareMediaModelSelection(tools[len(tools)-1], true)
 	batchProperties := func() map[string]any {
 		stringType := map[string]any{"type": "string"}

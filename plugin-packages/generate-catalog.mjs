@@ -700,7 +700,7 @@ const muse2apiAudio = {
   response: asyncResponse("audio", {
     taskId: coalesce(ref("response.id"), ref("response.task_id"), ref("response.data.id"), ref("taskId")),
     status: coalesce(ref("response.status"), ref("response.data.status"), "pending"),
-    message: coalesce(ref("response.error.message"), ref("response.message"), ref("response.msg"), ref("response.data.error.message"), ref("response.data.message"), ref("response.fail_reason")),
+    message: coalesce(ref("response.error.message"), ref("response.message"), ref("response.msg"), ref("response.data.error.message"), ref("response.data.message"), ref("response.fail_reason"), ref("response.error")),
     audios: coalesce(
       ref("response.result.storage_url"),
       ref("response.data.result.storage_url"),
@@ -748,7 +748,7 @@ add({
   ...muse2apiAudio,
   id: "muse2api-audio",
   name: "MUSE2API 音频",
-  version: "1.0.0",
+  version: "1.0.1",
   vendor: "MUSE2API",
   readmeIntro: "MUSE2API v1.6.17 音频生成协议。默认使用异步 `/v1/audio/generations`；另提供同步 OpenAI Speech 兼容协议 `muse2api-audio-speech`。",
   providers: [muse2apiAudio, muse2apiAudioSpeech]

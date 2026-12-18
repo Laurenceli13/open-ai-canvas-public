@@ -157,6 +157,12 @@ export function isMuse2APIAsyncAudioConfig(config: AiConfig) {
     return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "muse2api-audio";
 }
 
+export function hasMuse2APIAudioContent(config: AiConfig, prompt = "") {
+    if (!isMuse2APIAsyncAudioConfig(config)) return false;
+    return [prompt, config.audioMuseBackground, config.audioMuseMusic, config.audioMuseSound, config.audioInstructions]
+        .some((value) => String(value || "").trim() !== "");
+}
+
 export function normalizeMuseAudioMode(value: string) {
     return museAudioModeOptions.some((item) => item.value === value) ? value : "voice";
 }

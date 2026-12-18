@@ -201,3 +201,26 @@ func TestSKUSelectorTreatsAnyImageReferenceCountAsImageToVideo(t *testing.T) {
 		t.Fatalf("matched tier = %#v", matched)
 	}
 }
+
+func TestSKUSelectorIncludesMuseAudioOptions(t *testing.T) {
+	intent := ModelRequestIntent{
+		Capability: "audio",
+		Options: map[string]any{
+			"audioMuseMode":     "MIX",
+			"audioMuseDuration": "42",
+			"audioSpeed":        "稍快",
+		},
+	}
+	selector := skuSelectorForIntent(intent)
+	if selector["audioMuseMode"] != "mix" || selector["audioMuseDuration"] != "42" || selector["audioSpeed"] != "稍快" {
+		t.Fatalf("audio selector = %#v", selector)
+	}
+	modelWithTiers := model.ChannelModel{PriceTiers: []model.ChannelModelPriceTier{
+		{SelectorJSON: `{}`, Enabled: true, PriceConfigured: true},
+		{SelectorJSON: `{"audioMuseMode":"mix","audioMuseDuration":"42"}`, Enabled: true, PriceConfigured: true},
+	}}
+	matched := channelModelPriceTierForIntent(modelWithTiers, intent)
+	if matched == nil || matched.SelectorJSON != `{"audioMuseMode":"mix","audioMuseDuration":"42"}` {
+		t.Fatalf("matched tier = %#v", matched)
+	}
+}
