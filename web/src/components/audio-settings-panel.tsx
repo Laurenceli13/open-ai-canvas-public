@@ -10,10 +10,18 @@ import {
     isEvoLinkSeedAudioConfig,
     isEvoLinkQwenAudioConfig,
     isMiniMaxSpeechConfig,
+    isMuse2APIAudioConfig,
+    isMuse2APIAsyncAudioConfig,
     isTencentTTSConfig,
+    museAudioModeOptions,
     normalizeAudioFormatForConfig,
     normalizeAudioSpeedForConfig,
     normalizeAudioVoiceForConfig,
+    normalizeMuseAudioDuration,
+    normalizeMuseAudioMode,
+    normalizeMuseAudioSpeed,
+    normalizeMuseAudioTimeout,
+    normalizeMuseAudioVoice,
 } from "@/lib/audio-generation";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -41,16 +49,27 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
     const miniMax = isMiniMaxSpeechConfig(config);
     const tencentTTS = isTencentTTSConfig(config);
     const aliyunCosyVoice = isAliyunCosyVoiceConfig(config);
+    const museAudio = isMuse2APIAudioConfig(config);
     const voice = normalizeAudioVoiceForConfig(config, config.audioVoice);
     const voices = audioVoiceOptionsForConfig(config);
     const currentVoice = voices.some((item) => item.value === voice) ? voices : [{ value: voice, label: voice || "不指定音色" }, ...voices];
     const formats = audioFormatOptionsForConfig(config);
     const format = normalizeAudioFormatForConfig(config, config.audioFormat);
-    const speed = normalizeAudioSpeedForConfig(config, config.audioSpeed);
+    const speed = normalizeMuseAudioSpeed(config.audioSpeed);
     const selectVoice = (value: string) => onConfigChange("audioVoice", value);
     const referenceVoice = config.audioMode === "unified_edit" && Boolean(referenceAudioLabels?.length);
     const audioReferences = references.filter((reference) => reference.active && reference.kind === "audio");
     const characterReferences = references.filter((reference) => reference.active && reference.kind === "character");
+    if (museAudio) {
+        return (
+            <ImageSettingsTheme theme={theme}>
+                <section className={className} style={{ color: theme.node.text }} onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} aria-label="MUSE2API 音频生成参数">
+                    {showTitle ? <h3 className="text-base font-semibold">音频设置</h3> : null}
+                    <MuseAudioSettings config={config} asyncMode={isMuse2APIAsyncAudioConfig(config)} onConfigChange={onConfigChange} theme={theme} />
+                </section>
+            </ImageSettingsTheme>
+        );
+    }
     return (
         <ImageSettingsTheme theme={theme}>
             <section className={className} style={{ color: theme.node.text }} onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} aria-label="音频生成参数">
@@ -214,5 +233,130 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                 )}
             </section>
         </ImageSettingsTheme>
+    );
+}
+
+function MuseAudioSettings({
+    config,
+    asyncMode,
+    onConfigChange,
+    theme,
+}: {
+    config: AiConfig;
+    asyncMode: boolean;
+    onConfigChange: AudioSettingsPanelProps["onConfigChange"];
+    theme: CanvasTheme;
+}) {
+    const mode = normalizeMuseAudioMode(config.audioMuseMode);
+    const duration = normalizeMuseAudioDuration(config.audioMuseDuration);
+    const timeout = normalizeMuseAudioTimeout(config.audioMuseTimeout);
+    const speed = normalizeAudioSpeedForConfig(config, config.audioSpeed);
+    return (
+        <>
+            {asyncMode ? (
+                <fieldset>
+                    <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                        生成模式
+                    </legend>
+                    <Radio.Group aria-label="MUSE2API 音频模式" value={mode} options={museAudioModeOptions} onChange={(event) => onConfigChange("audioMuseMode", event.target.value)} className="media-option-radios flex flex-wrap gap-2" />
+                    {mode === "mix" ? (
+                        <p className="mt-2 text-xs leading-5" style={{ color: theme.node.muted }}>
+                            Muse 会在同一条音轨中一次性生成旁白与背景音乐，不是两段拼接，也不是客户端二次混音。
+                        </p>
+                    ) : null}
+                </fieldset>
+            ) : null}
+            <fieldset className="space-y-2">
+                <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                    音色（可选）
+                </legend>
+                <Input
+                    aria-label="MUSE2API 音色"
+                    value={normalizeMuseAudioVoice(config.audioVoice)}
+                    placeholder="留空使用上游默认音色，或输入可用音色 ID"
+                    onChange={(event) => onConfigChange("audioVoice", event.target.value)}
+                />
+            </fieldset>
+            {asyncMode ? (
+                <>
+                    <fieldset className="space-y-2">
+                        <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                            语言（可选）
+                        </legend>
+                        <Input aria-label="MUSE2API 语言" value={config.audioLanguage || ""} placeholder="例如 zh-CN、en" onChange={(event) => onConfigChange("audioLanguage", event.target.value)} />
+                    </fieldset>
+                    <fieldset className="space-y-2">
+                        <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                            语气 / 风格 / 情绪（可选）
+                        </legend>
+                        <Input aria-label="MUSE2API 语气" value={config.audioMuseTone || ""} placeholder="语气：温暖、沉稳" onChange={(event) => onConfigChange("audioMuseTone", event.target.value)} />
+                        <Input aria-label="MUSE2API 风格" value={config.audioMuseStyle || ""} placeholder="风格：纪录片旁白、轻爵士" onChange={(event) => onConfigChange("audioMuseStyle", event.target.value)} />
+                        <Input aria-label="MUSE2API 情绪" value={config.audioMuseEmotion || ""} placeholder="情绪：平静、开心、克制" onChange={(event) => onConfigChange("audioMuseEmotion", event.target.value)} />
+                    </fieldset>
+                    <fieldset className="space-y-2">
+                        <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                            背景 / 音乐 / 音效（可选）
+                        </legend>
+                        <Input aria-label="MUSE2API 背景" value={config.audioMuseBackground || ""} placeholder="背景：雨夜、咖啡馆环境声" onChange={(event) => onConfigChange("audioMuseBackground", event.target.value)} />
+                        <Input aria-label="MUSE2API 背景音乐" value={config.audioMuseMusic || ""} placeholder="音乐：轻柔钢琴、慢速" onChange={(event) => onConfigChange("audioMuseMusic", event.target.value)} />
+                        <Input aria-label="MUSE2API 音效" value={config.audioMuseSound || ""} placeholder="音效：远处鸟鸣、脚步声" onChange={(event) => onConfigChange("audioMuseSound", event.target.value)} />
+                    </fieldset>
+                    <fieldset className="space-y-2">
+                        <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                            目标时长（秒，可选）
+                        </legend>
+                        <InputNumber
+                            aria-label="MUSE2API 目标时长"
+                            min={1}
+                            max={300}
+                            precision={0}
+                            className="w-full"
+                            value={duration ? Number(duration) : null}
+                            placeholder="留空由上游决定"
+                            onChange={(value) => onConfigChange("audioMuseDuration", value === null ? "" : normalizeMuseAudioDuration(String(value)))}
+                        />
+                    </fieldset>
+                </>
+            ) : null}
+            <fieldset className="space-y-2">
+                <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                    语速
+                </legend>
+                <Input
+                    aria-label="MUSE2API 语速"
+                    value={speed}
+                    placeholder="1、1.25 或 稍快、自然"
+                    onChange={(event) => onConfigChange("audioSpeed", event.target.value)}
+                    onBlur={(event) => onConfigChange("audioSpeed", normalizeMuseAudioSpeed(event.target.value))}
+                />
+            </fieldset>
+            <fieldset className="space-y-2">
+                <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                    声音指令（可选）
+                </legend>
+                <Input.TextArea aria-label="MUSE2API 声音指令" rows={3} value={config.audioInstructions || ""} placeholder="例如：自然、温暖、适合旁白" onChange={(event) => onConfigChange("audioInstructions", event.target.value)} />
+            </fieldset>
+            {asyncMode ? (
+                <fieldset className="space-y-2">
+                    <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                        等待超时（秒）
+                    </legend>
+                    <InputNumber
+                        aria-label="MUSE2API 等待超时"
+                        min={30}
+                        max={3600}
+                        precision={0}
+                        className="w-full"
+                        value={Number(timeout)}
+                        onChange={(value) => {
+                            if (value !== null) onConfigChange("audioMuseTimeout", normalizeMuseAudioTimeout(String(value)));
+                        }}
+                    />
+                </fieldset>
+            ) : null}
+            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                {asyncMode ? "MUSE2API 异步音频实测约 60–112 秒；超时默认 300 秒。" : "MUSE2API Speech 同步兼容当前只支持 MP3。"} 输出格式固定为 MP3。
+            </p>
+        </>
     );
 }

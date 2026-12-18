@@ -76,9 +76,21 @@ type Config struct {
 	VideoWatermark        string                    `json:"videoWatermark"`
 	ArkPrivateAssetUpload string                    `json:"videoArkPrivateAssetUpload"`
 	AudioVoice            string                    `json:"audioVoice"`
+	AudioMode             string                    `json:"audioMode"`
 	AudioFormat           string                    `json:"audioFormat"`
 	AudioSpeed            string                    `json:"audioSpeed"`
+	AudioLanguage         string                    `json:"audioLanguage"`
+	AudioDialect          string                    `json:"audioDialect"`
 	AudioInstructions     string                    `json:"audioInstructions"`
+	AudioMuseMode         string                    `json:"audioMuseMode"`
+	AudioMuseDuration     string                    `json:"audioMuseDuration"`
+	AudioMuseTone         string                    `json:"audioMuseTone"`
+	AudioMuseStyle        string                    `json:"audioMuseStyle"`
+	AudioMuseEmotion      string                    `json:"audioMuseEmotion"`
+	AudioMuseBackground   string                    `json:"audioMuseBackground"`
+	AudioMuseMusic        string                    `json:"audioMuseMusic"`
+	AudioMuseSound        string                    `json:"audioMuseSound"`
+	AudioMuseTimeout      string                    `json:"audioMuseTimeout"`
 	SystemPrompt          string                    `json:"systemPrompt"`
 	CapabilityConfig      *ModelCapabilityConfig    `json:"capabilityConfig"`
 	WorkflowID            string                    `json:"workflowId"`

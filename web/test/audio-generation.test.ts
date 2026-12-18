@@ -5,12 +5,19 @@ import {
     doubaoAudioVoiceOptions,
     isAliyunCosyVoiceConfig,
     isDoubaoAudioConfig,
+    isMuse2APIAudioConfig,
     isTencentTTSConfig,
     normalizeAudioFormatForConfig,
     normalizeAudioSpeedForConfig,
     normalizeAudioSpeedValue,
     normalizeAudioVoiceForConfig,
     normalizeAudioVoiceValue,
+    normalizeMuseAudioDuration,
+    normalizeMuseAudioMode,
+    normalizeMuseAudioSpeechVoice,
+    normalizeMuseAudioSpeed,
+    normalizeMuseAudioTimeout,
+    normalizeMuseAudioVoice,
     tencentAudioFormatOptions,
     tencentAudioVoiceOptions,
 } from "../src/lib/audio-generation";
@@ -89,5 +96,36 @@ describe("audio voice protocol handling", () => {
         expect(normalizeAudioFormatForConfig(aliyun, "wav")).toBe("wav");
         expect(normalizeAudioSpeedForConfig(aliyun, "4")).toBe("2");
         expect(aliyunAudioFormatOptions.map((item) => item.value)).toEqual(["mp3", "wav"]);
+    });
+});
+
+describe("Muse2API audio protocol handling", () => {
+    const muse = {
+        ...config("muse2api-audio"),
+        model: "muse-audio",
+        audioModel: "muse-audio",
+        audioSpeed: "稍快",
+        audioMuseMode: "mix",
+    } as any;
+
+    test("detects Muse audio and preserves text speed", () => {
+        expect(isMuse2APIAudioConfig(muse)).toBe(true);
+        expect(normalizeAudioSpeedForConfig(muse, "稍快")).toBe("稍快");
+        expect(normalizeMuseAudioSpeed("自然")).toBe("自然");
+    });
+
+    test("normalizes Muse mode, voice and timing limits", () => {
+        expect(normalizeMuseAudioMode("tts")).toBe("voice");
+        expect(normalizeMuseAudioMode("unified_edit")).toBe("voice");
+        expect(normalizeMuseAudioMode("mix")).toBe("mix");
+        expect(normalizeMuseAudioVoice("alloy")).toBe("");
+        expect(normalizeMuseAudioSpeechVoice("tts-1", "alloy")).toBe("alloy");
+        expect(normalizeMuseAudioSpeechVoice("tts-1", "")).toBe("alloy");
+        expect(normalizeMuseAudioSpeechVoice("muse-audio", "")).toBe("");
+        expect(normalizeMuseAudioSpeechVoice("muse-audio", "narrator")).toBe("narrator");
+        expect(normalizeMuseAudioDuration("300")).toBe("300");
+        expect(normalizeMuseAudioDuration("301")).toBe("300");
+        expect(normalizeMuseAudioTimeout("3600")).toBe("3600");
+        expect(normalizeMuseAudioTimeout("9000")).toBe("3600");
     });
 });

@@ -102,6 +102,15 @@ type providerConfig struct {
 	AudioInstructions     string                  `json:"audioInstructions"`
 	AudioLanguage         string                  `json:"audioLanguage"`
 	AudioDialect          string                  `json:"audioDialect"`
+	AudioMuseMode         string                  `json:"audioMuseMode"`
+	AudioMuseDuration     string                  `json:"audioMuseDuration"`
+	AudioMuseTone         string                  `json:"audioMuseTone"`
+	AudioMuseStyle        string                  `json:"audioMuseStyle"`
+	AudioMuseEmotion      string                  `json:"audioMuseEmotion"`
+	AudioMuseBackground   string                  `json:"audioMuseBackground"`
+	AudioMuseMusic        string                  `json:"audioMuseMusic"`
+	AudioMuseSound        string                  `json:"audioMuseSound"`
+	AudioMuseTimeout      string                  `json:"audioMuseTimeout"`
 	SystemPrompt          string                  `json:"systemPrompt"`
 	CapabilityConfig      *ModelCapabilityConfig  `json:"capabilityConfig"`
 	WorkflowID            string                  `json:"workflowId"`

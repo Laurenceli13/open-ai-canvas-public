@@ -621,6 +621,17 @@ function logicalCapabilitySummary(spec: NonNullable<NonNullable<AiConfig["channe
         audioVoice: "音色",
         audioFormat: "音频格式",
         audioSpeed: "语速",
+        audioLanguage: "音频语言",
+        audioInstructions: "声音指令",
+        audioMuseMode: "音频模式",
+        audioMuseDuration: "目标时长",
+        audioMuseTone: "语气风格",
+        audioMuseStyle: "风格",
+        audioMuseEmotion: "情绪",
+        audioMuseBackground: "背景描述",
+        audioMuseMusic: "背景音乐",
+        audioMuseSound: "音效",
+        audioMuseTimeout: "等待超时",
     };
     const values: string[] = [];
     values.push(...(spec.operations || []).map((operation) => operationLabels[operation] || operation));

@@ -106,8 +106,11 @@ func proxyCustomRelayRequestWithService(c *gin.Context, policy service.RuntimeRe
 	if contentType := c.GetHeader("Content-Type"); contentType != "" {
 		upstreamReq.Header.Set("Content-Type", contentType)
 	}
-	if strings.Contains(strings.ToLower(c.GetHeader("Accept")), "text/event-stream") {
+	accept := strings.TrimSpace(c.GetHeader("Accept"))
+	if strings.Contains(strings.ToLower(accept), "text/event-stream") {
 		upstreamReq.Header.Set("Accept", "text/event-stream")
+	} else if strings.HasPrefix(strings.ToLower(accept), "audio/") {
+		upstreamReq.Header.Set("Accept", accept)
 	} else {
 		upstreamReq.Header.Set("Accept", "application/json")
 	}
@@ -128,7 +131,7 @@ func proxyCustomRelayRequestWithService(c *gin.Context, policy service.RuntimeRe
 		return
 	}
 	defer resp.Body.Close()
-	allowBinary := customVideoContentPath.MatchString(target.EscapedPath()) || strings.HasSuffix(target.Path, "/audio/speech")
+	allowBinary := customVideoContentPath.MatchString(target.EscapedPath()) || customAudioContentPath.MatchString(target.EscapedPath()) || strings.HasSuffix(target.Path, "/audio/speech")
 	writeCustomRelayResponse(c, svc, resp, apiKey, policy.CustomRelayResponseMB<<20, allowBinary)
 }
 

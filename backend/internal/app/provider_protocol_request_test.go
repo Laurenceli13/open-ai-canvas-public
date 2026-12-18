@@ -90,3 +90,53 @@ func TestProtocolRequestFromInputKeepsURLForUnsupportedOpenAIImageFormat(t *test
 		t.Fatal("response_format should be omitted when the capability is unsupported")
 	}
 }
+
+func TestProtocolRequestFromInputMapsMuseAudioFields(t *testing.T) {
+	request := protocolRequestFromInput(canvasGenerationInput{
+		Mode:   "audio",
+		Prompt: "欢迎来到节目",
+		Config: providerConfig{
+			InterfaceType:       string(model.ChannelInterfaceMuse2APIAudio),
+			Model:               "muse-audio",
+			AudioMode:           "unified_edit",
+			AudioSpeed:          "稍快",
+			AudioMuseTone:       "温暖",
+			AudioMuseStyle:      "纪录片旁白",
+			AudioMuseEmotion:    "平静",
+			AudioMuseBackground: "雨夜",
+			AudioMuseMusic:      "轻柔钢琴",
+			AudioMuseSound:      "远处鸟鸣",
+			AudioMuseDuration:   "42",
+			AudioMuseTimeout:    "600",
+		},
+	})
+	if request.Extra["audioMuseMode"] != "voice" {
+		t.Fatalf("normalized mode = %#v, want voice", request.Extra["audioMuseMode"])
+	}
+	for key, want := range map[string]any{
+		"audioSpeed":          "稍快",
+		"audioMuseTone":       "温暖",
+		"audioMuseStyle":      "纪录片旁白",
+		"audioMuseEmotion":    "平静",
+		"audioMuseBackground": "雨夜",
+		"audioMuseMusic":      "轻柔钢琴",
+		"audioMuseSound":      "远处鸟鸣",
+		"audioMuseDuration":   "42",
+		"audioMuseTimeout":    "600",
+	} {
+		if got := request.Extra[key]; got != want {
+			t.Fatalf("%s = %#v, want %#v", key, got, want)
+		}
+	}
+
+	fallback := protocolRequestFromInput(canvasGenerationInput{
+		Mode: "audio",
+		Config: providerConfig{
+			InterfaceType: string(model.ChannelInterfaceMuse2APIAudio),
+			AudioMode:     "auto",
+		},
+	})
+	if fallback.Extra["audioMuseMode"] != "auto" {
+		t.Fatalf("fallback mode = %#v, want auto", fallback.Extra["audioMuseMode"])
+	}
+}

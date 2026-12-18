@@ -1,7 +1,7 @@
 import { assertMediaSettings, resolvedMediaConfig } from "@/lib/media-settings";
 import type { ThinkingRequest } from "@/lib/text-thinking";
 import { createClientUUID } from "@/lib/client-id";
-import { normalizeAudioFormatForConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import { isMuse2APIAudioConfig, normalizeAudioFormatForConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import { imageParameterRequest } from "@/lib/image-parameters";
 import { getMediaBlob } from "@/services/file-storage";
 import { getImageBlob } from "@/services/image-storage";
@@ -274,11 +274,12 @@ async function prepareGenerationReferences({
     }
     // asset:// 仅视频生成可用；Agent Plan Seedream 与 Seedance 共用 /api/plan/v3，不能按 BaseURL 误判。
     const preferArkAssetUrl = mode === "video" && usesArkVideoAssetReference(config);
-    const requiresAudioReference = mode === "audio" && (config.audioMode === "unified_edit" || (config.audioMode !== "tts" && referenceAudios.length > 0));
+    const museAudio = mode === "audio" && isMuse2APIAudioConfig(config);
+    const requiresAudioReference = !museAudio && mode === "audio" && (config.audioMode === "unified_edit" || (config.audioMode !== "tts" && referenceAudios.length > 0));
     if (requiresAudioReference && referenceAudios.length === 0) throw new Error("全能配音需要连接参考音频；请检查音频是否已连接，或切换为文本朗读");
     const preparedImages = await Promise.all(referenceImages.map((image) => prepareBackendImageReference(image, preferArkAssetUrl)));
     const preparedVideos = await Promise.all(referenceVideos.map(prepareBackendMediaReference));
-    const effectiveAudios = mode === "audio" && config.audioMode === "tts" ? [] : referenceAudios;
+    const effectiveAudios = mode === "audio" && (config.audioMode === "tts" || museAudio) ? [] : referenceAudios;
     const preparedAudios = await Promise.all(effectiveAudios.map(prepareBackendMediaReference));
     const preparedMask = mask ? await prepareBackendImageReference(mask, false) : undefined;
     return { referenceImages: preparedImages, referenceVideos: preparedVideos, referenceAudios: preparedAudios, mask: preparedMask };
@@ -465,6 +466,15 @@ export function backendProviderConfig(config: AiConfig, mode: BackendGenerationM
         audioLanguage: config.audioLanguage,
         audioDialect: config.audioDialect,
         audioInstructions: config.audioInstructions,
+        audioMuseMode: config.audioMuseMode,
+        audioMuseDuration: config.audioMuseDuration,
+        audioMuseTone: config.audioMuseTone,
+        audioMuseStyle: config.audioMuseStyle,
+        audioMuseEmotion: config.audioMuseEmotion,
+        audioMuseBackground: config.audioMuseBackground,
+        audioMuseMusic: config.audioMuseMusic,
+        audioMuseSound: config.audioMuseSound,
+        audioMuseTimeout: config.audioMuseTimeout,
         systemPrompt: config.systemPrompt,
     };
     if (logicalModelIDForConfig(config)) return generationOptions;
@@ -510,6 +520,15 @@ function workflowProviderConfig(config: AiConfig, requestConfig: ReturnType<type
         audioLanguage: config.audioLanguage,
         audioDialect: config.audioDialect,
         audioInstructions: config.audioInstructions,
+        audioMuseMode: config.audioMuseMode,
+        audioMuseDuration: config.audioMuseDuration,
+        audioMuseTone: config.audioMuseTone,
+        audioMuseStyle: config.audioMuseStyle,
+        audioMuseEmotion: config.audioMuseEmotion,
+        audioMuseBackground: config.audioMuseBackground,
+        audioMuseMusic: config.audioMuseMusic,
+        audioMuseSound: config.audioMuseSound,
+        audioMuseTimeout: config.audioMuseTimeout,
         workflowId: workflow.workflowId,
         webappId: workflow.webappId,
         workflowJson: workflow.workflowJson,

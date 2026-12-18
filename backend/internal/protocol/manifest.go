@@ -577,6 +577,7 @@ func normalizeManifestForProvider(manifest *Manifest, index int) error {
 	manifest.Metadata.Create = operationSummary(provider.Create)
 	manifest.Metadata.Agent = operationSummaryPtr(provider.Agent)
 	manifest.Metadata.Poll = operationSummaryPtr(provider.Poll)
+	manifest.Metadata.Result = operationSummaryPtr(provider.Result)
 	manifest.Metadata.PollIntervalSeconds = 0
 	if provider.Poll != nil && provider.Poll.IntervalSeconds != nil {
 		manifest.Metadata.PollIntervalSeconds = *provider.Poll.IntervalSeconds

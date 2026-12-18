@@ -1,4 +1,17 @@
-import { audioMimeType, normalizeAudioFormatForConfig, normalizeAudioFormatValue, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig, normalizeAudioVoiceValue } from "@/lib/audio-generation";
+import {
+    audioMimeType,
+    normalizeAudioFormatForConfig,
+    normalizeAudioFormatValue,
+    normalizeAudioSpeedValue,
+    normalizeAudioVoiceForConfig,
+    normalizeAudioVoiceValue,
+    normalizeMuseAudioDuration,
+    normalizeMuseAudioMode,
+    normalizeMuseAudioSpeechVoice,
+    normalizeMuseAudioSpeed,
+    normalizeMuseAudioTimeout,
+    normalizeMuseAudioVoice,
+} from "@/lib/audio-generation";
 import { createChannelTransport } from "@/services/api/channel-transport";
 import { uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import { buildApiUrl, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
@@ -26,6 +39,14 @@ export async function requestAudioGeneration(config: AiConfig, prompt: string, o
     if (requestConfig.interfaceType === "evolink-seed-audio" || requestConfig.interfaceType === "evolink-qwen-audio-tts") {
         return requestEvoLinkAudio(requestConfig, model, prompt, requestConfig.interfaceType === "evolink-qwen-audio-tts", options);
     }
+    if (requestConfig.interfaceType === "muse2api-audio") {
+        return requestMuse2APIAudioGeneration(requestConfig, buildMuse2APIAudioPayload(requestConfig, model, prompt), options);
+    }
+    if (requestConfig.interfaceType === "muse2api-audio-speech") {
+        const blob = await audioTransport(requestConfig).postBlob(aiApiUrl(requestConfig, "/audio/speech"), buildMuse2APISpeechPayload(requestConfig, model, prompt), { signal: options?.signal });
+        await assertAudioBlob(blob);
+        return blob.type.startsWith("audio/") ? blob : new Blob([blob], { type: "audio/mpeg" });
+    }
     const format = normalizeAudioFormatValue(config.audioFormat);
     const instructions = config.audioInstructions.trim();
     const payload = {
@@ -47,6 +68,107 @@ export async function requestAudioGeneration(config: AiConfig, prompt: string, o
     } catch (error) {
         throw new Error(readAxiosError(error, "音频生成失败"));
     }
+}
+
+function buildMuse2APIAudioPayload(config: AiConfig, model: string, prompt: string) {
+    const voice = normalizeMuseAudioVoice(config.audioVoice);
+    const language = String(config.audioLanguage || "").trim();
+    const tone = String(config.audioMuseTone || "").trim();
+    const style = String(config.audioMuseStyle || "").trim();
+    const emotion = String(config.audioMuseEmotion || "").trim();
+    const background = String(config.audioMuseBackground || "").trim();
+    const music = String(config.audioMuseMusic || "").trim();
+    const sound = String(config.audioMuseSound || "").trim();
+    const instructions = String(config.audioInstructions || "").trim();
+    const duration = normalizeMuseAudioDuration(config.audioMuseDuration);
+    const speedValue = normalizeMuseAudioSpeed(config.audioSpeed);
+    const numericSpeed = Number(speedValue);
+    return {
+        model,
+        mode: normalizeMuseAudioMode(config.audioMuseMode),
+        ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
+        ...(voice ? { voice } : {}),
+        ...(language ? { language } : {}),
+        ...(tone ? { tone } : {}),
+        ...(style ? { style } : {}),
+        ...(emotion ? { emotion } : {}),
+        speed: Number.isFinite(numericSpeed) && speedValue !== "" ? numericSpeed : speedValue,
+        ...(background ? { background } : {}),
+        ...(music ? { music } : {}),
+        ...(sound ? { sound } : {}),
+        ...(instructions ? { instructions } : {}),
+        ...(duration ? { duration: Number(duration) } : {}),
+        timeout: Number(normalizeMuseAudioTimeout(config.audioMuseTimeout)),
+        response_format: "mp3",
+    };
+}
+
+function buildMuse2APISpeechPayload(config: AiConfig, model: string, prompt: string) {
+    const voice = normalizeMuseAudioSpeechVoice(model, config.audioVoice);
+    const instructions = String(config.audioInstructions || "").trim();
+    const speedValue = normalizeMuseAudioSpeed(config.audioSpeed);
+    const numericSpeed = Number(speedValue);
+    return {
+        model,
+        input: prompt,
+        ...(voice ? { voice } : {}),
+        speed: Number.isFinite(numericSpeed) && speedValue !== "" ? numericSpeed : speedValue,
+        ...(instructions ? { instructions } : {}),
+        response_format: "mp3",
+    };
+}
+
+async function requestMuse2APIAudioGeneration(config: AiConfig, payload: Record<string, unknown>, options?: RequestOptions) {
+    const timeoutSeconds = Math.max(30, Number(payload.timeout) || 300);
+    const created = await audioTransport(config).postJson<Record<string, unknown>>(aiApiUrl(config, "/audio/generations"), payload, options);
+    let state = asyncAudioPayload(created);
+    const taskId = asyncAudioTaskId(state);
+    if (!taskId) throw new Error("MUSE2API 音频接口没有返回任务 ID");
+    const attempts = Math.max(1, Math.ceil(timeoutSeconds / 2.5) + 4);
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+        if (asyncAudioSucceeded(state)) return downloadMuse2APIAudio(config, taskId, state, options);
+        if (["failed", "cancelled", "canceled", "expired", "error"].includes(String(state.status || "").toLowerCase())) {
+            throw new Error(asyncAudioError(state));
+        }
+        await waitForAudioPoll(options?.signal);
+        state = asyncAudioPayload(await getMuse2APIAudioState(config, taskId, options));
+    }
+    throw new Error(`MUSE2API 音频生成超时（任务 ${taskId}）`);
+}
+
+async function getMuse2APIAudioState(config: AiConfig, taskId: string, options?: RequestOptions) {
+    const encoded = encodeURIComponent(taskId);
+    const paths = [`/audio/${encoded}`, `/audio/generations/${encoded}`, `/audio/tasks/${encoded}`];
+    let lastError: unknown;
+    for (const path of paths) {
+        try {
+            return await audioTransport(config).get<Record<string, unknown>>(aiApiUrl(config, path), options);
+        } catch (error) {
+            lastError = error;
+            const status = typeof error === "object" && error && "response" in error ? Number((error as { response?: { status?: number } }).response?.status) : undefined;
+            if (status !== 404 && status !== 405) throw error;
+        }
+    }
+    throw lastError;
+}
+
+async function downloadMuse2APIAudio(config: AiConfig, taskId: string, state: Record<string, unknown>, options?: RequestOptions) {
+    const resultUrl = asyncAudioResultUrl(state);
+    let blob: Blob | undefined;
+    try {
+        // 优先走同源 /content：后端会跟随 WebDAV/ImgBed 的 302，浏览器无需承担跨域下载。
+        blob = await audioTransport(config).getBlob(aiApiUrl(config, `/audio/${encodeURIComponent(taskId)}/content`), { signal: options?.signal, headers: { Accept: "audio/*" } });
+    } catch (contentError) {
+        if (resultUrl.startsWith("data:audio/")) {
+            blob = await (await fetch(resultUrl, { signal: options?.signal })).blob();
+        } else if (/^https?:\/\//i.test(resultUrl)) {
+            blob = await audioTransport(config).getExternalBlob(resultUrl, undefined, options);
+        } else {
+            throw contentError;
+        }
+    }
+    await assertAudioBlob(blob);
+    return blob.type.startsWith("audio/") ? blob : new Blob([blob], { type: "audio/mpeg" });
 }
 
 async function requestMiniMaxSpeech(config: AiConfig, model: string, text: string, options?: RequestOptions): Promise<Blob> {
@@ -151,7 +273,7 @@ function asyncAudioSucceeded(payload: Record<string, unknown>) {
 }
 
 function asyncAudioResultUrl(payload: Record<string, unknown>): string {
-    for (const key of ["audio_url", "audioUrl", "result_url", "resultUrl", "output_url", "outputUrl", "url", "data"]) {
+    for (const key of ["storage_url", "storageUrl", "audio_url", "audioUrl", "result_url", "resultUrl", "output_url", "outputUrl", "url", "data"]) {
         const value = payload[key];
         if (typeof value === "string" && (/^https?:\/\//i.test(value) || value.startsWith("data:audio/"))) return value;
     }
@@ -185,7 +307,7 @@ async function downloadAsyncAudio(config: AiConfig, taskId: string, state: Recor
     } else if (/^https?:\/\//i.test(resultUrl)) {
         blob = await audioTransport(config).getExternalBlob(resultUrl, undefined, options);
     } else {
-        blob = await audioTransport(config).getBlob(aiApiUrl(config, `/audio/tasks/${encodeURIComponent(taskId)}/content`), options);
+        blob = await audioTransport(config).getBlob(aiApiUrl(config, `/audio/tasks/${encodeURIComponent(taskId)}/content`), { signal: options?.signal, headers: { Accept: "audio/*" } });
     }
     await assertAudioBlob(blob);
     return blob.type.startsWith("audio/") ? blob : new Blob([blob], { type: audioMimeType(format) });

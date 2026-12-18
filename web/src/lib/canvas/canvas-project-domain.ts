@@ -333,6 +333,15 @@ const NODE_MODEL_GENERATION_PARAMS: ReadonlyArray<keyof CanvasNodeMetadata> = [
     "audioLanguage",
     "audioDialect",
     "audioInstructions",
+    "audioMuseMode",
+    "audioMuseDuration",
+    "audioMuseTone",
+    "audioMuseStyle",
+    "audioMuseEmotion",
+    "audioMuseBackground",
+    "audioMuseMusic",
+    "audioMuseSound",
+    "audioMuseTimeout",
 ];
 
 export function applyNodeConfigPatch(node: CanvasNodeData, patch: Partial<CanvasNodeMetadata>, config?: AiConfig) {

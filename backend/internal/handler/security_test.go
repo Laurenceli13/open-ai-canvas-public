@@ -49,6 +49,12 @@ func TestAuthorizeCustomRelayAllowsModelsAndAgentEndpoints(t *testing.T) {
 		{method: http.MethodPost, target: "https://api.example.com/v1/chat/completions", apiFormat: "openai", contentType: "application/json; charset=utf-8"},
 		{method: http.MethodPost, target: "https://api.anthropic.com/v1/messages", apiFormat: "claude", contentType: "application/json"},
 		{method: http.MethodPost, target: "https://api.example.com/v1/audio/speech", apiFormat: "openai", contentType: "application/json"},
+		{method: http.MethodPost, target: "https://api.example.com/v1/audio/generations", apiFormat: "openai", contentType: "application/json"},
+		{method: http.MethodPost, target: "https://api.example.com/v1/audio/tasks", apiFormat: "openai", contentType: "application/json"},
+		{method: http.MethodGet, target: "https://api.example.com/v1/audio/task-1", apiFormat: "openai"},
+		{method: http.MethodGet, target: "https://api.example.com/v1/audio/generations/task-1", apiFormat: "openai"},
+		{method: http.MethodGet, target: "https://api.example.com/v1/audio/tasks/task-1", apiFormat: "openai"},
+		{method: http.MethodGet, target: "https://api.example.com/v1/audio/task-1/content", apiFormat: "openai"},
 		{method: http.MethodPost, target: "https://api.example.com/v1/images/edits", apiFormat: "openai", contentType: "multipart/form-data; boundary=test"},
 		{method: http.MethodPost, target: "https://api.example.com/v1/images/edits", apiFormat: "openai", contentType: "application/json"},
 		{method: http.MethodPost, target: "https://api.example.com/v1/videos", apiFormat: "openai", contentType: "application/json"},
@@ -118,6 +124,10 @@ func TestAuthorizeCustomRelayRejectsArbitraryRequestsAndCredentialQueries(t *tes
 		{method: http.MethodPost, target: "https://api.example.com/v1/models/gemini:streamGenerateContent?alt=sse&token=secret", apiFormat: "gemini", contentType: "application/json"},
 		{method: http.MethodGet, target: "https://api.novita.ai/v3/async/task-result?task_id=task-1&api_key=secret", apiFormat: "openai"},
 		{method: http.MethodGet, target: "https://api.novita.ai/v3/async/task-result", apiFormat: "openai"},
+		{method: http.MethodGet, target: "https://api.example.com/v1/audio/tasks", apiFormat: "openai"},
+		{method: http.MethodGet, target: "https://api.example.com/v1/audio/generations", apiFormat: "openai"},
+		{method: http.MethodGet, target: "https://api.example.com/v1/audio/task-1/other", apiFormat: "openai"},
+		{method: http.MethodPost, target: "https://api.example.com/v1/audio/generations", apiFormat: "openai", contentType: "text/plain"},
 	}
 	for _, test := range tests {
 		target, err := url.Parse(test.target)
@@ -137,6 +147,23 @@ func TestAuthorizeSystemProxyRejectsArbitraryPathAndModel(t *testing.T) {
 	}
 	if err := authorizeSystemProxy(channel, model.ChannelInterfaceOpenAIImage, nil, http.MethodPost, "/images/generations", "application/json", []byte(`{"model":"unapproved"}`)); err == nil {
 		t.Fatal("expected unapproved model to be rejected")
+	}
+}
+
+func TestAuthorizeSystemProxyAllowsOnlyDeclaredAudioGetPaths(t *testing.T) {
+	channel := &model.ModelChannel{APIFormat: "openai"}
+	matcher := func(path string) bool { return path == "/audio/task-1" || path == "/audio/task-1/content" }
+	if err := authorizeSystemProxy(channel, model.ChannelInterfaceMuse2APIAudio, nil, http.MethodGet, "/audio/task-1", "", nil, matcher); err != nil {
+		t.Fatalf("declared audio poll path rejected: %v", err)
+	}
+	if err := authorizeSystemProxy(channel, model.ChannelInterfaceMuse2APIAudio, nil, http.MethodGet, "/audio/task-1/content", "", nil, matcher); err != nil {
+		t.Fatalf("declared audio content path rejected: %v", err)
+	}
+	if err := authorizeSystemProxy(channel, model.ChannelInterfaceMuse2APIAudio, nil, http.MethodGet, "/audio/other", "", nil, matcher); err == nil {
+		t.Fatal("undeclared audio GET path must be rejected")
+	}
+	if err := authorizeSystemProxy(channel, model.ChannelInterfaceMuse2APIAudio, nil, http.MethodGet, "/audio/task-1", "", nil); err == nil {
+		t.Fatal("audio GET path must be rejected without a protocol matcher")
 	}
 }
 

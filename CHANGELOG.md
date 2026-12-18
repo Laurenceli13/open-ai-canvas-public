@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v1.9.4
+
+### Muse2API 音频
+
+- 新增官方声明式插件 `muse2api-audio` 与同步 Speech 兼容 Provider `muse2api-audio-speech`，支持异步创建、轮询、内容下载、云存储结果优先和 302 跳转；跨域重定向清空全部渠道鉴权头并拒绝 HTTPS 降级。
+- 支持 `auto/voice/music/mix` 四种模式、数值或文字语速、1–300 秒时长、30–3600 秒超时及 tone/style/emotion/background/music/sound/instructions 等完整参数；`mix` 由 Muse 同轨直接生成旁白与背景音乐。
+- 画布节点、配置节点、Agent、导出和模型能力合同同步音频参数；系统与自定义渠道补齐声明式音频 GET 路径授权，不扩大任意上游路径访问。
+
 ### 音频测试与豆包音色
 
 - 修复管理员音频模型测试固定使用 `alloy` 的问题，按协议选择默认音色，豆包 `seed-audio-1.0` 使用提示词直出测试请求。

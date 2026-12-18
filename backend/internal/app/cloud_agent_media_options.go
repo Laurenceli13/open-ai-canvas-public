@@ -103,7 +103,7 @@ func cloudAgentMediaDraftConfiguration(a cloudAgentMediaArgs, doc map[string]any
 				config[key] = meta[key]
 			}
 		}
-		for key, value := range map[string]any{"videoSeconds": meta["seconds"], "videoGenerateAudio": meta["generateAudio"], "videoWatermark": meta["watermark"], "audioMode": meta["audioMode"], "audioVoice": meta["audioVoice"], "audioFormat": meta["audioFormat"], "audioSpeed": meta["audioSpeed"], "audioInstructions": meta["audioInstructions"]} {
+		for key, value := range map[string]any{"videoSeconds": meta["seconds"], "videoGenerateAudio": meta["generateAudio"], "videoWatermark": meta["watermark"], "audioMode": meta["audioMode"], "audioVoice": meta["audioVoice"], "audioFormat": meta["audioFormat"], "audioSpeed": meta["audioSpeed"], "audioLanguage": meta["audioLanguage"], "audioDialect": meta["audioDialect"], "audioInstructions": meta["audioInstructions"], "audioMuseMode": meta["audioMuseMode"], "audioMuseDuration": meta["audioMuseDuration"], "audioMuseTone": meta["audioMuseTone"], "audioMuseStyle": meta["audioMuseStyle"], "audioMuseEmotion": meta["audioMuseEmotion"], "audioMuseBackground": meta["audioMuseBackground"], "audioMuseMusic": meta["audioMuseMusic"], "audioMuseSound": meta["audioMuseSound"], "audioMuseTimeout": meta["audioMuseTimeout"]} {
 			if _, exists := config[key]; !exists {
 				config[key] = value
 			}

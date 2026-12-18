@@ -149,6 +149,27 @@ func (s *Service) SystemChannelHasProtocol(channelID string, protocol model.Chan
 	return false, nil
 }
 
+// SystemChannelProtocolForProxyPath 用于无 model 字段的异步轮询/结果下载 GET 请求：
+// 只从该渠道已启用模型所绑定的协议中，查找明确声明了对应 GET 模板的协议。
+func (s *Service) SystemChannelProtocolForProxyPath(channelID string, requestPath string) (model.ChannelInterfaceType, error) {
+	items, err := s.repo.ChannelModels(channelID, false)
+	if err != nil {
+		return "", err
+	}
+	seen := map[model.ChannelInterfaceType]bool{}
+	for _, item := range items {
+		if item.Protocol == "" || seen[item.Protocol] {
+			continue
+		}
+		seen[item.Protocol] = true
+		contract, contractErr := s.ResolveSystemProxyContract(item.Protocol, item.ProtocolRelease)
+		if contractErr == nil && contract.DeclaredGetPathMatches(requestPath) {
+			return item.Protocol, nil
+		}
+	}
+	return "", nil
+}
+
 func (s *Service) SaveAdminChannelModel(actor *model.User, channelID string, id string, req ChannelModelRequest) (*model.ChannelModel, error) {
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err

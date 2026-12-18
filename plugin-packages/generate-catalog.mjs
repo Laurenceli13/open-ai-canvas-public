@@ -25,6 +25,7 @@ const gte = (left, right) => ({ $gte: [left, right] });
 const lt = (left, right) => ({ $lt: [left, right] });
 const lte = (left, right) => ({ $lte: [left, right] });
 const and = (...values) => ({ $and: values });
+const or = (...values) => ({ $or: values });
 const len = (value) => ({ $len: value });
 const lower = (value) => ({ $lower: value });
 const trim = (value) => ({ $trim: value });
@@ -646,6 +647,111 @@ add({
     audios: coalesce(ref("response.audio_url"), ref("response.audioUrl"), ref("response.result_url"), ref("response.url"), ref("response.data.audio_url"), ref("response.output.url")),
     errorPaths: ["error.code"], messagePaths: ["error.message"]
   })
+});
+
+const muse2apiAudioMode = coalesce(trim(ref("request.extra.audioMuseMode")), "auto");
+const muse2apiAudioSpeed = coalesce(nonZeroFloat(ref("request.extra.audioSpeed")), omit(trim(ref("request.extra.audioSpeed"))), 1);
+const muse2apiAudioDuration = toInt(ref("request.extra.audioMuseDuration"));
+const muse2apiAudioTimeout = toInt(ref("request.extra.audioMuseTimeout"));
+const muse2apiAudioContentPresent = or(
+  gt(len(trim(ref("request.prompt"))), 0),
+  gt(len(trim(ref("request.extra.audioMuseBackground"))), 0),
+  gt(len(trim(ref("request.extra.audioMuseMusic"))), 0),
+  gt(len(trim(ref("request.extra.audioMuseSound"))), 0),
+  gt(len(trim(ref("request.extra.audioInstructions"))), 0)
+);
+const muse2apiAudio = {
+  id: "muse2api-audio", providerId: "muse2api-audio", name: "MUSE2API 音频生成（异步）", vendor: "MUSE2API", capability: "audio",
+  baseUrl: "https://muse.aisubroyal.ccwu.cc", auth: bearer,
+  params: [
+    ["model", "string", true, "model", "MUSE2API 音频模型 ID，默认 muse-audio。"],
+    ["prompt", "string", false, "prompt", "语音文本、音乐描述或旁白与背景音乐的混合描述；可与配乐/指令字段二选一。"],
+    ["providerOptions", "object", false, "mode/voice/language/tone/style/emotion/speed/background/music/sound/instructions/duration/timeout", "MUSE2API 音频模式与可选参数。"]
+  ],
+  validations: [
+    { assert: { $in: [muse2apiAudioMode, ["voice", "music", "mix", "auto"]] }, message: "MUSE2API 音频模式只支持 voice、music、mix 或 auto" },
+    { assert: muse2apiAudioContentPresent, message: "MUSE2API 音频需要至少提供提示词、背景、音乐、音效或声音指令之一" },
+    { assert: or(eq(trim(ref("request.extra.audioMuseDuration")), ""), and(gte(muse2apiAudioDuration, 1), lte(muse2apiAudioDuration, 300))), message: "MUSE2API 音频时长必须是 1–300 秒整数" },
+    { assert: or(eq(trim(ref("request.extra.audioMuseTimeout")), ""), and(gte(muse2apiAudioTimeout, 30), lte(muse2apiAudioTimeout, 3600))), message: "MUSE2API 音频超时必须是 30–3600 秒整数" },
+    { assert: eq(len(ref("request.audios")), 0), message: "MUSE2API 音频当前不支持参考音频输入" },
+    { assert: eq(len(ref("request.images")), 0), message: "MUSE2API 音频当前不支持参考图片输入" },
+    { assert: eq(len(ref("request.videos")), 0), message: "MUSE2API 音频当前不支持参考视频输入" }
+  ],
+  notes: "异步创建 /v1/audio/generations，轮询 /v1/audio/{task_id}，完成后优先读取 result.storage_url/result.url，否则从 /content 下载 MP3。mix 表示由 Muse 一次性直接生成旁白与背景音乐的混合成品，不是两段拼接或客户端混音。",
+  create: jsonCreate("/v1/audio/generations", {
+    model: ref("request.model"),
+    mode: muse2apiAudioMode,
+    prompt: omit(trim(ref("request.prompt"))),
+    voice: omit(trim(ref("request.extra.audioVoice"))),
+    language: omit(trim(ref("request.extra.audioLanguage"))),
+    tone: omit(trim(ref("request.extra.audioMuseTone"))),
+    style: omit(trim(ref("request.extra.audioMuseStyle"))),
+    emotion: omit(trim(ref("request.extra.audioMuseEmotion"))),
+    speed: muse2apiAudioSpeed,
+    background: omit(trim(ref("request.extra.audioMuseBackground"))),
+    music: omit(trim(ref("request.extra.audioMuseMusic"))),
+    sound: omit(trim(ref("request.extra.audioMuseSound"))),
+    instructions: omit(trim(ref("request.extra.audioInstructions"))),
+    duration: omit(conditional(gt(muse2apiAudioDuration, 0), muse2apiAudioDuration, null)),
+    timeout: conditional(gt(muse2apiAudioTimeout, 0), muse2apiAudioTimeout, 300)
+  }),
+  poll: { method: "GET", path: "/v1/audio/{{taskId}}" },
+  result: { method: "GET", path: "/v1/audio/{{taskId}}/content", headers: { Accept: "audio/*" } },
+  response: asyncResponse("audio", {
+    taskId: coalesce(ref("response.id"), ref("response.task_id"), ref("response.data.id"), ref("taskId")),
+    status: coalesce(ref("response.status"), ref("response.data.status"), "pending"),
+    message: coalesce(ref("response.error.message"), ref("response.message"), ref("response.msg"), ref("response.data.error.message"), ref("response.data.message"), ref("response.fail_reason")),
+    audios: coalesce(
+      ref("response.result.storage_url"),
+      ref("response.data.result.storage_url"),
+      ref("response.result.url"),
+      ref("response.data.result.url"),
+      ref("response.audio.url"),
+      ref("response.audio_url"),
+      ref("response.data.audio_url"),
+      ref("response.storage_url"),
+      ref("response.url"),
+      ref("response.output.url")
+    ),
+    errorPaths: ["error.code"], messagePaths: ["error.message", "message", "msg"]
+  })
+};
+
+const muse2apiAudioSpeech = {
+  id: "muse2api-audio-speech", providerId: "muse2api-audio-speech", name: "MUSE2API Speech（同步 MP3）", vendor: "MUSE2API", capability: "audio",
+  baseUrl: "https://muse.aisubroyal.ccwu.cc", auth: bearer,
+  params: [
+    ["model", "string", true, "model", "muse-audio 或 OpenAI 兼容的 tts-1。"],
+    ["prompt", "string", true, "input", "待合成的文本。"],
+    ["providerOptions", "object", false, "voice/speed/instructions", "同步 Speech 的可选参数。"]
+  ],
+  validations: [
+    { assert: gt(len(trim(ref("request.prompt"))), 0), message: "MUSE2API Speech 输入文本不能为空" },
+    { assert: { $in: [lower(trim(coalesce(ref("request.extra.audioFormat"), "mp3"))), ["mp3", "mpeg"]] }, message: "MUSE2API Speech 当前仅支持 MP3" },
+    { assert: eq(len(ref("request.audios")), 0), message: "MUSE2API Speech 当前不支持参考音频输入" },
+    { assert: eq(len(ref("request.images")), 0), message: "MUSE2API Speech 当前不支持参考图片输入" },
+    { assert: eq(len(ref("request.videos")), 0), message: "MUSE2API Speech 当前不支持参考视频输入" }
+  ],
+  notes: "OpenAI Speech 同步兼容：POST /v1/audio/speech 直接返回 audio/mpeg 字节流；当前只支持 mp3/mpeg，不支持流式、GIF 或参考音频。",
+  create: jsonCreate("/v1/audio/speech", {
+    model: ref("request.model"),
+    input: ref("request.prompt"),
+    voice: omit(coalesce(trim(ref("request.extra.audioVoice")), conditional(eq(lower(ref("request.model")), "tts-1"), "alloy", null))),
+    speed: muse2apiAudioSpeed,
+    instructions: omit(trim(ref("request.extra.audioInstructions"))),
+    response_format: "mp3"
+  }),
+  response: { binaryPayload: true, resultKind: "audio", status: "succeeded", errorPaths: ["error.code"], messagePaths: ["error.message", "message", "msg"] }
+};
+
+add({
+  ...muse2apiAudio,
+  id: "muse2api-audio",
+  name: "MUSE2API 音频",
+  version: "1.0.0",
+  vendor: "MUSE2API",
+  readmeIntro: "MUSE2API v1.6.17 音频生成协议。默认使用异步 `/v1/audio/generations`；另提供同步 OpenAI Speech 兼容协议 `muse2api-audio-speech`。",
+  providers: [muse2apiAudio, muse2apiAudioSpeech]
 });
 
 const evolinkSeedAudio = {

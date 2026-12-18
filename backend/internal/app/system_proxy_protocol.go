@@ -30,6 +30,10 @@ func (contract SystemProxyContract) LogProtocol() model.APICallProtocol {
 	return apiCallProtocol(contract.metadata)
 }
 
+func (contract SystemProxyContract) Capabilities() []protocol.Capability {
+	return append([]protocol.Capability(nil), contract.metadata.Categories...)
+}
+
 func (s *Service) ResolveSystemProxyContract(protocolID model.ChannelInterfaceType, digest string) (SystemProxyContract, error) {
 	contract := SystemProxyContract{protocolID: protocolID}
 	if protocolID == "" {
@@ -48,14 +52,28 @@ func (s *Service) ResolveSystemProxyContract(protocolID model.ChannelInterfaceTy
 }
 
 func (contract SystemProxyContract) DeclaredPostPaths() []string {
+	return contract.declaredPaths(http.MethodPost)
+}
+
+// DeclaredGetPaths 返回插件明确声明的轮询与结果下载路径。路径中的 {{taskId}}/{task_id}
+// 等模板段由 DeclaredGetPathMatches 按单段匹配，浏览器请求会替换为真实任务 ID。
+func (contract SystemProxyContract) DeclaredGetPaths() []string {
+	return contract.declaredPaths(http.MethodGet)
+}
+
+func (contract SystemProxyContract) declaredPaths(wantMethod string) []string {
 	metadata := contract.metadata
 	if metadata.Execution != "declarative" {
 		return nil
 	}
-	paths := make([]string, 0, 2)
-	for _, summary := range []string{metadata.Create, metadata.Agent} {
+	operations := []string{metadata.Create, metadata.Agent}
+	if wantMethod == http.MethodGet {
+		operations = []string{metadata.Poll, metadata.Result}
+	}
+	paths := make([]string, 0, len(operations))
+	for _, summary := range operations {
 		method, path, found := strings.Cut(strings.TrimSpace(summary), " ")
-		if !found || !strings.EqualFold(strings.TrimSpace(method), http.MethodPost) {
+		if !found || !strings.EqualFold(strings.TrimSpace(method), wantMethod) {
 			continue
 		}
 		if normalized := systemProxyComparablePath(path); normalized != "" && !containsCapabilityString(paths, normalized) {
@@ -63,6 +81,50 @@ func (contract SystemProxyContract) DeclaredPostPaths() []string {
 		}
 	}
 	return paths
+}
+
+func (contract SystemProxyContract) DeclaredGetPathMatches(requestPath string) bool {
+	return declaredProxyPathMatches(contract.DeclaredGetPaths(), requestPath)
+}
+
+func declaredProxyPathMatches(patterns []string, requestPath string) bool {
+	requestPath = systemProxyComparablePath(requestPath)
+	requestSegments := splitProxyPathSegments(requestPath)
+	if len(requestSegments) == 0 {
+		return false
+	}
+	for _, pattern := range patterns {
+		patternSegments := splitProxyPathSegments(pattern)
+		if len(patternSegments) != len(requestSegments) {
+			continue
+		}
+		matched := true
+		for index, segment := range patternSegments {
+			if strings.HasPrefix(segment, "{") && strings.HasSuffix(segment, "}") && len(segment) > 2 {
+				if requestSegments[index] == "" {
+					matched = false
+					break
+				}
+				continue
+			}
+			if segment != requestSegments[index] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}
+
+func splitProxyPathSegments(value string) []string {
+	value = strings.Trim(strings.TrimSpace(value), "/")
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, "/")
 }
 
 // systemProxyComparablePath 去掉声明路径开头的版本前缀和查询串。浏览器只发 /chat/completions 这类

@@ -29,6 +29,8 @@ var (
 	customVideoTaskPath        = regexp.MustCompile(`(?:^|/)video/generations/[^/]+$`)
 	customXAIVideoTaskPath     = regexp.MustCompile(`(?:^|/)videos/[^/]+$`)
 	customVideoContentPath     = regexp.MustCompile(`(?:^|/)videos/[^/]+/content$`)
+	customAudioTaskPath        = regexp.MustCompile(`(?:^|/)audio/(?:tasks/|generations/)?[^/]+$`)
+	customAudioContentPath     = regexp.MustCompile(`(?:^|/)audio/(?:tasks/|generations/)?[^/]+/content$`)
 	customArkVideoTaskPath     = regexp.MustCompile(`(?:^|/)contents/generations/tasks/[^/]+$`)
 	customGeminiOperationPath  = regexp.MustCompile(`(?:^|/)(?:models/[^/]+/)?operations/[^/]+$`)
 	customNovitaTaskResultPath = regexp.MustCompile(`(?:^|/)async/task-result$`)
@@ -36,7 +38,7 @@ var (
 	systemMiniMaxTaskPath      = regexp.MustCompile(`^/v2/query/video_generation/[^/]+$`)
 	openAIPostEndpoints        = map[string]bool{
 		"/responses": true, "/chat/completions": true, "/images/generations": true, "/images/edits": true,
-		"/audio/speech": true, "/messages": true,
+		"/audio/speech": true, "/audio/generations": true, "/audio/tasks": true, "/messages": true,
 	}
 )
 
@@ -79,7 +81,7 @@ func authorizeCustomRelay(method string, target *url.URL, apiFormat string, cont
 		}
 		allowed := requestPath == "/models" || strings.HasSuffix(requestPath, "/models")
 		if apiFormat == "openai" {
-			allowed = allowed || customVideoTaskPath.MatchString(requestPath) || customXAIVideoTaskPath.MatchString(requestPath) || customVideoContentPath.MatchString(requestPath) || customArkVideoTaskPath.MatchString(requestPath) || customMiniMaxTaskPath.MatchString(requestPath)
+			allowed = allowed || customVideoTaskPath.MatchString(requestPath) || customXAIVideoTaskPath.MatchString(requestPath) || customVideoContentPath.MatchString(requestPath) || customArkVideoTaskPath.MatchString(requestPath) || customMiniMaxTaskPath.MatchString(requestPath) || customAudioTaskPath.MatchString(requestPath) && !customAudioCollectionPath(requestPath) || customAudioContentPath.MatchString(requestPath)
 		} else if apiFormat == "gemini" {
 			allowed = allowed || customGeminiOperationPath.MatchString(requestPath)
 		}
@@ -97,7 +99,7 @@ func authorizeCustomRelay(method string, target *url.URL, apiFormat string, cont
 	}
 	if apiFormat == "openai" {
 		multipartAllowed := mediaType == "multipart/form-data" && (strings.HasSuffix(requestPath, "/images/edits") || strings.HasSuffix(requestPath, "/videos"))
-		jsonAllowed := mediaType == "application/json" && (strings.HasSuffix(requestPath, "/responses") || strings.HasSuffix(requestPath, "/chat/completions") || strings.HasSuffix(requestPath, "/images/generations") || strings.HasSuffix(requestPath, "/images/edits") || strings.HasSuffix(requestPath, "/audio/speech") || strings.HasSuffix(requestPath, "/video/generations") || strings.HasSuffix(requestPath, "/videos/generations") || strings.HasSuffix(requestPath, "/videos") || strings.HasSuffix(requestPath, "/contents/generations/tasks") || strings.HasSuffix(requestPath, "/video/create") || strings.HasSuffix(requestPath, "/v2/video_generation"))
+		jsonAllowed := mediaType == "application/json" && (strings.HasSuffix(requestPath, "/responses") || strings.HasSuffix(requestPath, "/chat/completions") || strings.HasSuffix(requestPath, "/images/generations") || strings.HasSuffix(requestPath, "/images/edits") || strings.HasSuffix(requestPath, "/audio/speech") || strings.HasSuffix(requestPath, "/audio/generations") || strings.HasSuffix(requestPath, "/audio/tasks") || strings.HasSuffix(requestPath, "/video/generations") || strings.HasSuffix(requestPath, "/videos/generations") || strings.HasSuffix(requestPath, "/videos") || strings.HasSuffix(requestPath, "/contents/generations/tasks") || strings.HasSuffix(requestPath, "/video/create") || strings.HasSuffix(requestPath, "/v2/video_generation"))
 		if len(query) != 0 || (!multipartAllowed && !jsonAllowed) {
 			return errors.New("自定义渠道不允许访问该上游接口")
 		}
@@ -122,6 +124,10 @@ func authorizeCustomRelay(method string, target *url.URL, apiFormat string, cont
 		return nil
 	}
 	return errors.New("自定义渠道不允许使用该查询参数")
+}
+
+func customAudioCollectionPath(requestPath string) bool {
+	return strings.HasSuffix(requestPath, "/audio/tasks") || strings.HasSuffix(requestPath, "/audio/generations") || strings.HasSuffix(requestPath, "/audio/speech")
 }
 
 func normalizedCustomRelayPath(value string) (string, error) {
@@ -168,9 +174,9 @@ func loadRuntimePolicy(c *gin.Context, svc *service.Service) (service.RuntimePol
 	return policy, true
 }
 
-// authorizeSystemProxy 校验系统代理请求。declaredPaths 是已安装插件声明的 POST 路径
-// （见 SystemProxyDeclaredPostPaths），只用于内置合同之外的协议。
-func authorizeSystemProxy(channel *model.ModelChannel, protocol model.ChannelInterfaceType, declaredPaths []string, method string, requestPath string, contentType string, body []byte) error {
+// authorizeSystemProxy 校验系统代理请求。declaredPaths 是已安装插件声明的 POST 路径，
+// getPathMatcher 只匹配插件明确声明的轮询/结果下载 GET 模板。
+func authorizeSystemProxy(channel *model.ModelChannel, protocol model.ChannelInterfaceType, declaredPaths []string, method string, requestPath string, contentType string, body []byte, getPathMatcher ...func(string) bool) error {
 	requestPath, err := normalizedProxyPath(requestPath)
 	if err != nil {
 		return err
@@ -222,6 +228,12 @@ func authorizeSystemProxy(channel *model.ModelChannel, protocol model.ChannelInt
 			return errors.New("当前系统渠道未授权该模型")
 		}
 		return nil
+	}
+	if method == http.MethodGet {
+		if len(getPathMatcher) > 0 && getPathMatcher[0] != nil && getPathMatcher[0](requestPath) {
+			return nil
+		}
+		return errors.New("系统渠道不允许访问该上游接口")
 	}
 	if method != http.MethodPost || !openAIPostEndpoints[requestPath] {
 		return errors.New("系统渠道不允许访问该上游接口")

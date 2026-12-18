@@ -209,6 +209,7 @@ type Metadata struct {
 	Create                  string                          `json:"-"`
 	Agent                   string                          `json:"-"`
 	Poll                    string                          `json:"-"`
+	Result                  string                          `json:"-"`
 	PollIntervalSeconds     int                             `json:"-"`
 	Cancel                  string                          `json:"-"`
 	ContentType             string                          `json:"-"`

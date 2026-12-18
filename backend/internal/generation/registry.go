@@ -116,6 +116,10 @@ func OfficialDeclarativeAudioInterface(interfaceType string) (string, bool) {
 		return "豆包流式语音", true
 	case string(model.ChannelInterfaceAsyncAudio):
 		return "异步音频", true
+	case string(model.ChannelInterfaceMuse2APIAudio):
+		return "MUSE2API 音频", true
+	case string(model.ChannelInterfaceMuse2APIAudioSpeech):
+		return "MUSE2API Speech", true
 	default:
 		return "", false
 	}

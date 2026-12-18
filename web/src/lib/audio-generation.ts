@@ -140,6 +140,51 @@ export const aliyunAudioVoiceOptions = [
 
 export const tencentAudioFormatOptions = openAIAudioFormatOptions.filter((item) => ["mp3", "wav"].includes(item.value));
 export const aliyunAudioFormatOptions = openAIAudioFormatOptions.filter((item) => ["mp3", "wav"].includes(item.value));
+export const museAudioFormatOptions = [{ value: "mp3", label: "MP3" }];
+export const museAudioModeOptions = [
+    { value: "voice", label: "纯语音" },
+    { value: "music", label: "纯音乐" },
+    { value: "mix", label: "旁白 + 背景音乐" },
+    { value: "auto", label: "自动判断" },
+];
+
+export function isMuse2APIAudioConfig(config: AiConfig) {
+    const interfaceType = resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType;
+    return interfaceType === "muse2api-audio" || interfaceType === "muse2api-audio-speech";
+}
+
+export function isMuse2APIAsyncAudioConfig(config: AiConfig) {
+    return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "muse2api-audio";
+}
+
+export function normalizeMuseAudioMode(value: string) {
+    return museAudioModeOptions.some((item) => item.value === value) ? value : "voice";
+}
+
+export function normalizeMuseAudioDuration(value: string) {
+    const duration = Number(String(value || "").trim());
+    if (!Number.isFinite(duration) || duration <= 0) return "";
+    return String(Math.max(1, Math.min(300, Math.round(duration))));
+}
+
+export function normalizeMuseAudioTimeout(value: string) {
+    const timeout = Number(String(value || "").trim());
+    if (!Number.isFinite(timeout) || timeout <= 0) return "300";
+    return String(Math.max(30, Math.min(3600, Math.round(timeout))));
+}
+
+export function normalizeMuseAudioSpeed(value: string) {
+    return String(value || "").trim() || "1";
+}
+
+export function normalizeMuseAudioVoice(value: string) {
+    const voice = String(value || "").trim();
+    return voice.toLowerCase() === "alloy" ? "" : voice;
+}
+
+export function normalizeMuseAudioSpeechVoice(model: string, value: string) {
+    return normalizeMuseAudioVoice(value) || (String(model || "").trim().toLowerCase() === "tts-1" ? "alloy" : "");
+}
 
 export function isDoubaoAudioConfig(config: AiConfig) {
     return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "doubao-streaming-tts";
@@ -168,7 +213,9 @@ export function isAliyunCosyVoiceConfig(config: AiConfig) {
 }
 
 export function audioVoiceOptionsForConfig(config: AiConfig) {
-    return isEvoLinkSeedAudioConfig(config)
+    return isMuse2APIAudioConfig(config)
+        ? []
+        : isEvoLinkSeedAudioConfig(config)
         ? []
         : isEvoLinkQwenAudioConfig(config)
           ? qwenAudioVoiceOptions
@@ -184,7 +231,9 @@ export function audioVoiceOptionsForConfig(config: AiConfig) {
 }
 
 export function audioFormatOptionsForConfig(config: AiConfig) {
-    return isEvoLinkQwenAudioConfig(config)
+    return isMuse2APIAudioConfig(config)
+        ? museAudioFormatOptions
+        : isEvoLinkQwenAudioConfig(config)
         ? qwenAudioFormatOptions
         : isDoubaoAudioConfig(config) || isEvoLinkSeedAudioConfig(config)
           ? doubaoAudioFormatOptions
@@ -199,6 +248,7 @@ export function audioFormatOptionsForConfig(config: AiConfig) {
 
 export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
     if (isEvoLinkSeedAudioConfig(config)) return "";
+    if (isMuse2APIAudioConfig(config)) return normalizeMuseAudioVoice(value);
     const options = audioVoiceOptionsForConfig(config);
     const normalized = String(value || "").trim();
     if (isDoubaoAudioConfig(config)) {
@@ -239,12 +289,18 @@ export function normalizeAudioFormatForConfig(config: AiConfig, value: string) {
 
 export function audioVoiceLabelForConfig(config: AiConfig, value: string) {
     if (isEvoLinkSeedAudioConfig(config)) return "参考音频 / 提示词";
+    if (isMuse2APIAudioConfig(config)) return normalizeMuseAudioVoice(value) || "默认音色";
     const normalized = normalizeAudioVoiceForConfig(config, value);
     const options = audioVoiceOptionsForConfig(config);
     return options.find((item) => item.value === normalized)?.label || normalized;
 }
 
 export function canvasAudioSource(config: AiConfig, referenceLabels: string[]) {
+    if (isMuse2APIAudioConfig(config)) {
+        const mode = normalizeMuseAudioMode(config.audioMuseMode);
+        const label = museAudioModeOptions.find((item) => item.value === mode)?.label || "纯语音";
+        return { mode: "tts" as const, label: isMuse2APIAsyncAudioConfig(config) ? `模式：${label}` : "同步语音" };
+    }
     const mode = config.audioMode === "tts" || config.audioMode === "unified_edit" ? config.audioMode : referenceLabels.length ? "unified_edit" : "tts";
     if (mode === "unified_edit" && referenceLabels.length) {
         return { mode, label: referenceLabels.length === 1 ? `参考音色：${referenceLabels[0]}` : `参考音色：${referenceLabels.length} 段` };
@@ -276,6 +332,7 @@ export function normalizeAudioSpeedValue(value: string) {
 }
 
 export function normalizeAudioSpeedForConfig(config: AiConfig, value: string) {
+    if (isMuse2APIAudioConfig(config)) return normalizeMuseAudioSpeed(value);
     const speed = Number(normalizeAudioSpeedValue(value));
     const minimum = isTencentTTSConfig(config) ? 0.6 : isAliyunCosyVoiceConfig(config) || isMiniMaxSpeechConfig(config) || isEvoLinkSeedAudioConfig(config) || isEvoLinkQwenAudioConfig(config) ? 0.5 : 0.25;
     const maximum = isTencentTTSConfig(config) ? 2.5 : isAliyunCosyVoiceConfig(config) || isMiniMaxSpeechConfig(config) || isEvoLinkSeedAudioConfig(config) || isEvoLinkQwenAudioConfig(config) ? 2 : 4;
@@ -294,6 +351,10 @@ export function audioFormatLabel(value: string) {
 
 export function audioSpeedLabel(value: string) {
     return `${normalizeAudioSpeedValue(value)}x`;
+}
+
+export function audioSpeedLabelForConfig(config: AiConfig, value: string) {
+    return isMuse2APIAudioConfig(config) ? normalizeMuseAudioSpeed(value) : audioSpeedLabel(value);
 }
 
 export function audioMimeType(format: string) {

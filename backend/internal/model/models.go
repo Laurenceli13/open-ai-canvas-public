@@ -75,6 +75,8 @@ const (
 	ChannelInterfaceEvoLinkQwenAudioTTS         ChannelInterfaceType = "evolink-qwen-audio-tts"
 	ChannelInterfaceDoubaoStreamingTTS          ChannelInterfaceType = "doubao-streaming-tts"
 	ChannelInterfaceAsyncAudio                  ChannelInterfaceType = "async-audio"
+	ChannelInterfaceMuse2APIAudio               ChannelInterfaceType = "muse2api-audio"
+	ChannelInterfaceMuse2APIAudioSpeech         ChannelInterfaceType = "muse2api-audio-speech"
 	ChannelInterfaceNewAPIVideo                 ChannelInterfaceType = "newapi"
 	ChannelInterfaceNewAPIChannel1              ChannelInterfaceType = "newapi-channel-1"
 	ChannelInterfaceNewAPIChannel2              ChannelInterfaceType = "newapi-channel-2"

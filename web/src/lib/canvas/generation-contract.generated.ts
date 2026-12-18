@@ -22,6 +22,15 @@ export type Options = {
     audioLanguage?: string;
     audioDialect?: string;
     audioInstructions?: string;
+    audioMuseMode?: string;
+    audioMuseDuration?: string;
+    audioMuseTone?: string;
+    audioMuseStyle?: string;
+    audioMuseEmotion?: string;
+    audioMuseBackground?: string;
+    audioMuseMusic?: string;
+    audioMuseSound?: string;
+    audioMuseTimeout?: string;
 };
 
 export type ReferenceBinding = {
@@ -164,5 +173,68 @@ export const GENERATION_OPTION_FIELDS = [
         name: "audioInstructions",
         node: "audioInstructions",
         task: "audioInstructions",
+    },
+    {
+        kind: "string",
+        modes: ["audio"],
+        name: "audioMuseMode",
+        node: "audioMuseMode",
+        task: "audioMuseMode",
+    },
+    {
+        kind: "string",
+        modes: ["audio"],
+        name: "audioMuseDuration",
+        node: "audioMuseDuration",
+        task: "audioMuseDuration",
+    },
+    {
+        kind: "string",
+        modes: ["audio"],
+        name: "audioMuseTone",
+        node: "audioMuseTone",
+        task: "audioMuseTone",
+    },
+    {
+        kind: "string",
+        modes: ["audio"],
+        name: "audioMuseStyle",
+        node: "audioMuseStyle",
+        task: "audioMuseStyle",
+    },
+    {
+        kind: "string",
+        modes: ["audio"],
+        name: "audioMuseEmotion",
+        node: "audioMuseEmotion",
+        task: "audioMuseEmotion",
+    },
+    {
+        kind: "string",
+        modes: ["audio"],
+        name: "audioMuseBackground",
+        node: "audioMuseBackground",
+        task: "audioMuseBackground",
+    },
+    {
+        kind: "string",
+        modes: ["audio"],
+        name: "audioMuseMusic",
+        node: "audioMuseMusic",
+        task: "audioMuseMusic",
+    },
+    {
+        kind: "string",
+        modes: ["audio"],
+        name: "audioMuseSound",
+        node: "audioMuseSound",
+        task: "audioMuseSound",
+    },
+    {
+        kind: "string",
+        modes: ["audio"],
+        name: "audioMuseTimeout",
+        node: "audioMuseTimeout",
+        task: "audioMuseTimeout",
     },
 ] as const;

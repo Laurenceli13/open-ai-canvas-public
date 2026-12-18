@@ -154,6 +154,15 @@ export type AiConfig = {
     audioLanguage: string;
     audioDialect: string;
     audioInstructions: string;
+    audioMuseMode: string;
+    audioMuseDuration: string;
+    audioMuseTone: string;
+    audioMuseStyle: string;
+    audioMuseEmotion: string;
+    audioMuseBackground: string;
+    audioMuseMusic: string;
+    audioMuseSound: string;
+    audioMuseTimeout: string;
     audioEmotionControlMethod: string;
     audioEmotionRandom: string;
     audioEmotionHappy: string;
@@ -212,6 +221,15 @@ export const defaultConfig: AiConfig = {
     audioLanguage: "",
     audioDialect: "",
     audioInstructions: "",
+    audioMuseMode: "voice",
+    audioMuseDuration: "",
+    audioMuseTone: "",
+    audioMuseStyle: "",
+    audioMuseEmotion: "",
+    audioMuseBackground: "",
+    audioMuseMusic: "",
+    audioMuseSound: "",
+    audioMuseTimeout: "300",
     audioEmotionControlMethod: "与音色参考音频相同",
     audioEmotionRandom: "false",
     audioEmotionHappy: "0",
@@ -476,6 +494,15 @@ export function normalizeConfigSnapshot(snapshot: ConfigStoreSnapshot | undefine
             audioLanguage: config.audioLanguage || "",
             audioDialect: config.audioDialect || "",
             audioInstructions: config.audioInstructions || "",
+            audioMuseMode: config.audioMuseMode || defaultConfig.audioMuseMode,
+            audioMuseDuration: config.audioMuseDuration || "",
+            audioMuseTone: config.audioMuseTone || "",
+            audioMuseStyle: config.audioMuseStyle || "",
+            audioMuseEmotion: config.audioMuseEmotion || "",
+            audioMuseBackground: config.audioMuseBackground || "",
+            audioMuseMusic: config.audioMuseMusic || "",
+            audioMuseSound: config.audioMuseSound || "",
+            audioMuseTimeout: config.audioMuseTimeout || defaultConfig.audioMuseTimeout,
             audioEmotionControlMethod: config.audioEmotionControlMethod || defaultConfig.audioEmotionControlMethod,
             audioEmotionRandom: config.audioEmotionRandom || defaultConfig.audioEmotionRandom,
             audioEmotionHappy: config.audioEmotionHappy || defaultConfig.audioEmotionHappy,
@@ -638,6 +665,7 @@ export function defaultBaseUrlForChannelInterface(interfaceType?: ChannelInterfa
     if (interfaceType === "volcengine-jimeng-image" || interfaceType === "volcengine-jimeng-video") return "https://visual.volcengineapi.com";
     if (interfaceType === "minimax-video") return "https://api.minimaxi.com";
     if (interfaceType === "minimax-speech") return "https://api.minimax.cn";
+    if (interfaceType === "muse2api-audio" || interfaceType === "muse2api-audio-speech") return "https://muse.aisubroyal.ccwu.cc";
     if (interfaceType === "tencent-tts") return "https://tts.tencentcloudapi.com";
     if (interfaceType === "aliyun-cosyvoice") return "https://cn-beijing.maas.aliyuncs.com";
     if (interfaceType === "evolink-seed-audio" || interfaceType === "evolink-qwen-audio-tts") return "https://api.evolink.ai";

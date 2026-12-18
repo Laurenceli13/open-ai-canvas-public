@@ -60,6 +60,28 @@ describe("canvas audio settings", () => {
         expect(html).not.toContain('aria-label="声音指令"');
     });
 
+    test("renders Muse async controls with full mode and accompaniment fields", () => {
+        const channel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
+        const muse = {
+            ...defaultConfig,
+            model: "muse-audio",
+            audioModel: "muse-audio",
+            channels: [channel],
+            audioMuseMode: "mix",
+            audioSpeed: "稍快",
+            audioMuseDuration: "90",
+            audioMuseTimeout: "300",
+        };
+        const html = renderToStaticMarkup(<AudioSettingsPanel config={muse} theme={theme} onConfigChange={() => {}} />);
+        expect(html).toContain('aria-label="MUSE2API 音频模式"');
+        expect(html).toContain('aria-label="MUSE2API 语速"');
+        expect(html).toContain('aria-label="MUSE2API 风格"');
+        expect(html).toContain('aria-label="MUSE2API 情绪"');
+        expect(html).toContain('aria-label="MUSE2API 背景音乐"');
+        expect(html).toContain('aria-label="MUSE2API 音效"');
+        expect(canvasAudioSource(muse, []).label).toContain("旁白 + 背景音乐");
+    });
+
     test("keeps explicit empty node voice instead of inheriting global voice", () => {
         const global = { ...config, audioVoice: "global-speaker" };
         const node = { id: "audio", type: CanvasNodeType.Audio, metadata: { audioVoice: "" } } as CanvasNodeData;

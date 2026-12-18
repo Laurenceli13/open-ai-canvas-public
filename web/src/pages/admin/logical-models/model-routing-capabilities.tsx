@@ -60,6 +60,16 @@ const optionDefinitions: Record<CapabilityKind, Array<{ name: string; label: str
         { name: "audioFormat", label: "音频格式" },
         { name: "audioSpeed", label: "语速", unit: "倍" },
         { name: "audioInstructions", label: "朗读指令" },
+        { name: "audioLanguage", label: "音频语言" },
+        { name: "audioMuseMode", label: "音频模式" },
+        { name: "audioMuseDuration", label: "目标时长", unit: "秒" },
+        { name: "audioMuseTone", label: "语气风格" },
+        { name: "audioMuseStyle", label: "风格" },
+        { name: "audioMuseEmotion", label: "情绪" },
+        { name: "audioMuseBackground", label: "背景描述" },
+        { name: "audioMuseMusic", label: "背景音乐" },
+        { name: "audioMuseSound", label: "音效" },
+        { name: "audioMuseTimeout", label: "等待超时", unit: "秒" },
     ],
 };
 

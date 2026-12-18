@@ -386,6 +386,17 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 			}
 			protocol = model.ChannelInterfaceMiniMaxVideo
 			capability = "video"
+		} else if c.Request.Method == http.MethodGet && modelName == "" {
+			matched, matchErr := svc.SystemChannelProtocolForProxyPath(channel.ID, path)
+			if matchErr != nil {
+				failService(c, matchErr)
+				return
+			}
+			if matched == "" {
+				fail(c, http.StatusForbidden, errors.New("当前系统渠道未授权该轮询或结果路径"))
+				return
+			}
+			protocol = matched
 		} else {
 			var modelErr error
 			channelModel, modelErr = svc.SystemChannelModel(channel.ID, modelName)
@@ -406,7 +417,12 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 		fail(c, http.StatusForbidden, err)
 		return
 	}
-	if err := authorizeSystemProxy(channel, protocol, contract.DeclaredPostPaths(), c.Request.Method, path, c.GetHeader("Content-Type"), body); err != nil {
+	if channelModel == nil {
+		if categories := contract.Capabilities(); len(categories) > 0 {
+			capability = string(categories[0])
+		}
+	}
+	if err := authorizeSystemProxy(channel, protocol, contract.DeclaredPostPaths(), c.Request.Method, path, c.GetHeader("Content-Type"), body, contract.DeclaredGetPathMatches); err != nil {
 		fail(c, http.StatusForbidden, err)
 		return
 	}
@@ -503,6 +519,7 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 	}
 	responseLimit := policy.Request.SystemRelayResponseMB << 20
 	client := svc.OutboundHTTPClientForChannel(35*time.Minute, validatedTarget, channel.ProxyURL)
+	secureSystemProxyRedirects(client)
 	resp, err := client.Do(upstreamReq)
 	if err == nil && streamUsageInjected {
 		resp, err = resendIfStreamUsageRejected(resp, responseLimit, func() (*http.Response, error) {
@@ -572,6 +589,37 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 	}
 	copySystemProxyResponseHeaders(c, resp)
 	c.Data(resp.StatusCode, resp.Header.Get("Content-Type"), responseBody)
+}
+
+// 系统代理会携带渠道鉴权或自定义密钥头。跨域重定向时清空全部请求头，
+// 避免 Go 默认策略仅保护 Authorization、却继续转发 x-api-key 等渠道凭据。
+func secureSystemProxyRedirects(client *http.Client) {
+	validateRedirect := client.CheckRedirect
+	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) == 0 {
+			return errors.New("系统渠道重定向缺少原始请求")
+		}
+		if validateRedirect != nil {
+			if err := validateRedirect(next, via); err != nil {
+				return err
+			}
+		}
+		original := via[0].URL
+		if strings.EqualFold(original.Scheme, "https") && !strings.EqualFold(next.URL.Scheme, "https") {
+			return errors.New("系统渠道结果下载不允许从 HTTPS 降级到 HTTP")
+		}
+		if !sameSystemProxyOrigin(original, next.URL) {
+			next.Header = make(http.Header)
+			service.ApplyDefaultOutboundHeaders(next)
+		}
+		return nil
+	}
+}
+
+func sameSystemProxyOrigin(left, right *url.URL) bool {
+	return left != nil && right != nil && left.Host != "" &&
+		strings.EqualFold(left.Scheme, right.Scheme) &&
+		strings.EqualFold(left.Host, right.Host)
 }
 
 // resendIfStreamUsageRejected 处理严格 schema 上游（如 Mistral）拒收宿主补上的 stream_options：

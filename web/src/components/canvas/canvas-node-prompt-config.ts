@@ -88,6 +88,15 @@ export function buildNodeConfig(globalConfig: AiConfig, node: CanvasNodeData, mo
         audioLanguage: node.metadata?.audioLanguage || globalConfig.audioLanguage || defaultConfig.audioLanguage,
         audioDialect: node.metadata?.audioDialect || globalConfig.audioDialect || defaultConfig.audioDialect,
         audioInstructions: node.metadata?.audioInstructions || globalConfig.audioInstructions || defaultConfig.audioInstructions,
+        audioMuseMode: node.metadata?.audioMuseMode || globalConfig.audioMuseMode || defaultConfig.audioMuseMode,
+        audioMuseDuration: node.metadata?.audioMuseDuration || globalConfig.audioMuseDuration || defaultConfig.audioMuseDuration,
+        audioMuseTone: node.metadata?.audioMuseTone || globalConfig.audioMuseTone || defaultConfig.audioMuseTone,
+        audioMuseStyle: node.metadata?.audioMuseStyle || globalConfig.audioMuseStyle || defaultConfig.audioMuseStyle,
+        audioMuseEmotion: node.metadata?.audioMuseEmotion || globalConfig.audioMuseEmotion || defaultConfig.audioMuseEmotion,
+        audioMuseBackground: node.metadata?.audioMuseBackground || globalConfig.audioMuseBackground || defaultConfig.audioMuseBackground,
+        audioMuseMusic: node.metadata?.audioMuseMusic || globalConfig.audioMuseMusic || defaultConfig.audioMuseMusic,
+        audioMuseSound: node.metadata?.audioMuseSound || globalConfig.audioMuseSound || defaultConfig.audioMuseSound,
+        audioMuseTimeout: node.metadata?.audioMuseTimeout || globalConfig.audioMuseTimeout || defaultConfig.audioMuseTimeout,
         audioEmotionControlMethod: node.metadata?.audioEmotionControlMethod || globalConfig.audioEmotionControlMethod || defaultConfig.audioEmotionControlMethod,
         audioEmotionRandom: node.metadata?.audioEmotionRandom || globalConfig.audioEmotionRandom || defaultConfig.audioEmotionRandom,
         audioEmotionHappy: node.metadata?.audioEmotionHappy || globalConfig.audioEmotionHappy || defaultConfig.audioEmotionHappy,
@@ -124,5 +133,14 @@ export function audioConfigPatch(key: CanvasAudioSettingKey, value: string) {
     if (key === "audioFormat") return { audioFormat: value };
     if (key === "audioSpeed") return { audioSpeed: value };
     if (key === "audioInstructions") return { audioInstructions: value };
+    if (key === "audioMuseMode") return { audioMuseMode: value };
+    if (key === "audioMuseDuration") return { audioMuseDuration: value };
+    if (key === "audioMuseTone") return { audioMuseTone: value };
+    if (key === "audioMuseStyle") return { audioMuseStyle: value };
+    if (key === "audioMuseEmotion") return { audioMuseEmotion: value };
+    if (key === "audioMuseBackground") return { audioMuseBackground: value };
+    if (key === "audioMuseMusic") return { audioMuseMusic: value };
+    if (key === "audioMuseSound") return { audioMuseSound: value };
+    if (key === "audioMuseTimeout") return { audioMuseTimeout: value };
     return { [key]: value };
 }

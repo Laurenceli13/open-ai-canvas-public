@@ -562,6 +562,26 @@ func capabilityOptionLabel(name string) string {
 		return "语速"
 	case "audioInstructions":
 		return "朗读指令"
+	case "audioLanguage":
+		return "音频语言"
+	case "audioMuseMode":
+		return "MUSE2API 音频模式"
+	case "audioMuseDuration":
+		return "MUSE2API 目标时长"
+	case "audioMuseTone":
+		return "MUSE2API 语气风格"
+	case "audioMuseStyle":
+		return "MUSE2API 风格"
+	case "audioMuseEmotion":
+		return "MUSE2API 情绪"
+	case "audioMuseBackground":
+		return "MUSE2API 背景描述"
+	case "audioMuseMusic":
+		return "MUSE2API 背景音乐"
+	case "audioMuseSound":
+		return "MUSE2API 音效"
+	case "audioMuseTimeout":
+		return "MUSE2API 等待超时"
 	default:
 		return name
 	}
@@ -689,7 +709,7 @@ func isCapabilityOptionFor(capability string, name string) bool {
 	case "video":
 		return name == "size" || name == "videoSeconds" || name == "vquality" || name == "videoGenerateAudio" || name == "videoWatermark" || name == "fpsBand"
 	case "audio":
-		return name == "audioVoice" || name == "audioFormat" || name == "audioSpeed" || name == "audioInstructions"
+		return name == "audioVoice" || name == "audioFormat" || name == "audioSpeed" || name == "audioInstructions" || name == "audioLanguage" || name == "audioMuseMode" || name == "audioMuseDuration" || name == "audioMuseTone" || name == "audioMuseStyle" || name == "audioMuseEmotion" || name == "audioMuseBackground" || name == "audioMuseMusic" || name == "audioMuseSound" || name == "audioMuseTimeout"
 	case "text":
 		// systemPrompt 是请求内容，不是供应线路能力维度，不能参与路由匹配。
 		return false

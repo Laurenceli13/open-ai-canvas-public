@@ -140,7 +140,7 @@ func imageTestDefaults(profile *ImageCapabilityConfig) (string, string) {
 
 func audioTestVoice(protocol string) string {
 	switch strings.ToLower(strings.TrimSpace(protocol)) {
-	case "doubao-streaming-tts", "evolink-seed-audio":
+	case "doubao-streaming-tts", "evolink-seed-audio", "muse2api-audio", "muse2api-audio-speech":
 		return ""
 	case "tencent-tts", "tencent_tts":
 		return "tencent:101001"

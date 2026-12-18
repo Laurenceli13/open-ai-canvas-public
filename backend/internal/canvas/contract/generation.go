@@ -50,6 +50,15 @@ type Options struct {
 	AudioLanguage         *string  `json:"audioLanguage,omitempty" node:"audioLanguage" task:"audioLanguage" modes:"audio"`
 	AudioDialect          *string  `json:"audioDialect,omitempty" node:"audioDialect" task:"audioDialect" modes:"audio"`
 	AudioInstructions     *string  `json:"audioInstructions,omitempty" node:"audioInstructions" task:"audioInstructions" modes:"audio"`
+	AudioMuseMode         *string  `json:"audioMuseMode,omitempty" node:"audioMuseMode" task:"audioMuseMode" modes:"audio"`
+	AudioMuseDuration     *string  `json:"audioMuseDuration,omitempty" node:"audioMuseDuration" task:"audioMuseDuration" modes:"audio"`
+	AudioMuseTone         *string  `json:"audioMuseTone,omitempty" node:"audioMuseTone" task:"audioMuseTone" modes:"audio"`
+	AudioMuseStyle        *string  `json:"audioMuseStyle,omitempty" node:"audioMuseStyle" task:"audioMuseStyle" modes:"audio"`
+	AudioMuseEmotion      *string  `json:"audioMuseEmotion,omitempty" node:"audioMuseEmotion" task:"audioMuseEmotion" modes:"audio"`
+	AudioMuseBackground   *string  `json:"audioMuseBackground,omitempty" node:"audioMuseBackground" task:"audioMuseBackground" modes:"audio"`
+	AudioMuseMusic        *string  `json:"audioMuseMusic,omitempty" node:"audioMuseMusic" task:"audioMuseMusic" modes:"audio"`
+	AudioMuseSound        *string  `json:"audioMuseSound,omitempty" node:"audioMuseSound" task:"audioMuseSound" modes:"audio"`
+	AudioMuseTimeout      *string  `json:"audioMuseTimeout,omitempty" node:"audioMuseTimeout" task:"audioMuseTimeout" modes:"audio"`
 }
 
 type ReferenceBinding struct {

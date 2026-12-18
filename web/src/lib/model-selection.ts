@@ -4,6 +4,7 @@ import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imageParameterRequest, imageParameterDefaults, imageParameterAccepts } from "./image-parameters";
 import { imageSizePresets } from "@/lib/image-size-presets";
 import { currentGenerationBatchLimit } from "./generation-batch-limit";
+import { isMuse2APIAudioConfig } from "./audio-generation";
 import { modelOptionName, PUBLIC_MODEL_CATALOG_ID, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
 export type ModelInputSummary = {
@@ -231,7 +232,18 @@ export function modelRequestOptions(config: AiConfig, capability: ModelCapabilit
                 audioMode: config.audioMode,
                 audioVoice: config.audioVoice,
                 audioFormat: config.audioFormat,
-                audioSpeed: Number(config.audioSpeed),
+                audioSpeed: isMuse2APIAudioConfig(config) ? config.audioSpeed : Number(config.audioSpeed),
+                audioLanguage: config.audioLanguage,
+                audioInstructions: config.audioInstructions,
+                audioMuseMode: config.audioMuseMode,
+                audioMuseDuration: config.audioMuseDuration,
+                audioMuseTone: config.audioMuseTone,
+                audioMuseStyle: config.audioMuseStyle,
+                audioMuseEmotion: config.audioMuseEmotion,
+                audioMuseBackground: config.audioMuseBackground,
+                audioMuseMusic: config.audioMuseMusic,
+                audioMuseSound: config.audioMuseSound,
+                audioMuseTimeout: config.audioMuseTimeout,
                 audioEmotionControlMethod: config.audioEmotionControlMethod,
                 audioEmotionRandom: config.audioEmotionRandom === "true",
                 audioEmotionHappy: Number(config.audioEmotionHappy),

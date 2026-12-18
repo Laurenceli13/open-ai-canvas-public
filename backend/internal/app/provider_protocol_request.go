@@ -50,6 +50,11 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 	if input.Mode == "image" && hasLayeredGenerationInput(input) {
 		operation = ImageOperationLayeredGeneration
 	}
+	audioMuseMode := normalizeMuse2APIAudioMode(input.Config.AudioMuseMode, input.Config.AudioMode)
+	audioFormat := strings.TrimSpace(input.Config.AudioFormat)
+	if input.Config.InterfaceType == string(model.ChannelInterfaceMuse2APIAudio) || input.Config.InterfaceType == string(model.ChannelInterfaceMuse2APIAudioSpeech) {
+		audioFormat = "mp3"
+	}
 	request := protocol.GenerationRequest{
 		ImageParameters: protocolImageParameterValues(input.Config.ImageParameters),
 		Capability:      protocol.Capability(input.Mode),
@@ -70,15 +75,24 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 		InterfaceType: strings.TrimSpace(input.Config.InterfaceType),
 		BaseURL:       strings.TrimSpace(input.Config.BaseURL),
 		Extra: map[string]any{
-			"videoSeconds":      input.Config.VideoSeconds,
-			"audioMode":         input.Config.AudioMode,
-			"audioVoice":        input.Config.AudioVoice,
-			"audioFormat":       input.Config.AudioFormat,
-			"audioSpeed":        input.Config.AudioSpeed,
-			"audioInstructions": input.Config.AudioInstructions,
-			"audioLanguage":     input.Config.AudioLanguage,
-			"audioDialect":      input.Config.AudioDialect,
-			"count":             input.Config.Count,
+			"videoSeconds":        input.Config.VideoSeconds,
+			"audioMode":           input.Config.AudioMode,
+			"audioVoice":          input.Config.AudioVoice,
+			"audioFormat":         audioFormat,
+			"audioSpeed":          input.Config.AudioSpeed,
+			"audioInstructions":   input.Config.AudioInstructions,
+			"audioLanguage":       input.Config.AudioLanguage,
+			"audioDialect":        input.Config.AudioDialect,
+			"audioMuseMode":       audioMuseMode,
+			"audioMuseDuration":   input.Config.AudioMuseDuration,
+			"audioMuseTone":       input.Config.AudioMuseTone,
+			"audioMuseStyle":      input.Config.AudioMuseStyle,
+			"audioMuseEmotion":    input.Config.AudioMuseEmotion,
+			"audioMuseBackground": input.Config.AudioMuseBackground,
+			"audioMuseMusic":      input.Config.AudioMuseMusic,
+			"audioMuseSound":      input.Config.AudioMuseSound,
+			"audioMuseTimeout":    input.Config.AudioMuseTimeout,
+			"count":               input.Config.Count,
 		},
 	}
 	for _, message := range input.TextHistory {
@@ -106,7 +120,7 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 	request.Output = protocol.OutputOptions{
 		Count: request.ImageCount, Duration: request.Duration, AspectRatio: request.AspectRatio,
 		Resolution: request.Resolution, Quality: request.Quality, GenerateAudio: request.GenerateAudio,
-		Watermark: request.Watermark, Format: input.Config.AudioFormat,
+		Watermark: request.Watermark, Format: audioFormat,
 	}
 	request.ProviderOptions = make(map[string]map[string]any)
 	if configured, ok := input.Metadata["providerOptions"].(map[string]any); ok && input.Config.ImageParameters == nil {
@@ -167,6 +181,21 @@ func protocolImageParameterValues(values map[string]any) map[string]any {
 		result[name] = value
 	}
 	return result
+}
+
+func normalizeMuse2APIAudioMode(primary, fallback string) string {
+	value := strings.ToLower(strings.TrimSpace(primary))
+	if value == "" {
+		value = strings.ToLower(strings.TrimSpace(fallback))
+	}
+	switch value {
+	case "":
+		return "auto"
+	case "tts", "unified_edit":
+		return "voice"
+	default:
+		return value
+	}
 }
 
 func protocolImageReferences(input canvasGenerationInput) []protocol.MediaReference {

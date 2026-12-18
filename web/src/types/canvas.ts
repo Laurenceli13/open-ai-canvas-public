@@ -405,6 +405,15 @@ export type CanvasNodeMetadata = {
     audioLanguage?: string;
     audioDialect?: string;
     audioInstructions?: string;
+    audioMuseMode?: string;
+    audioMuseDuration?: string;
+    audioMuseTone?: string;
+    audioMuseStyle?: string;
+    audioMuseEmotion?: string;
+    audioMuseBackground?: string;
+    audioMuseMusic?: string;
+    audioMuseSound?: string;
+    audioMuseTimeout?: string;
     audioEmotionControlMethod?: string;
     audioEmotionRandom?: string;
     audioEmotionHappy?: string;
