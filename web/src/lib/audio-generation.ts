@@ -183,7 +183,14 @@ export function normalizeMuseAudioVoice(value: string) {
 }
 
 export function normalizeMuseAudioSpeechVoice(model: string, value: string) {
-    return normalizeMuseAudioVoice(value) || (String(model || "").trim().toLowerCase() === "tts-1" ? "alloy" : "");
+    return (
+        normalizeMuseAudioVoice(value) ||
+        (String(model || "")
+            .trim()
+            .toLowerCase() === "tts-1"
+            ? "alloy"
+            : "")
+    );
 }
 
 export function isDoubaoAudioConfig(config: AiConfig) {
@@ -216,34 +223,34 @@ export function audioVoiceOptionsForConfig(config: AiConfig) {
     return isMuse2APIAudioConfig(config)
         ? []
         : isEvoLinkSeedAudioConfig(config)
-        ? []
-        : isEvoLinkQwenAudioConfig(config)
-          ? qwenAudioVoiceOptions
-          : isDoubaoAudioConfig(config)
-            ? doubaoAudioVoiceOptions
-            : isMiniMaxSpeechConfig(config)
-              ? miniMaxAudioVoiceOptions
-              : isTencentTTSConfig(config)
-                ? tencentAudioVoiceOptions
-                : isAliyunCosyVoiceConfig(config)
-                  ? aliyunAudioVoiceOptions
-                  : openAIAudioVoiceOptions;
+          ? []
+          : isEvoLinkQwenAudioConfig(config)
+            ? qwenAudioVoiceOptions
+            : isDoubaoAudioConfig(config)
+              ? doubaoAudioVoiceOptions
+              : isMiniMaxSpeechConfig(config)
+                ? miniMaxAudioVoiceOptions
+                : isTencentTTSConfig(config)
+                  ? tencentAudioVoiceOptions
+                  : isAliyunCosyVoiceConfig(config)
+                    ? aliyunAudioVoiceOptions
+                    : openAIAudioVoiceOptions;
 }
 
 export function audioFormatOptionsForConfig(config: AiConfig) {
     return isMuse2APIAudioConfig(config)
         ? museAudioFormatOptions
         : isEvoLinkQwenAudioConfig(config)
-        ? qwenAudioFormatOptions
-        : isDoubaoAudioConfig(config) || isEvoLinkSeedAudioConfig(config)
-          ? doubaoAudioFormatOptions
-          : isMiniMaxSpeechConfig(config)
-            ? miniMaxAudioFormatOptions
-            : isTencentTTSConfig(config)
-              ? tencentAudioFormatOptions
-              : isAliyunCosyVoiceConfig(config)
-                ? aliyunAudioFormatOptions
-                : openAIAudioFormatOptions;
+          ? qwenAudioFormatOptions
+          : isDoubaoAudioConfig(config) || isEvoLinkSeedAudioConfig(config)
+            ? doubaoAudioFormatOptions
+            : isMiniMaxSpeechConfig(config)
+              ? miniMaxAudioFormatOptions
+              : isTencentTTSConfig(config)
+                ? tencentAudioFormatOptions
+                : isAliyunCosyVoiceConfig(config)
+                  ? aliyunAudioFormatOptions
+                  : openAIAudioFormatOptions;
 }
 
 export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {

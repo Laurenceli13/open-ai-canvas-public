@@ -236,17 +236,7 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
     );
 }
 
-function MuseAudioSettings({
-    config,
-    asyncMode,
-    onConfigChange,
-    theme,
-}: {
-    config: AiConfig;
-    asyncMode: boolean;
-    onConfigChange: AudioSettingsPanelProps["onConfigChange"];
-    theme: CanvasTheme;
-}) {
+function MuseAudioSettings({ config, asyncMode, onConfigChange, theme }: { config: AiConfig; asyncMode: boolean; onConfigChange: AudioSettingsPanelProps["onConfigChange"]; theme: CanvasTheme }) {
     const mode = normalizeMuseAudioMode(config.audioMuseMode);
     const duration = normalizeMuseAudioDuration(config.audioMuseDuration);
     const timeout = normalizeMuseAudioTimeout(config.audioMuseTimeout);
@@ -270,12 +260,7 @@ function MuseAudioSettings({
                 <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
                     音色（可选）
                 </legend>
-                <Input
-                    aria-label="MUSE2API 音色"
-                    value={normalizeMuseAudioVoice(config.audioVoice)}
-                    placeholder="留空使用上游默认音色，或输入可用音色 ID"
-                    onChange={(event) => onConfigChange("audioVoice", event.target.value)}
-                />
+                <Input aria-label="MUSE2API 音色" value={normalizeMuseAudioVoice(config.audioVoice)} placeholder="留空使用上游默认音色，或输入可用音色 ID" onChange={(event) => onConfigChange("audioVoice", event.target.value)} />
             </fieldset>
             {asyncMode ? (
                 <>
