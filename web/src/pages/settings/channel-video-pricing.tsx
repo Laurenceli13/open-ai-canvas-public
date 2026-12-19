@@ -75,6 +75,7 @@ export function ChannelModelSettings({ channel, onChange }: { channel: ModelChan
     const activeModelCost = activeModel ? channel.modelCosts?.find((item) => item.model === activeModel) : undefined;
     const inferredProtocol = activeModel ? defaultProtocolForModel(activeModel, availableProtocols) : "";
     const activeProtocol = activeModelCost?.protocol || inferredProtocol;
+    const activeDefinition = modelProtocolDefinition(activeProtocol, availableProtocols);
     const activeCapability = activeModelCost?.capability || modelProtocolCapability(activeProtocol, availableProtocols) || (activeModel ? inferCapabilityFromModel(activeModel) : "text");
 
     return (
@@ -221,8 +222,9 @@ export function ChannelModelSettings({ channel, onChange }: { channel: ModelChan
                                                   model={activeModel}
                                                   value={activeModelCost?.capabilityConfig || defaultModelCapabilityConfig(activeProtocol, activeModel)}
                                                   protocol={activeProtocol}
-                                                  workflows={modelProtocolDefinition(activeProtocol, availableProtocols)?.workflows}
-                                                  imageParameters={modelProtocolDefinition(activeProtocol, availableProtocols)?.imageParameters}
+                                                  definition={activeDefinition}
+                                                  workflows={activeDefinition?.workflows}
+                                                  imageParameters={activeDefinition?.imageParameters}
                                                   onChange={(capabilityConfig) => updateCost(activeModel, { capabilityConfig })}
                                               />
                                           ) : (
