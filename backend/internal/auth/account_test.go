@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,24 @@ type profileTestHost struct{ nopHost }
 
 func (profileTestHost) SettingsEncryptionKey() ([]byte, error) {
 	return []byte("profile-test-key-32-bytes-long!!!"), nil
+}
+
+func TestLoginRateLimitSubjectHashesUnknownAccounts(t *testing.T) {
+	s, _, _, _ := newProfileTestService(t)
+	first, err := s.LoginRateLimitSubject(" Missing@Example.com ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.LoginRateLimitSubject("missing@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Fatalf("normalized subjects differ: %q != %q", first, second)
+	}
+	if first == "input:missing@example.com" || strings.Contains(first, "@") || len(first) != len("input:")+64 {
+		t.Fatalf("unknown account subject is not hashed: %q", first)
+	}
 }
 
 func newProfileTestService(t *testing.T) (*Service, *gorm.DB, *model.User, string) {

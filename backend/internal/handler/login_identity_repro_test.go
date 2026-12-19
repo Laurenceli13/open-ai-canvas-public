@@ -62,6 +62,7 @@ func testLoginIdentityAttempts(t *testing.T, accounts []string) []string {
 	for i, account := range accounts {
 		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(fmt.Sprintf(`{"username":%q,"password":"wrong"}`, account)))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", fmt.Sprintf("198.51.100.%d", i+10))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 		want := http.StatusUnauthorized

@@ -368,7 +368,7 @@ func (s *Service) LoginRateLimitSubject(account string) (string, error) {
 	account = strings.TrimSpace(account)
 	user, err := s.repo.UserByAccount(account)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "input:" + strings.ToLower(account), nil
+		return "input:" + HashToken(strings.ToLower(account)), nil
 	}
 	if err != nil {
 		return "", err

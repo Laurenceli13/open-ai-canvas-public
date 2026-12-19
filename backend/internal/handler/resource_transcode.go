@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
@@ -12,11 +13,15 @@ import (
 	"github.com/gin-gonic/gin"
 
 	// 资源可能以 PNG/WebP 存储；注册解码器供 image.Decode 使用。
+	_ "golang.org/x/image/webp"
 	_ "image/png"
 )
 
 // convertibleSourceSize 限制转码读取的原件大小，与电商导出的字节中转上限保持一致。
 const convertibleSourceSize = int64(32 * 1024 * 1024)
+
+// maxConvertiblePixels 防止压缩图片在解码时占用过多内存。
+const maxConvertiblePixels = int64(16_000_000)
 
 // imageTranscodeEligible 判断原件是否值得转码：仅 PNG/WebP 位图、大小在限制内。
 func imageTranscodeEligible(mimeType string, size int64, targetFormat string) bool {
@@ -33,7 +38,21 @@ func imageTranscodeEligible(mimeType string, size int64, targetFormat string) bo
 // transcodeImageToJPEG 把 PNG/WebP 图片字节转码为 JPEG（透明像素铺白底）。
 // 部分模型/渠道会忽略 output_format 参数仍返回 PNG，下载侧需要平台兜底兑现用户的选择。
 func transcodeImageToJPEG(body io.Reader) ([]byte, error) {
-	source, _, err := image.Decode(body)
+	raw, err := io.ReadAll(io.LimitReader(body, convertibleSourceSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > convertibleSourceSize {
+		return nil, errors.New("图片文件超过转码大小上限")
+	}
+	config, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	if config.Width <= 0 || config.Height <= 0 || int64(config.Width) > maxConvertiblePixels/int64(config.Height) {
+		return nil, errors.New("图片像素超过转码上限")
+	}
+	source, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
