@@ -4,12 +4,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"yingce/backend/internal/model"
 )
 
-func TestOldModelEditorCannotOverwriteBatchChanges(t *testing.T) {
-	svc, _, admin := seedBatchUpdates(t)
+func TestModelEditorUsesPriceVersionAsConflictGuard(t *testing.T) {
+	svc, db, admin := seedBatchUpdates(t)
 	before, err := svc.repo.ChannelModelByID("channel", "a")
 	if err != nil {
 		t.Fatal(err)
@@ -20,26 +21,26 @@ func TestOldModelEditorCannotOverwriteBatchChanges(t *testing.T) {
 	}
 	req := exported.ChannelModelRequest
 	req.ExpectedUpdatedAt, req.ExpectedPriceVersion = before.UpdatedAt, before.PriceVersion
-	if _, err := svc.BatchUpdateAdminChannelModels(admin, "channel", []BatchChannelModelUpdate{batchRequest(t, svc, "a", BatchChannelModelChanges{Description: batchText("新批量修改")})}); err != nil {
+
+	// 非价格字段刷新会改变 updatedAt，但不应阻断持有最新价格版本的编辑页保存。
+	refreshedAt := before.UpdatedAt.Add(time.Minute)
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "a").UpdateColumn("updated_at", refreshedAt).Error; err != nil {
 		t.Fatal(err)
 	}
-	committed, err := svc.repo.ChannelModelByID("channel", "a")
-	if err != nil {
+	if _, err := svc.SaveAdminChannelModel(admin, "channel", "a", req); err != nil {
+		t.Fatalf("updatedAt-only refresh rejected: %v", err)
+	}
+
+	// 价格版本变化必须阻止旧编辑页覆盖新价格。
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "a").UpdateColumn("price_version", before.PriceVersion+1).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.SaveAdminChannelModel(admin, "channel", "a", req); err == nil || !strings.Contains(err.Error(), "已被修改") {
-		t.Fatalf("stale save: %v", err)
+		t.Fatalf("stale price version save: %v", err)
 	}
 	after, err := svc.repo.ChannelModelByID("channel", "a")
-	if err != nil || !reflect.DeepEqual(committed, after) {
-		t.Fatalf("rejected save wrote data: %v", err)
-	}
-	req.ExpectedUpdatedAt, req.ExpectedPriceVersion = committed.UpdatedAt, committed.PriceVersion
-	if _, err := svc.SaveAdminChannelModel(admin, "channel", "a", req); err != nil {
-		t.Fatalf("fresh editor rejected: %v", err)
-	}
-	if _, err := svc.SaveAdminChannelModel(admin, "channel", "a", req); err == nil {
-		t.Fatal("consumed version reused")
+	if err != nil || after.PriceVersion != before.PriceVersion+1 {
+		t.Fatalf("rejected save changed price version: %+v %v", after, err)
 	}
 }
 
