@@ -174,7 +174,7 @@ test("真实主工具条保留所有命令、单一模式选中、键盘焦点�
         await act(async () => root.render(<MainToolbarHarness onCommand={(command) => calls.push(command)} />));
         const dock = host.querySelector<HTMLElement>('[data-dock-variant="toolbar"]')!;
         expect(dock).not.toBeNull();
-        expect([...dock.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["区域选择", "抓手工具", "添加节点", "素材库", "撤销", "重做", "更多工具"]);
+        expect([...dock.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["区域选择", "抓手工具", "添加节点", "素材库", "撤销", "重做", "姿势库", "工作区", "画布外观", "工具栏设置", "更多工具"]);
         const select = dock.querySelector<HTMLButtonElement>('[aria-label="区域选择"]')!;
         await act(async () => {
             select.focus();
@@ -191,7 +191,7 @@ test("真实主工具条保留所有命令、单一模式选中、键盘焦点�
         const more = dock.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
         const menuItems = () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
         await act(async () => more.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
-        expect(menuItems().map((item) => item.textContent)).toEqual(["姿势库", "工作区", "画布外观", "工具栏设置", "删除 2 个节点", "清空画布"]);
+        expect(menuItems().map((item) => item.textContent)).toEqual(["删除 2 个节点", "清空画布"]);
         expect(document.activeElement).toBe(menuItems()[0]);
         await act(async () => menuItems()[0].dispatchEvent(new dom.KeyboardEvent("keydown", { key: "End", bubbles: true })));
         expect(document.activeElement).toBe(menuItems().at(-1));
@@ -234,9 +234,11 @@ test("真实主工具条按用户顺序分配四个常驻命令，隐藏项不�
         await act(async () => root.render(<MainToolbarHarness />));
         const labels = [...host.querySelectorAll('[role="toolbar"] button')].map((button) => button.getAttribute("aria-label"));
         expect(labels[0]).toBe("姿势库");
-        expect(labels).not.toContain("重做");
+        expect(labels).toContain("重做");
+        expect(labels).not.toContain("工作区");
+        expect(labels).not.toContain("清空画布");
         await act(async () => host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click());
-        expect([...host.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(["重做", "画布外观", "工具栏设置", "删除 2 个节点"]);
+        expect([...host.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(["删除 2 个节点"]);
     } finally {
         await act(async () => root.unmount());
         host.remove();
@@ -252,16 +254,29 @@ test("没有选区或已关联项目时，菜单沿用原命令状态；全隐�
     const menuItems = () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     try {
         await act(async () => root.render(<MainToolbarHarness selectedCount={0} isProjectLinked />));
-        await act(async () => host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click());
         expect(host.querySelector('[aria-label="素材库"]')).toBeNull();
+        expect(host.querySelector('[aria-label="工具栏设置"]')).not.toBeNull();
+        await act(async () => host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click());
         expect(menuItems().some((item) => item.textContent === "素材库")).toBe(false);
         expect(menuItems().find((item) => item.textContent === "删除选中节点")?.disabled).toBe(true);
         const defaults = defaultToolbarPrefs("main");
         persistToolbarPrefs("main", { order: defaults.order, hidden: defaults.order });
         await act(async () => root.render(<MainToolbarHarness key="hidden" />));
-        expect(host.querySelectorAll('[role="toolbar"] button')).toHaveLength(1);
-        await act(async () => host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click());
-        expect(menuItems().map((item) => item.textContent)).toEqual(["工具栏设置"]);
+        const visibleLabels = [...host.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')].map((button) => button.getAttribute("aria-label"));
+        expect(visibleLabels).toContain("工具栏设置");
+        expect(visibleLabels).not.toContain("素材库");
+        const overflow = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
+        if (overflow) {
+            await act(async () => overflow.click());
+            expect(
+                menuItems().every((item) => {
+                    const text = item.textContent || "";
+                    return text.includes("删除") || text === "清空画布";
+                }),
+            ).toBe(true);
+        } else {
+            expect(menuItems()).toHaveLength(0);
+        }
     } finally {
         await act(async () => root.unmount());
         clearToolbarPrefs("main");

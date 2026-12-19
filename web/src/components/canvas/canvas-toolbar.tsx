@@ -254,8 +254,8 @@ export function CanvasToolbar({
     const mobile = useMediaQuery("(max-width: 767px)");
     // 桌面端把已启用的入口直接摊在底栏；只有删除/清空等破坏性操作留在“更多”里。
     const { dock, more, destructive } = resolveMainToolbarLayout(ctx, prefs, mobile ? 2 : 24);
-    // 只有真的还有未摊开的工具才显示“更多”，避免删除/清空常驻把整条工具栏挤出一个入口。
-    const hasOverflow = more.length > 0;
+    // 正常工具已全部摊开时，删除/清空等危险操作仍需要一个入口。
+    const hasOverflow = more.length > 0 || destructive.length > 0;
     const settingsCommand = { id: "tool-settings", label: t("canvasC.toolbar.settings", "工具栏设置"), icon: <Settings2 />, onClick: handlers.onToggleSettingsPanel };
     const dockCommands = [...dock, settingsCommand];
 
