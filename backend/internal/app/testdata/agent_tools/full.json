@@ -2272,7 +2272,7 @@
   },
   {
     "function": {
-      "description": "自动建草稿和连线，报价审批后提交。角色卡自带设定和三视图，引用一次。不可覆盖成品或任务。提交前按回执限次纠正，提交失败禁自动重提或换模型。 模型：logicalModelId 或 channelId+channelModelKey，互斥且完整，不传 null/空白。generate_media 可继承草稿或本轮同条件唯一候选，多候选不代选。",
+      "description": "自动建草稿和连线，报价审批后提交。角色卡自带设定和三视图，引用一次。不可覆盖成品或任务。提交前按回执限次纠正，提交失败禁自动重提或换模型。Muse 音频的纯音乐/配乐场景可只填写背景、音乐、音效或声音指令。 模型：logicalModelId 或 channelId+channelModelKey，互斥且完整，不传 null/空白。generate_media 可继承草稿或本轮同条件唯一候选，多候选不代选。",
       "name": "generate_media",
       "parameters": {
         "additionalProperties": false,
@@ -2364,12 +2364,78 @@
           }
         ],
         "properties": {
+          "audioDialect": {
+            "description": "音频方言",
+            "type": "string"
+          },
+          "audioFormat": {
+            "description": "音频格式；Muse 仅 MP3",
+            "type": "string"
+          },
+          "audioInstructions": {
+            "description": "演绎或声音指令",
+            "type": "string"
+          },
+          "audioLanguage": {
+            "description": "音频语言",
+            "type": "string"
+          },
           "audioMode": {
             "description": "tts禁音频引用；unified_edit必需音频；省略自动判定。",
             "enum": [
               "tts",
               "unified_edit"
             ],
+            "type": "string"
+          },
+          "audioMuseBackground": {
+            "description": "Muse 背景描述",
+            "type": "string"
+          },
+          "audioMuseDuration": {
+            "description": "Muse 目标时长（1-300 秒整数字符串）",
+            "type": "string"
+          },
+          "audioMuseEmotion": {
+            "description": "Muse 情绪",
+            "type": "string"
+          },
+          "audioMuseMode": {
+            "description": "Muse 音频模式",
+            "enum": [
+              "auto",
+              "voice",
+              "music",
+              "mix"
+            ],
+            "type": "string"
+          },
+          "audioMuseMusic": {
+            "description": "Muse 背景音乐",
+            "type": "string"
+          },
+          "audioMuseSound": {
+            "description": "Muse 音效",
+            "type": "string"
+          },
+          "audioMuseStyle": {
+            "description": "Muse 风格",
+            "type": "string"
+          },
+          "audioMuseTimeout": {
+            "description": "Muse 等待超时（30-3600 秒整数字符串）",
+            "type": "string"
+          },
+          "audioMuseTone": {
+            "description": "Muse 语气风格",
+            "type": "string"
+          },
+          "audioSpeed": {
+            "description": "语速倍率或 Muse 支持的语速文本",
+            "type": "string"
+          },
+          "audioVoice": {
+            "description": "音频音色 ID；Muse 可省略",
             "type": "string"
           },
           "audioVoiceBindings": {
@@ -2460,7 +2526,7 @@
             "type": "string"
           },
           "prompt": {
-            "description": "完整提示词；媒体按 referenceNodeIds 各类型分别编号 @图片1/@视频1/@音频1，文本来源不计数。漏标签由服务端补齐，不推断用途",
+            "description": "完整提示词；媒体按 referenceNodeIds 各类型分别编号 @图片1/@视频1/@音频1，文本来源不计数。漏标签由服务端补齐，不推断用途。Muse 纯音乐可留空并填写配乐字段",
             "type": "string"
           },
           "quality": {
@@ -2514,7 +2580,6 @@
         },
         "required": [
           "mode",
-          "prompt",
           "referenceNodeIds"
         ],
         "type": "object"
