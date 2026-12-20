@@ -84,6 +84,14 @@ func DefaultImageCapabilityConfig(protocol string, modelName string) *ImageCapab
 		// OpenAI Images 只收 WIDTHxHEIGHT：默认配置声明了 1K/2K/4K，就必须自带档位换算表，
 		// 否则运行时换算会被静默跳过（见 imageSizePresetMissing），实际出图档位与所选档位不一致。
 		image.Size.Presets = openAIImageDefaultSizePresets()
+	case model.ChannelInterfaceType("chatgpt2api-image"):
+		// ChatGPT2API 图片协议同样把 size 作为像素尺寸出网，复用 OpenAI Images 的档位换算表。
+		presets := openAIImageDefaultSizePresets()
+		image.Size = ImageSizeConfig{
+			Parameter: "size", Values: openAIImageDefaultPixelSizeValues(), Default: "auto",
+			AllowCustom: false, Presets: presets,
+		}
+		image.Resolution = ImageResolutionConfig{Supported: true, Values: []string{"1k", "2k", "4k"}, Default: "1k"}
 	case "km-kemei-seedream":
 		image.References.MaxImages = 10
 		image.References.MaskSupported = false
@@ -204,6 +212,19 @@ func openAIImageDefaultSizePresets() []ImageSizePreset {
 		}
 	}
 	return presets
+}
+
+func openAIImageDefaultPixelSizeValues() []string {
+	values := []string{"auto"}
+	seen := map[string]bool{"auto": true}
+	for _, preset := range openAIImageDefaultSizePresets() {
+		if seen[preset.Size] {
+			continue
+		}
+		seen[preset.Size] = true
+		values = append(values, preset.Size)
+	}
+	return values
 }
 
 // legacyImageSizeValues 用于修复旧数据中仅保存了 "*" 的图片尺寸能力。

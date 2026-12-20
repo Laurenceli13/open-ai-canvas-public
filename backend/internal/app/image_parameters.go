@@ -197,18 +197,16 @@ func projectImageParameters(image *ImageCapabilityConfig) {
 		case "size":
 			sizeEnabled = true
 			image.Size.Parameter = "aspect_ratio"
-			pixelValues := false
+			// Explicit transport encoding wins over legacy mixed values. Older
+			// ChatGPT2API configs kept ratio and pixel values together, which used
+			// to misclassify a pixel-encoded field as aspect_ratio.
+			hasPixel, hasRatio := false, false
 			for _, value := range values {
-				pixelValues = pixelValues || strings.Contains(value, "x")
+				hasPixel = hasPixel || strings.ContainsAny(value, "xX×")
+				hasRatio = hasRatio || strings.Contains(value, ":")
 			}
-			if p.Encoding == "pixels" || pixelValues {
+			if (p.Encoding == "pixels" && (!hasRatio || hasPixel)) || (p.Encoding != "pixels" && hasPixel && !hasRatio) {
 				image.Size.Parameter = "size"
-				for _, value := range values {
-					if strings.Contains(value, ":") {
-						image.Size.Parameter = "aspect_ratio"
-						break
-					}
-				}
 			}
 			image.Size.Values, image.Size.Default = values, initial
 			image.Size.AllowCustom = len(p.Values) == 0

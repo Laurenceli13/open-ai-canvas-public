@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -401,5 +402,111 @@ func TestImageParametersDisabledResolutionRejectsAmbiguousPixels(t *testing.T) {
 	config := providerConfig{InterfaceType: "opaque-provider", Size: "1:1"}
 	if err := applyImageParameterValues(&config, profile.Image); err == nil {
 		t.Fatal("runtime selected first preset")
+	}
+}
+
+func TestChatGPT2APIImageLegacyMixedSizeNormalizesToPixelPresets(t *testing.T) {
+	adapter := imageParameterTestAdapter(t, "chatgpt2api-image", "chatgpt2api-image")
+	registry, err := protocol.NewRegistry(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixedValues := []string{
+		"auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9",
+		"1024x1024", "1536x1024", "1024x1536", "2048x2048", "2048x1152", "1152x2048", "3840x2160", "2160x3840",
+	}
+	mixedAny := make([]any, len(mixedValues))
+	for index, value := range mixedValues {
+		mixedAny[index] = value
+	}
+	profile := DefaultModelCapabilityConfigForModel("chatgpt2api-image", "gpt-image-2.6-sunburst")
+	if len(profile.Image.Size.Presets) == 0 {
+		t.Fatal("ChatGPT2API default capability must include pixel presets")
+	}
+	if !profile.Image.Resolution.Supported || len(profile.Image.Resolution.Values) != 3 {
+		t.Fatalf("ChatGPT2API default resolution = %#v", profile.Image.Resolution)
+	}
+	for _, value := range profile.Image.Size.Values {
+		if strings.Contains(value, ":") {
+			t.Fatalf("ChatGPT2API default size values contain ratio %q", value)
+		}
+	}
+	profile.Image.Parameters = []protocol.ImageParameter{
+		{Name: "size", Label: "画幅 / 尺寸", Type: "string", Values: mixedAny, Default: "auto", Pricing: true, Binding: "aspectRatio", Encoding: "pixels"},
+		{Name: "imageResolution", Label: "分辨率", Type: "string", Values: []any{"1k", "2k", "4k"}, Default: "1k", Pricing: true, Binding: "resolution"},
+	}
+	profile.Image.Size = ImageSizeConfig{Parameter: "aspect_ratio", Values: mixedValues, Default: "auto", AllowCustom: true}
+	profile.Image.Resolution = ImageResolutionConfig{Supported: true, Values: []string{"1k", "2k", "4k"}, Default: "1k"}
+	profile.Image.Size.Presets = nil
+
+	normalized, err := NormalizeModelCapabilityConfigForModel("image", "chatgpt2api-image", "gpt-image-2.6-sunburst", profile, registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if normalized.Image.Size.Parameter != "size" {
+		t.Fatalf("size parameter = %q, want size", normalized.Image.Size.Parameter)
+	}
+	if len(normalized.Image.Size.Presets) != 24 {
+		t.Fatalf("presets = %d, want 24", len(normalized.Image.Size.Presets))
+	}
+	for _, value := range normalized.Image.Size.Values {
+		if strings.Contains(value, ":") {
+			t.Fatalf("ratio leaked into pixel size values: %q", value)
+		}
+	}
+	if !containsCapabilityString(normalized.Image.Size.Values, "auto") || !containsCapabilityString(normalized.Image.Size.Values, "2752x1536") || !containsCapabilityString(normalized.Image.Size.Values, "2048x1152") {
+		t.Fatalf("normalized size values = %#v", normalized.Image.Size.Values)
+	}
+	for _, field := range normalized.Image.Parameters {
+		if field.Name != "size" {
+			continue
+		}
+		if len(field.Values) == 0 {
+			t.Fatal("size parameter lost its supported values")
+		}
+		for _, value := range field.Values {
+			if strings.Contains(fmt.Sprint(value), ":") {
+				t.Fatalf("ratio leaked into size parameter: %#v", value)
+			}
+		}
+	}
+	if got := resolveImageTaskSize(normalized.Image, "chatgpt2api-image", "16:9", "2k"); got != "2752x1536" {
+		t.Fatalf("resolved 16:9 2K = %q, want 2752x1536", got)
+	}
+	if err := imageSizePresetReadyError(normalized.Image, "chatgpt2api-image"); err != nil {
+		t.Fatalf("preset readiness error = %v", err)
+	}
+	if err := validateImageSizePresetRequirement("image", "chatgpt2api-image", normalized); err != nil {
+		t.Fatalf("save validation = %v", err)
+	}
+}
+
+func TestSaveAdminChannelModelRejectsUnmappedImageSizePresets(t *testing.T) {
+	svc, db := newChannelModelTestService(t)
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+	channel := model.ModelChannel{
+		ID: "channel-chatgpt2api", UserID: admin.ID, Scope: model.ChannelScopeSystem, Enabled: true,
+		Name: "ChatGPT2API", BaseURL: "https://example.com/v1", APIKey: "key", APIFormat: "openai", ModelsJSON: `[]`,
+	}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	profile := DefaultModelCapabilityConfigForModel("chatgpt2api-image", "gpt-image-2.6-sunburst")
+	profile.Image.Parameters = []protocol.ImageParameter{
+		{Name: "size", Label: "画幅 / 尺寸", Type: "string", Values: []any{"1:1", "7:5"}, Default: "1:1", Pricing: true, Binding: "aspectRatio", Encoding: "pixels"},
+		{Name: "imageResolution", Label: "分辨率", Type: "string", Values: []any{"1k"}, Default: "1k", Pricing: true, Binding: "resolution"},
+	}
+	profile.Image.Size = ImageSizeConfig{Parameter: "aspect_ratio", Values: []string{"1:1", "7:5"}, Default: "1:1", AllowCustom: true}
+	profile.Image.Resolution = ImageResolutionConfig{Supported: true, Values: []string{"1k"}, Default: "1k"}
+	profile.Image.Size.Presets = nil
+	enabled := true
+	_, err := svc.SaveAdminChannelModel(admin, channel.ID, "", ChannelModelRequest{
+		ModelKey: "gpt-image-2.6-sunburst", DisplayName: "GPT Image 2.6 Sunburst", Capability: "image", Protocol: "chatgpt2api-image",
+		CapabilityConfig: profile,
+		PriceTiers:       []ChannelModelPriceTierRequest{{BillingMode: "fixed_request", PriceConfigured: true, Enabled: &enabled}},
+		Enabled:          &enabled,
+	})
+	if err == nil || (!strings.Contains(err.Error(), "对应的像素尺寸") && !strings.Contains(err.Error(), "像素预设")) {
+		t.Fatalf("SaveAdminChannelModel() error = %v, want missing preset rejection", err)
 	}
 }

@@ -5,6 +5,7 @@ import { ModelCapabilityEditor } from "../src/components/model-capability-editor
 import { imagePresetForRatio, imageSizePresets } from "../src/lib/image-size-presets";
 import { imageParameterConstraints, imageParameterRequest, initializeImageRatioDefaults, normalizeImageParameters, projectImageParameters, updateImageParameterSchema, updateImageParameterSize, type ImageParameter } from "../src/lib/image-parameters";
 import { defaultImageCapabilityConfig } from "../src/lib/model-capabilities";
+import { protocolImageSizePresets } from "../src/lib/protocol-image-presets";
 import { projectLogicalCapability } from "../src/lib/user-session";
 import { capabilitySpecFromChannelModel, mergeCapabilitySpecs, normalizeCapabilitySpecForSources } from "../src/pages/admin/logical-models/model-routing-capabilities";
 import { defaultPriceTier, skuSelectorFromForm } from "../src/pages/admin/components/channel-model-price-tier-form";
@@ -32,6 +33,49 @@ function fixture(fields = parameters) {
 }
 
 describe("plugin image parameters across model configuration and generation", () => {
+    test("ChatGPT2API 旧混合尺寸配置投影为像素协议并显示分组比例", () => {
+        const defaults = defaultImageCapabilityConfig("chatgpt2api-image", "gpt-image-2.6-sunburst");
+        expect(defaults.size.parameter).toBe("size");
+        expect(defaults.size.default).toBe("auto");
+        expect(defaults.size.allowCustom).toBe(false);
+        expect(defaults.size.values.some((value) => value.includes(":"))).toBe(false);
+        expect(defaults.size.presets).toHaveLength(30);
+        expect(defaults.resolution).toEqual({ supported: true, values: ["1k", "2k", "4k"], default: "1k" });
+        expect(protocolImageSizePresets("chatgpt2api-image")).toHaveLength(30);
+
+        const fields: ImageParameter[] = [
+            {
+                name: "size",
+                label: "画幅 / 尺寸",
+                type: "string",
+                values: ["auto", "1:1", "16:9", "1024x1024", "1824x1024"],
+                default: "auto",
+                binding: "aspectRatio",
+                encoding: "pixels",
+                pricing: true,
+            },
+            { name: "imageResolution", label: "分辨率", type: "string", values: ["1k", "2k"], default: "1k", binding: "resolution", pricing: true },
+        ];
+        const mixed = projectImageParameters({ ...defaults, size: { ...defaults.size, presets: undefined } }, fields);
+        expect(mixed.size.parameter).toBe("size");
+
+        const profile = projectImageParameters(
+            {
+                ...defaults,
+                size: {
+                    ...defaults.size,
+                    presets: protocolImageSizePresets("chatgpt2api-image").filter((preset) => preset.ratio === "1:1" || preset.ratio === "16:9"),
+                },
+            },
+            fields,
+        );
+        expect(imageSizePresets(profile)).toHaveLength(4);
+        const html = renderToStaticMarkup(<ImageParameterFields profile={profile} config={{ ...defaultConfig, size: "auto", imageResolution: "1k" }} onChange={() => {}} />);
+        expect(html).toContain('class="image-size-picker"');
+        expect(html).toContain("宽高比");
+        expect(html).not.toContain('role="group" aria-label="画幅 / 尺寸"');
+    });
+
     test("new resolution selects the six preferred ratios without changing existing choices", () => {
         const fields: ImageParameter[] = [
             { name: "size", label: "画幅", type: "string", encoding: "pixels" },

@@ -826,7 +826,12 @@ func imageSizePixelOutbound(profile *ImageCapabilityConfig, protocol string) boo
 	if profile.Size.Parameter == "size" {
 		return true
 	}
-	return profile.Size.Parameter == "aspect_ratio" && strings.TrimSpace(protocol) == string(model.ChannelInterfaceOpenAIImage)
+	return profile.Size.Parameter == "aspect_ratio" && openAIImageCompatibleProtocol(protocol)
+}
+
+func openAIImageCompatibleProtocol(protocol string) bool {
+	value := model.ChannelInterfaceType(strings.TrimSpace(protocol))
+	return value == model.ChannelInterfaceOpenAIImage || value == model.ChannelInterfaceType("chatgpt2api-image")
 }
 
 // imageSizeClientSubmitsRatio 表示画布会按比例提交尺寸。size 字段里出现比例值属于历史
@@ -877,6 +882,12 @@ func imageSizeDeclaredTiers(profile *ImageCapabilityConfig) []string {
 		}
 		seen[tier] = true
 		tiers = append(tiers, tier)
+	}
+	if profile.Resolution.Supported {
+		for _, value := range profile.Resolution.Values {
+			add(value)
+		}
+		add(profile.Resolution.Default)
 	}
 	if profile.Quality.Supported {
 		for _, value := range profile.Quality.Values {
@@ -956,9 +967,14 @@ func fillMissingImageSizePresets(profile *ImageCapabilityConfig, protocol string
 	presets := make([]ImageSizePreset, 0, len(tiers)*len(ratios))
 	for _, tier := range tiers {
 		for _, ratio := range ratios {
-			if preset, ok := openAIImageDefaultPixelSize(ratio, tier); ok {
-				presets = append(presets, preset)
+			preset, ok := openAIImageDefaultPixelSize(ratio, tier)
+			if !ok {
+				// Keep the old config untouched when any declared ratio cannot be
+				// mapped; the write-path validator must reject it instead of
+				// silently dropping administrator choices.
+				return false
 			}
+			presets = append(presets, preset)
 		}
 	}
 	if len(presets) == 0 {
@@ -966,6 +982,10 @@ func fillMissingImageSizePresets(profile *ImageCapabilityConfig, protocol string
 	}
 	profile.Size.Presets = presets
 	if profile.Size.Parameter == "size" {
+		if profile.Parameters != nil {
+			normalizeParameterizedPixelSizeValues(profile)
+			return true
+		}
 		// parameter=size 的线路要求预设像素值同时出现在支持值里（validateImageCapabilityConfig），
 		// 与前端 imageSizeConfigWithPresets 的做法一致。
 		for _, preset := range presets {
@@ -975,6 +995,66 @@ func fillMissingImageSizePresets(profile *ImageCapabilityConfig, protocol string
 		}
 	}
 	return true
+}
+
+// normalizeParameterizedPixelSizeValues removes legacy ratio values from a
+// pixel-encoded size parameter and keeps every generated preset selectable.
+func normalizeParameterizedPixelSizeValues(profile *ImageCapabilityConfig) {
+	values := make([]string, 0, len(profile.Size.Values)+len(profile.Size.Presets))
+	seen := make(map[string]bool, len(profile.Size.Values)+len(profile.Size.Presets))
+	appendValue := func(value string) {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[strings.ToLower(value)] {
+			return
+		}
+		seen[strings.ToLower(value)] = true
+		values = append(values, value)
+	}
+	for _, value := range profile.Size.Values {
+		value = strings.TrimSpace(value)
+		if strings.EqualFold(value, "auto") {
+			appendValue("auto")
+			continue
+		}
+		if strings.Contains(value, ":") || !strings.ContainsAny(value, "xX×") {
+			continue
+		}
+		appendValue(value)
+	}
+	for _, preset := range profile.Size.Presets {
+		appendValue(preset.Size)
+	}
+	defaultValue := strings.TrimSpace(profile.Size.Default)
+	if strings.Contains(defaultValue, ":") {
+		if preset, ok := declaredImageSizePreset(profile.Size.Presets, defaultValue, "", imagePresetDefaultTier(profile)); ok {
+			defaultValue = preset.Size
+		} else {
+			defaultValue = "auto"
+		}
+	}
+	if defaultValue == "" || (!strings.EqualFold(defaultValue, "auto") && !containsCapabilityString(values, defaultValue)) {
+		if containsCapabilityString(values, "auto") {
+			defaultValue = "auto"
+		} else if len(values) > 0 {
+			defaultValue = values[0]
+		} else {
+			defaultValue = "auto"
+		}
+	}
+	profile.Size.Values = values
+	profile.Size.Default = defaultValue
+	for index := range profile.Parameters {
+		if profile.Parameters[index].Name != "size" {
+			continue
+		}
+		converted := make([]any, len(values))
+		for valueIndex, value := range values {
+			converted[valueIndex] = value
+		}
+		profile.Parameters[index].Values = converted
+		profile.Parameters[index].Default = defaultValue
+		break
+	}
 }
 
 // imageSizePresetReadyError 是运行时的失败关闭点：需要把档位换算成像素、又确实没有可用的

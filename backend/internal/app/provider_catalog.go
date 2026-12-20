@@ -333,6 +333,9 @@ func (s *Service) buildCatalogChannelModel(channel *model.ModelChannel, entry pr
 	if err != nil {
 		return model.ChannelModel{}, nil, err
 	}
+	if err := validateImageSizePresetRequirement(entry.Capability, protocolID, normalized); err != nil {
+		return model.ChannelModel{}, nil, err
+	}
 	req := ChannelModelRequest{CapabilityConfig: normalized}
 	for _, tier := range entry.PriceTiers {
 		price := providercatalog.PriceFor(entry.Capability, tier, markup)

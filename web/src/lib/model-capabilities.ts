@@ -416,6 +416,11 @@ export function defaultImageCapabilityConfig(protocol?: ModelProtocol, model = "
         // 否则运行时换算会被静默跳过，实际出图档位与所选档位不一致。取值来自本地唯一那张比例表。
         image.size.presets = IMAGE_RESOLUTIONS.flatMap((tier) => IMAGE_RATIOS.map((ratio) => imagePresetForRatio(tier, ratio)));
     }
+    if (protocol === "chatgpt2api-image") {
+        const presets = IMAGE_RESOLUTIONS.flatMap((tier) => IMAGE_RATIOS.map((ratio) => imagePresetForRatio(tier, ratio)));
+        image.size = { parameter: "size", values: ["auto", ...new Set(presets.map((preset) => preset.size))], default: "auto", allowCustom: false, presets };
+        image.resolution = { supported: true, values: ["1k", "2k", "4k"], default: "1k" };
+    }
     if (protocol === "volcengine-jimeng-image") {
         image.references.maxImages = 14;
         image.references.maskSupported = false;

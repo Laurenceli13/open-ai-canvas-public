@@ -142,13 +142,18 @@ export function projectImageParameters(profile: ImageCapabilityConfig, parameter
         size: size
             ? {
                   ...profile.size,
-                  parameter: size.encoding
-                      ? (size.encoding === "pixels" || size.values?.some((v) => String(v).includes("x"))) && !size.values?.some((v) => String(v).includes(":"))
-                          ? "size"
-                          : "aspect_ratio"
-                      : profile.size.parameter === "none"
-                        ? "aspect_ratio"
-                        : profile.size.parameter,
+                  parameter:
+                      size.encoding === "pixels"
+                          ? size.values?.some((value) => String(value).includes(":")) && !size.values?.some((value) => /[xX×]/.test(String(value)))
+                              ? "aspect_ratio"
+                              : "size"
+                          : size.encoding
+                            ? size.values?.some((value) => /[xX×]/.test(String(value))) && !size.values?.some((value) => String(value).includes(":"))
+                                ? "size"
+                                : "aspect_ratio"
+                            : profile.size.parameter === "none"
+                              ? "aspect_ratio"
+                              : profile.size.parameter,
                   values: (size.values || []).map(String),
                   default: String(size.default ?? size.values?.[0] ?? "auto"),
                   allowCustom: !size.values?.length,

@@ -349,6 +349,9 @@ func (s *Service) prepareBatchModelContract(channel *model.ModelChannel, before 
 		if err != nil {
 			return nil, "", err
 		}
+		if err := validateImageSizePresetRequirement(capability, string(protocol), config); err != nil {
+			return nil, "", err
+		}
 	}
 	after.Capability, after.Protocol = capability, protocol
 	if changes.Capability != nil || changes.Protocol != nil || changes.ProtocolRelease != nil || changes.CapabilityTemplate != nil {

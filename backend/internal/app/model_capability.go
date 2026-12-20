@@ -335,8 +335,8 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 			projectImageParameters(&image)
 		} else {
 			image.ResolutionUsesQuality = strings.TrimSpace(protocol) == string(model.ChannelInterfaceGeminiImage)
-			fillMissingImageSizePresets(&image, protocol)
 		}
+		fillMissingImageSizePresets(&image, protocol)
 		normalizeImageLayeringCapabilityBounds(&image.LayeredGeneration)
 		normalizeImageLayeringCapabilityBounds(&image.LayerDecomposition)
 		value := &ModelCapabilityConfig{Version: 1, MediaTransport: transport, Image: &image}

@@ -2,7 +2,7 @@ import { IMAGE_RATIOS, IMAGE_RESOLUTIONS, imagePresetForRatio } from "./image-si
 import type { ImageResolutionOption } from "./image-resolution-tiers";
 
 export function protocolImageSizePresets(protocol?: string): ImageResolutionOption[] {
-    if (protocol === "openai-image") {
+    if (protocol === "openai-image" || protocol === "chatgpt2api-image") {
         return IMAGE_RESOLUTIONS.flatMap((tier) => IMAGE_RATIOS.map((ratio) => imagePresetForRatio(tier, ratio)));
     }
     return [];

@@ -227,6 +227,9 @@ func (s *Service) SaveAdminChannelModel(actor *model.User, channelID string, id 
 		if validateErr != nil {
 			return nil, validateErr
 		}
+		if err := validateImageSizePresetRequirement(capability, string(protocol), validated); err != nil {
+			return nil, err
+		}
 		req.CapabilityConfig = validated
 	}
 	tiers, err := s.normalizeChannelModelPriceTiers(req, capability, protocol, providerModelKey)
