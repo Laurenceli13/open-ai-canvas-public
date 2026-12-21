@@ -163,6 +163,20 @@ func (r *Repository) BackfillChannelModelCapabilityIfEmpty(id string, expectedVe
 	return result.RowsAffected > 0, result.Error
 }
 
+// BackfillChannelModelCapabilityPresets persists a normalized image profile only
+// if the caller still holds the capability version it read. This prevents a
+// startup backfill from overwriting a concurrent administrator edit.
+func (r *Repository) BackfillChannelModelCapabilityPresets(id string, expectedVersion int64, raw string, now time.Time) (bool, error) {
+	result := r.db.Model(&model.ChannelModel{}).
+		Where("id = ? AND capability_version = ?", id, expectedVersion).
+		Updates(map[string]any{
+			"capability_config_json": raw,
+			"capability_version":     expectedVersion + 1,
+			"updated_at":             now,
+		})
+	return result.RowsAffected > 0, result.Error
+}
+
 // SaveChannelModelWithPriceTiers 原子保存系统模型与其活动价格档。移除价格档采用软删除，
 // 让已结算订单的 PriceTierID 仍能回溯到原始配置版本。
 func (r *Repository) SaveChannelModelWithPriceTiers(item *model.ChannelModel, tiers []model.ChannelModelPriceTier) error {

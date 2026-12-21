@@ -101,7 +101,10 @@ func (s *Service) EnsureSystemChannelModels() error {
 			}
 		}
 	}
-	_, err = s.backfillSystemChannelModelCapabilities()
+	if _, err = s.backfillSystemChannelModelCapabilities(); err != nil {
+		return err
+	}
+	_, err = s.backfillChannelModelImageSizePresets()
 	return err
 }
 
