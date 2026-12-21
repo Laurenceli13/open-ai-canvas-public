@@ -127,7 +127,7 @@ func (s *Service) resolveResourceAccessWithStorage(resource *model.Resource, opt
 			return nil, assets.AccessError(409, "resource_not_ready", "资源尚未上传完成")
 		}
 		now := time.Now().UTC()
-		access := &ResourceAccess{ResourceID: resource.ID, RequestedVariant: options.Variant, ActualVariant: assets.VariantOriginal, Delivery: assets.DeliveryProxy, IssuedAt: now, RefreshAt: now.Add(time.Hour), Revision: resource.ETag, URL: "/api/teams/" + url.PathEscape(teamID) + "/workspace/resources/" + url.PathEscape(resource.ID) + "/file"}
+		access := &ResourceAccess{ResourceID: resource.ID, RequestedVariant: options.Variant, ActualVariant: assets.VariantOriginal, OriginalWidth: resource.Width, OriginalHeight: resource.Height, Delivery: assets.DeliveryProxy, IssuedAt: now, RefreshAt: now.Add(time.Hour), Revision: resource.ETag, URL: "/api/teams/" + url.PathEscape(teamID) + "/workspace/resources/" + url.PathEscape(resource.ID) + "/file"}
 		if options.Variant == assets.VariantThumbnail {
 			access.ActualVariant, access.FallbackReason = assets.ThumbnailVariant(resource)
 			access.Revision += ":" + resource.ThumbnailStatus

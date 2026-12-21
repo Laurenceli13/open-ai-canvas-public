@@ -822,7 +822,15 @@ export function useNodeResourceUrl(node: CanvasNodeData, eager: boolean, variant
         setResolved({ identity, url: "", loading: true });
         void getResourceAccess(storageKey, "display", variant)
             .then((access) => {
-                if (!cancelled) setResolved({ identity, url: resolveResourceAccessURL(access.url), loading: false, originalWidth: access.originalWidth, originalHeight: access.originalHeight });
+                if (!cancelled) {
+                    setResolved({
+                        identity,
+                        url: resolveResourceAccessURL(access.url),
+                        loading: false,
+                        originalWidth: access.originalWidth || node.metadata?.naturalWidth,
+                        originalHeight: access.originalHeight || node.metadata?.naturalHeight,
+                    });
+                }
             })
             .catch(() => {
                 // 没有可用的回退地址时标记失败，节点显示「加载失败 + 重新加载」，而不是一块无提示的空白。

@@ -50,6 +50,8 @@ type ResourceAccess struct {
 	ResourceID       string          `json:"resourceId"`
 	RequestedVariant ResourceVariant `json:"requestedVariant"`
 	ActualVariant    ResourceVariant `json:"actualVariant"`
+	OriginalWidth    int             `json:"originalWidth,omitempty"`
+	OriginalHeight   int             `json:"originalHeight,omitempty"`
 	URL              string          `json:"url"`
 	Delivery         DeliveryMode    `json:"delivery"`
 	IssuedAt         time.Time       `json:"issuedAt"`
@@ -150,6 +152,7 @@ func ResolveAccess(resource *model.Resource, setting storage.Settings, options A
 		return nil, kernel.Forbidden("资源授权已过期")
 	}
 	access := &ResourceAccess{ResourceID: resource.ID, RequestedVariant: options.Variant, ActualVariant: VariantOriginal,
+		OriginalWidth: resource.Width, OriginalHeight: resource.Height,
 		IssuedAt: now, ExpiresAt: &expires, RefreshAt: now.Add(expires.Sub(now) * 4 / 5), Revision: resource.ETag + ":" + resource.PlaybackStatus + ":" + storage.DeliveryRevision(setting)}
 	if options.Variant == VariantPlayback {
 		if resource.Provider == "local" && resource.PlaybackStatus == model.PlaybackStatusReady && resource.PlaybackObjectKey != "" {

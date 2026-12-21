@@ -266,6 +266,8 @@ func TestResolveAccessLocalThumbnail(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resource := testReadyResource("local")
+			resource.Width, resource.Height = 1920, 1080
+			resource.ThumbnailWidth, resource.ThumbnailHeight = 512, 288
 			resource.ThumbnailStatus = test.status
 			if test.missingObjectKey {
 				resource.ObjectKey = ""
@@ -280,6 +282,9 @@ func TestResolveAccessLocalThumbnail(t *testing.T) {
 			}
 			if len(variants) != 1 || variants[0] != test.want {
 				t.Fatalf("platform URL variants = %#v, want %q", variants, test.want)
+			}
+			if access.OriginalWidth != 1920 || access.OriginalHeight != 1080 {
+				t.Fatalf("original dimensions = %dx%d, want 1920x1080", access.OriginalWidth, access.OriginalHeight)
 			}
 		})
 	}

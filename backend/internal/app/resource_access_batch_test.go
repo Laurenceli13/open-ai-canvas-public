@@ -31,7 +31,7 @@ func TestResourceAccessBatchReusesStorageSettingsForStoryboard(t *testing.T) {
 	requests := make([]ResourceAccessRequest, len(resources))
 	for index := range resources {
 		id := fmt.Sprintf("frame-%02d", index)
-		resources[index] = model.Resource{ID: id, UserID: "owner", Kind: "image", Status: model.ResourceStatusReady, Provider: storageSettings.Provider, Endpoint: storageSettings.Endpoint, Bucket: storageSettings.Bucket, StorageSettingID: location.ID, ObjectKey: "still/" + id + ".png", MimeType: "image/png", ThumbnailStatus: model.ThumbnailStatusReady}
+		resources[index] = model.Resource{ID: id, UserID: "owner", Kind: "image", Status: model.ResourceStatusReady, Provider: storageSettings.Provider, Endpoint: storageSettings.Endpoint, Bucket: storageSettings.Bucket, StorageSettingID: location.ID, ObjectKey: "still/" + id + ".png", MimeType: "image/png", Width: 1920, Height: 1080, ThumbnailStatus: model.ThumbnailStatusReady, ThumbnailWidth: 512, ThumbnailHeight: 288}
 		requests[index] = ResourceAccessRequest{ResourceID: id, AccessOptions: ResourceAccessOptions{Variant: assets.VariantThumbnail}}
 	}
 	if err := db.Create(&resources).Error; err != nil {
@@ -45,6 +45,9 @@ func TestResourceAccessBatchReusesStorageSettingsForStoryboard(t *testing.T) {
 	for index, item := range results {
 		if item.Access == nil || item.Access.ResourceID != resources[index].ID || item.Access.ActualVariant != assets.VariantThumbnail || item.Access.Delivery != assets.DeliveryOrigin {
 			t.Fatalf("item %d = %+v", index, item)
+		}
+		if item.Access.OriginalWidth != 1920 || item.Access.OriginalHeight != 1080 {
+			t.Fatalf("item %d original size = %dx%d, want 1920x1080", index, item.Access.OriginalWidth, item.Access.OriginalHeight)
 		}
 		expectedPath := "/" + assets.ThumbnailObjectKey(resources[index].ObjectKey)
 		parsed, err := url.Parse(item.Access.URL)
