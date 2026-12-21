@@ -624,6 +624,7 @@ func TestRoutedLogicalImageTaskWithoutClientInterfaceTypePersistsPixelSize(t *te
 		},
 	}
 	profile.Image.Quality = ImageQualityConfig{Supported: true, Values: []string{"2k"}, Default: "2k"}
+	profile.Image.Resolution = ImageResolutionConfig{}
 	svc, _, _, channelModel := createSystemChannelSelectionFixture(t, "image", model.ChannelInterfaceOpenAIImage, profile, nil)
 	tier := newSelectionPriceTier("tier-2k", `{"quality":"2k"}`, "provider-2k", "fixed_request")
 	tier.ChannelModelID = channelModel.ID

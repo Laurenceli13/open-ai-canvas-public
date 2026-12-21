@@ -136,6 +136,7 @@ func pixelSizeTestProfile() *ImageCapabilityConfig {
 		{Tier: "4k", Ratio: "16:9", Size: "3840x2160", Width: 3840, Height: 2160},
 	}}
 	profile.Quality = ImageQualityConfig{Supported: true, Values: []string{"2k", "4k"}, Default: "2k"}
+	profile.Resolution = ImageResolutionConfig{}
 	return profile
 }
 
