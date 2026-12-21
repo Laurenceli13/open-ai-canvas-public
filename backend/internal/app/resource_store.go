@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -291,11 +292,74 @@ func (s *Service) openResourceRange(userID string, resource *model.Resource, ran
 	setting.Endpoint = firstNonEmpty(resource.Endpoint, setting.Endpoint)
 	setting.Bucket = firstNonEmpty(resource.Bucket, setting.Bucket)
 	setting = s.storageSettingWithRuntimePolicy(setting)
-	stream, err := getOriginOSSObjectRange(setting, resource.ObjectKey, normalizeSingleByteRange(rangeHeader))
+	normalizedRange := normalizeSingleByteRange(rangeHeader)
+	stream, err := getOriginOSSObjectRange(setting, resource.ObjectKey, normalizedRange)
 	if err != nil {
 		return nil, err
 	}
+	if storage.IsWebDAVProvider(setting.Provider) {
+		if err := validateWebDAVResourceStream(resource, stream, normalizedRange); err != nil {
+			return nil, err
+		}
+	}
 	return &ResourceStream{Resource: resource, Body: stream.Body, ETag: stream.ETag, StatusCode: stream.StatusCode, ContentLength: stream.ContentLength, ContentRange: stream.ContentRange, AcceptRanges: stream.AcceptRanges}, nil
+}
+
+func validateWebDAVResourceStream(resource *model.Resource, stream *storage.ObjectStream, rangeHeader string) error {
+	if resource == nil || stream == nil || resource.Size <= 0 {
+		return nil
+	}
+	fail := func(message string) error {
+		if stream.Body != nil {
+			_ = stream.Body.Close()
+		}
+		return NewAppError(http.StatusBadGateway, message)
+	}
+	if rangeHeader == "" {
+		if stream.ContentLength >= 0 && stream.ContentLength != resource.Size {
+			return fail(fmt.Sprintf("WebDAV 远端文件大小不一致：记录 %d 字节，远端 %d 字节", resource.Size, stream.ContentLength))
+		}
+		return nil
+	}
+	if stream.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+		return nil
+	}
+	if stream.StatusCode == http.StatusPartialContent {
+		total, ok := webDAVContentRangeTotal(stream.ContentRange)
+		if !ok {
+			return fail("WebDAV 返回的范围响应缺少有效的总大小，无法确认媒体完整性")
+		}
+		if total != resource.Size {
+			return fail(fmt.Sprintf("WebDAV 远端文件大小不一致：记录 %d 字节，远端 %d 字节", resource.Size, total))
+		}
+		return nil
+	}
+	if stream.ContentLength >= 0 && stream.ContentLength != resource.Size {
+		return fail(fmt.Sprintf("WebDAV 远端文件大小不一致：记录 %d 字节，远端 %d 字节", resource.Size, stream.ContentLength))
+	}
+	return nil
+}
+
+func webDAVContentRangeTotal(value string) (int64, bool) {
+	value = strings.TrimSpace(value)
+	if len(value) < len("bytes") || !strings.EqualFold(value[:len("bytes")], "bytes") {
+		return 0, false
+	}
+	spec := strings.TrimSpace(value[len("bytes"):])
+	spec = strings.TrimPrefix(spec, "=")
+	_, totalText, ok := strings.Cut(spec, "/")
+	if !ok {
+		return 0, false
+	}
+	totalText = strings.TrimSpace(totalText)
+	if totalText == "" || totalText == "*" {
+		return 0, false
+	}
+	total, err := strconv.ParseInt(totalText, 10, 64)
+	if err != nil || total < 0 {
+		return 0, false
+	}
+	return total, true
 }
 
 func (s *Service) storeResource(userID string, kind string, fileName string, mimeType string, size int64, width int, height int, durationMs int64, body io.Reader, uploadKey *string, forceLocal bool, reservationIDs ...string) (*model.Resource, bool, error) {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 
 	"yingce/backend/internal/kernel"
@@ -128,12 +129,58 @@ func putWebDAVObject(ctx context.Context, setting Settings, objectKey string, mi
 	if err != nil {
 		return "", fmt.Errorf("WebDAV 上传失败：%w", err)
 	}
-	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		detail, _ := io.ReadAll(io.LimitReader(response.Body, errorBodyLimit(setting)))
+		_ = response.Body.Close()
 		return "", newHTTPStatusError("WebDAV", response, detail)
 	}
-	return strings.Trim(response.Header.Get("ETag"), `"`), nil
+	etag := strings.Trim(response.Header.Get("ETag"), `"`)
+	_ = response.Body.Close()
+	if size < 0 {
+		return etag, nil
+	}
+	remoteSize, known, err := headWebDAVObjectSize(ctx, setting, objectURL)
+	if err == nil && known && remoteSize != size {
+		err = fmt.Errorf("WebDAV 上传后文件大小不一致：期望 %d 字节，远端 %d 字节", size, remoteSize)
+	}
+	if err != nil {
+		if cleanupErr := deleteWebDAVObject(setting, objectKey); cleanupErr != nil {
+			return "", errors.Join(err, fmt.Errorf("WebDAV 清理不一致对象失败：%w", cleanupErr))
+		}
+		return "", err
+	}
+	return etag, nil
+}
+
+func headWebDAVObjectSize(ctx context.Context, setting Settings, objectURL *url.URL) (int64, bool, error) {
+	request, err := newWebDAVRequest(ctx, setting, http.MethodHead, objectURL, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	response, err := outbound.OutboundHTTPClient(transferTimeout(setting)).Do(request)
+	if err != nil {
+		return 0, false, fmt.Errorf("WebDAV 上传后校验失败：%w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusMethodNotAllowed || response.StatusCode == http.StatusNotImplemented {
+		return 0, false, nil
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		detail, _ := io.ReadAll(io.LimitReader(response.Body, errorBodyLimit(setting)))
+		return 0, false, fmt.Errorf("WebDAV 上传后校验失败：%s %s", response.Status, strings.TrimSpace(string(detail)))
+	}
+	if response.ContentLength >= 0 {
+		return response.ContentLength, true, nil
+	}
+	value := strings.TrimSpace(response.Header.Get("Content-Length"))
+	if value == "" {
+		return 0, false, nil
+	}
+	remoteSize, parseErr := strconv.ParseInt(value, 10, 64)
+	if parseErr != nil || remoteSize < 0 {
+		return 0, false, nil
+	}
+	return remoteSize, true, nil
 }
 
 func getWebDAVObjectRange(setting Settings, objectKey string, rangeHeader string) (*ObjectStream, error) {
