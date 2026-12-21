@@ -417,7 +417,6 @@ export function defaultImageCapabilityConfig(protocol?: ModelProtocol, model = "
         // OpenAI Images 只收 WIDTHxHEIGHT：默认配置声明了 1K/2K/4K，就必须自带档位换算表，
         // 否则运行时换算会被静默跳过，实际出图档位与所选档位不一致。取值来自本地唯一那张比例表。
         image.size.presets = IMAGE_RESOLUTIONS.flatMap((tier) => IMAGE_RATIOS.map((ratio) => imagePresetForRatio(tier, ratio)));
-        image.resolution = { supported: true, values: ["1k", "2k", "4k"], default: "1k" };
     }
     if (protocol === "chatgpt2api-image") {
         const presets = IMAGE_RESOLUTIONS.flatMap((tier) => IMAGE_RATIOS.map((ratio) => imagePresetForRatio(tier, ratio)));
