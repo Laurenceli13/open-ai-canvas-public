@@ -1,5 +1,6 @@
 import { canonicalize } from "json-canonicalize";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
+import type { CanvasNodeData } from "@/types/canvas";
 import { mergeCanvasRichText, mergeCanvasText } from "@/lib/canvas/canvas-text-merge";
 
 const equal = (a: unknown, b: unknown) => canonicalize(a) === canonicalize(b);
@@ -98,4 +99,31 @@ export function rebaseCanvasLocalEdits(baseline: CanvasProject | undefined, remo
         viewport: local.viewport,
         connections: merged.connections.filter((connection) => ids.has(connection.fromNodeId) && ids.has(connection.toNodeId)),
     };
+}
+
+function sameCanvasMediaResource(node: CanvasNodeData, serverNode: CanvasNodeData) {
+    const storageKey = node.metadata?.storageKey;
+    const serverStorageKey = serverNode.metadata?.storageKey;
+    if (storageKey || serverStorageKey) return Boolean(storageKey) && storageKey === serverStorageKey;
+    return (node.metadata?.content || "") === (serverNode.metadata?.content || "");
+}
+
+/**
+ * 同步对齐媒体素材时，服务端可能只改写节点的 assetId（资源没变）。编辑器不参与
+ * 这次修复，下一次本地持久化会把旧 assetId 写回，服务端不变式因此反复拒绝同一条
+ * 画布。媒体仍指向同一资源时，绑定以服务端为准；用户替换过媒体则保留编辑器现状。
+ */
+export function adoptServerMediaAssetBindings(server: CanvasProject, nodes: CanvasNodeData[]): CanvasNodeData[] {
+    const serverNodes = new Map(server.nodes.map((node) => [node.id, node]));
+    let changed = false;
+    const next = nodes.map((node) => {
+        const incoming = serverNodes.get(node.id);
+        const assetId = incoming?.metadata?.assetId;
+        if (!incoming || !assetId || node.metadata?.assetId === assetId) return node;
+        if (!["image", "video", "audio"].includes(node.type) || node.type !== incoming.type) return node;
+        if (!sameCanvasMediaResource(node, incoming)) return node;
+        changed = true;
+        return { ...node, metadata: { ...node.metadata, assetId } };
+    });
+    return changed ? next : nodes;
 }
