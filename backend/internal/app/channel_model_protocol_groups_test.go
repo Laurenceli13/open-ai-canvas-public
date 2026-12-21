@@ -152,7 +152,8 @@ func TestGroupedProtocolPreservesCommonImageConfiguration(t *testing.T) {
 		}
 		profile, err := DecodeModelCapabilityConfig(row.CapabilityConfigJSON)
 		if err != nil || !reflect.DeepEqual(profile.Image.Quality, config.Image.Quality) || !reflect.DeepEqual(profile.Image.Resolution, config.Image.Resolution) || !reflect.DeepEqual(profile.Image.Size.Presets, config.Image.Size.Presets) {
-			t.Fatalf("common capabilities changed: %#v %v", profile, err)
+			t.Fatalf("common capabilities changed: err=%v quality=%#v/%#v resolution=%#v/%#v presets=%#v/%#v",
+				err, profile.Image.Quality, config.Image.Quality, profile.Image.Resolution, config.Image.Resolution, profile.Image.Size.Presets, config.Image.Size.Presets)
 		}
 	}
 }

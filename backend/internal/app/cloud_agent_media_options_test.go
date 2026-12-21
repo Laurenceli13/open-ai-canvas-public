@@ -299,12 +299,12 @@ func TestCloudAgentImageOmittedSizeInheritsSupportedReferenceRatio(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Args.Size != "4:3" {
+	if plan.Args.Size != "1360x1024" {
 		t.Fatalf("image edit lost source ratio: %+v", plan.Args)
 	}
 	a.Size = "16:9"
 	_, plan, err = s.prepareCloudAgentMedia(run, &state, agentMediaCall(a))
-	if err != nil || plan.Args.Size != "4:3" {
+	if err != nil || plan.Args.Size != "1360x1024" {
 		t.Fatalf("model-only ratio overrode reference: plan=%+v err=%v", plan, err)
 	}
 	state.Canonical.Messages = []map[string]any{{"role": "user", "content": "这张图改为16:9横屏"}}

@@ -84,6 +84,7 @@ func DefaultImageCapabilityConfig(protocol string, modelName string) *ImageCapab
 		// OpenAI Images 只收 WIDTHxHEIGHT：默认配置声明了 1K/2K/4K，就必须自带档位换算表，
 		// 否则运行时换算会被静默跳过（见 imageSizePresetMissing），实际出图档位与所选档位不一致。
 		image.Size.Presets = openAIImageDefaultSizePresets()
+		image.Resolution = ImageResolutionConfig{Supported: true, Values: []string{"1k", "2k", "4k"}, Default: "1k"}
 	case model.ChannelInterfaceType("chatgpt2api-image"):
 		// ChatGPT2API 图片协议同样把 size 作为像素尺寸出网，复用 OpenAI Images 的档位换算表。
 		presets := openAIImageDefaultSizePresets()
@@ -168,7 +169,7 @@ func DefaultImageCapabilityConfig(protocol string, modelName string) *ImageCapab
 
 func defaultImageSizeValues() []string {
 	return []string{
-		"auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "21:9", "9:16",
+		"auto", "1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "16:9", "21:9", "9:16",
 		"1024x1024", "1360x1024", "1024x1360", "1536x1024", "1024x1536", "1024x1280", "1280x1024", "2048x878", "1824x1024", "1024x1824",
 		"2048x2048", "2304x1728", "1728x2304", "2496x1664", "1664x2496", "1792x2240", "2240x1792", "3136x1344", "2752x1536", "1536x2752",
 		"2880x2880", "3264x2448", "2448x3264", "3504x2336", "2336x3504", "2560x3200", "3200x2560", "3808x1632", "3840x2160", "2160x3840",
