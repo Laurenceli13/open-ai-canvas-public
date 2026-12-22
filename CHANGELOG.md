@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v1.9.14 - 2026-12-23
+
+- 修复 Web 镜像构建遗漏 `backend/internal/app/image_model_presets.json` 导致 APIMart 图片协议预设无法解析的问题。
+
 ## v1.9.13 - 2026-12-23
 
 ### APIMart 图片与 Midjourney 协议
