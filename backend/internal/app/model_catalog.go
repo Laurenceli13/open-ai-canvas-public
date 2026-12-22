@@ -20,7 +20,7 @@ const (
 )
 
 // ModelCatalogResponse 是创作端模型选择的统一读模型。
-// Channels 为唯一数据源；Models 固定为空，两个集合始终序列化为数组。
+// 直连渠道发布在 Channels，已配置多线路的逻辑模型发布在 Models；两个集合始终序列化为数组。
 type ModelCatalogResponse struct {
 	Source   ModelCatalogSource     `json:"source"`
 	Models   []PublicLogicalModel   `json:"models"`
@@ -117,8 +117,9 @@ type PublicChannelModelPriceTier struct {
 	ReferenceVideoOutputTokenPriceMicrocredits int64 `json:"referenceVideoOutputTokenPriceMicrocredits"`
 }
 
-// ModelCatalog 的创作端目录始终来自系统渠道模型，不反查逻辑模型或路由。
-// 系统渠道目录只负责安全发布可解释的读模型；任务创建仍会用持久化能力与价格档再次强校验。
+// ModelCatalog 的创作端目录以系统渠道模型为底座；管理员为同模型配置逻辑线路后，
+// 用逻辑模型替换这些直连重复项，让用户只看到一次并复用现有加权路由与故障切换。
+// 逻辑模型目录不可用时回退直连目录，不能让渠道配置本身无法展示。
 // access 决定可见渠道和展示价格；价格档单价已按用户分组换算为实际扣费的微积分。
 func (s *Service) ModelCatalog(access *userGroupAccess, intent *ModelRequestIntent) (*ModelCatalogResponse, error) {
 	// 两个集合都初始化成非 nil 空切片：空目录要发 []，不能因为“没有模型”而丢掉字段。
@@ -129,6 +130,12 @@ func (s *Service) ModelCatalog(access *userGroupAccess, intent *ModelRequestInte
 	}
 	response.Source = ModelCatalogSourceSystem
 	response.Channels = append(response.Channels, channels...)
+	if logicalModels, logicalErr := s.PublicLogicalModels(access, intent); logicalErr != nil {
+		slog.Warn("public logical model catalog unavailable; falling back to direct channels", "error", logicalErr)
+	} else if len(logicalModels) > 0 {
+		response.Models = logicalModels
+		response.Channels = excludeLogicalCatalogChannels(response.Channels, s.publicLogicalCatalogChannelModelIDs(logicalModels, access, intent))
+	}
 	if order, orderErr := s.publicModelGroupOrder(); orderErr == nil && len(order) > 0 {
 		response.DisplayGroupOrder = order
 	}
@@ -140,6 +147,66 @@ func (s *Service) ModelCatalog(access *userGroupAccess, intent *ModelRequestInte
 		attachPublicModelAvailability(response.Channels, availability)
 	}
 	return response, nil
+}
+
+// publicLogicalCatalogChannelModelIDs 只隐藏已被用户可见逻辑模型接管的直连模型。
+// 逻辑模型目录失败时调用方会回退直连目录，因此这里返回空集合也保持 fail-open。
+func (s *Service) publicLogicalCatalogChannelModelIDs(models []PublicLogicalModel, access *userGroupAccess, intent *ModelRequestIntent) map[string]bool {
+	visible := make(map[string]bool, len(models))
+	for _, item := range models {
+		visible[item.ID] = true
+	}
+	if len(visible) == 0 {
+		return nil
+	}
+	snapshot, err := s.routeCatalogSnapshot()
+	if err != nil {
+		return nil
+	}
+	covered := make(map[string]bool)
+	for id, cached := range snapshot.Models {
+		if !visible[id] {
+			continue
+		}
+		for _, route := range cached.Routes {
+			if !route.Route.Enabled || route.Route.Weight <= 0 {
+				continue
+			}
+			if access != nil && !access.allowsChannel(route.ChannelModel.ChannelID) {
+				continue
+			}
+			if intent != nil {
+				resolved := *intent
+				resolved.Options = mergeIntentDefaults(intent.Options, cached.Defaults)
+				if !MatchCapability(route.CapabilitySpec, resolved).Matched {
+					continue
+				}
+			}
+			covered[route.ChannelModel.ID] = true
+		}
+	}
+	return covered
+}
+
+func excludeLogicalCatalogChannels(channels []PublicChannelCatalog, covered map[string]bool) []PublicChannelCatalog {
+	if len(covered) == 0 {
+		return channels
+	}
+	result := make([]PublicChannelCatalog, 0, len(channels))
+	for _, channel := range channels {
+		models := make([]PublicChannelModel, 0, len(channel.Models))
+		for _, item := range channel.Models {
+			if !covered[item.ID] {
+				models = append(models, item)
+			}
+		}
+		if len(models) == 0 {
+			continue
+		}
+		channel.Models = models
+		result = append(result, channel)
+	}
+	return result
 }
 
 // publicSystemChannelCatalog 组装普通用户可见的系统渠道读模型，不暴露密钥、Base URL 等执行凭证。

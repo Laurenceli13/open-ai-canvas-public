@@ -83,7 +83,7 @@ func TestCreditCostSnapshotPersistsWithoutChangingSalesOrPublicResponses(t *test
 			}
 		}
 	}
-	// The catalog must not query logical models, even if their old feature flag is enabled.
+	// Logical model storage is optional; the catalog must still fall back to direct channels.
 	if err := db.Create(&model.SystemSetting{Key: featureAvailabilitySettingKey, ValueJSON: `{"frontendModelsEnabled":true}`}).Error; err != nil {
 		t.Fatal(err)
 	}

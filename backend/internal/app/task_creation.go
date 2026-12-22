@@ -365,9 +365,9 @@ func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, ope
 // 它们仍分别进入系统目录校验或自定义渠道的功能、能力与安全校验。
 func (s *Service) resolveTaskModelSelection(userID string, input map[string]any, logicalModelID string, taskType string, operation string, frontendEnabled bool) (*RoutedModel, map[string]any, error) {
 	customChannelTask := taskInputUsesCustomChannel(input)
-	if frontendEnabled && !taskInputUsesSystemChannel(input) && !customChannelTask {
-		if logicalModelID == "" {
-			return nil, input, InvalidModelSelection("前台模型模式下必须指定 logicalModelId")
+	if logicalModelID != "" {
+		if customChannelTask || taskInputUsesSystemChannel(input) {
+			return nil, input, ModelCatalogMismatch("模型目录已更新，请重新选择")
 		}
 		// 系统渠道和前台模型都按用户分组过滤可用渠道；自定义渠道不受分组约束。
 		access, err := s.userGroupAccess(userID)
@@ -386,8 +386,8 @@ func (s *Service) resolveTaskModelSelection(userID string, input map[string]any,
 		return routed, applyRoutedProviderSelection(input, routed), nil
 	}
 
-	if logicalModelID != "" {
-		return nil, input, ModelCatalogMismatch("模型目录已更新，请重新选择")
+	if frontendEnabled && !taskInputUsesSystemChannel(input) && !customChannelTask {
+		return nil, input, InvalidModelSelection("前台模型模式下必须指定 logicalModelId")
 	}
 	// 自定义渠道没有系统 channelId；它会在后续由自定义渠道功能开关、
 	// 能力校验和 provider 配置校验共同处理，不能误报为“缺少系统渠道”。

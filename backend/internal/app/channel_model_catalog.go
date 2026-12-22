@@ -124,13 +124,16 @@ func (s *Service) FetchChannelModelCatalog(ctx context.Context, actor *model.Use
 	if apiKey == "" {
 		return nil, BadAuthRequest("请填写 API Key")
 	}
-	apiFormat, catalogFormat, supported := normalizeChannelCatalogFormat(input.APIFormat)
-	if !supported {
-		return nil, BadAuthRequest("模型目录格式不支持，请选择 OpenAI 兼容或 Gemini")
-	}
 	headers, err := NormalizeOutboundHeaders(input.Headers)
 	if err != nil {
 		return nil, err
+	}
+	if static, ok := staticMetasoChannelModelCatalog(baseURL, input.APIFormat); ok {
+		return static, nil
+	}
+	apiFormat, catalogFormat, supported := normalizeChannelCatalogFormat(input.APIFormat)
+	if !supported {
+		return nil, BadAuthRequest("模型目录格式不支持，请选择 OpenAI 兼容或 Gemini")
 	}
 
 	target := apiURL(baseURL, "/models")
@@ -254,6 +257,70 @@ func (s *Service) FetchChannelModelCatalog(ctx context.Context, actor *model.Use
 	}
 	return catalog, nil
 }
+
+// METASO 的 MiniMax H3 网关不提供 OpenAI /models 目录，只提供视频生成接口。
+// 目录拉取使用官方插件已知的模型，避免后台把正常渠道误报为接口故障。
+func staticMetasoChannelModelCatalog(baseURL, apiFormat string) ([]ChannelModelCatalogItem, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || parsed.Scheme != "https" {
+		return nil, false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	format := strings.ToLower(strings.TrimSpace(apiFormat))
+	if host != "metaso.cn" && !strings.HasSuffix(host, ".metaso.cn") {
+		return nil, false
+	}
+	if format != "minimax" && format != "metaso" && format != "metaso-h3" {
+		return nil, false
+	}
+	ratios := []ChannelModelCatalogOption{
+		{Value: "21:9"}, {Value: "16:9"}, {Value: "4:3"}, {Value: "1:1"}, {Value: "3:4"}, {Value: "9:16"},
+	}
+	return []ChannelModelCatalogItem{
+		{
+			ID:                     "MiniMax-H3",
+			DisplayName:            "METASO MiniMax H3",
+			ModelType:              "video",
+			SupportedEndpointTypes: []string{"video"},
+			DefaultParameters: ChannelModelCatalogDefaultParameters{
+				AspectRatio: "16:9", DurationSeconds: "5", Resolution: "768P",
+			},
+			Options: ChannelModelCatalogOptions{
+				AspectRatio: ratios,
+				DurationSeconds: []ChannelModelCatalogOption{
+					{Value: "4"}, {Value: "5"}, {Value: "10"}, {Value: "15"}, {Value: "30"},
+				},
+				Resolution: []ChannelModelCatalogOption{{Value: "768P"}, {Value: "2K"}},
+			},
+			SupportsImages: boolPointer(true),
+			MinImages:      intPointer(0),
+			MaxImages:      intPointer(9),
+		},
+		{
+			ID:                     "MiniMax-H3-Max",
+			DisplayName:            "METASO MiniMax H3 Max",
+			ModelType:              "video",
+			SupportedEndpointTypes: []string{"video"},
+			DefaultParameters: ChannelModelCatalogDefaultParameters{
+				AspectRatio: "16:9", DurationSeconds: "5", Resolution: "480P",
+			},
+			Options: ChannelModelCatalogOptions{
+				AspectRatio: ratios,
+				DurationSeconds: []ChannelModelCatalogOption{
+					{Value: "5"}, {Value: "10"}, {Value: "15"},
+				},
+				Resolution: []ChannelModelCatalogOption{{Value: "480P"}, {Value: "768P"}},
+			},
+			SupportsImages: boolPointer(true),
+			MinImages:      intPointer(0),
+			MaxImages:      intPointer(9),
+		},
+	}, true
+}
+
+func boolPointer(value bool) *bool { return &value }
+
+func intPointer(value int) *int { return &value }
 
 // normalizeChannelCatalogFormat separates the saved provider format from the
 // wire format used only to read /models. Generation keeps using apiFormat.

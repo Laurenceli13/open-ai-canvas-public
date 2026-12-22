@@ -1,4 +1,5 @@
 import { http } from "@/services/api/request";
+import type { ModelProtocol } from "@/lib/model-protocols";
 import type { ModelTag } from "@/lib/model-tags";
 import type { ImageResolutionOption } from "@/lib/image-resolution-tiers";
 import type { TokenPriceRule } from "@/services/api/wallet";
@@ -38,6 +39,7 @@ export type PublicLogicalModel = {
     icon?: string;
     description: string;
     capability: CapabilitySpec["capability"];
+    protocol?: ModelProtocol;
     sortOrder: number;
     pricePolicy: "channel" | "unified";
     billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
@@ -250,7 +252,7 @@ export type ModelCatalogResponse = {
     displayGroupOrder?: string[];
 };
 
-// 创作目录直接读取系统渠道模型，不使用逻辑模型及其功能开关。
+// 创作目录以系统渠道为底座，并发布已配置的逻辑模型线路池。
 export function getModelCatalog() {
     return http.get<ModelCatalogResponse>("/model-catalog");
 }

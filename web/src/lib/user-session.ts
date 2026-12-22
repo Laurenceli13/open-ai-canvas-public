@@ -7,10 +7,10 @@ import { assertCurrentUserSession, captureUserSession, isUserSessionInvalidated,
 import { CANVAS_STORE_KEY, flushCanvasStorePersistence, useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
 import { CANVAS_HISTORY_STORE_KEY, useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
 import { ASSET_STORE_KEY, flushAssetStorePersistence, useAssetStore, withAssetStorePersistenceSuppressed } from "@/stores/use-asset-store";
-import { CONFIG_STORE_KEY, defaultConfig, normalizeConfigSnapshot, useConfigStore, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
+import { CONFIG_STORE_KEY, defaultConfig, normalizeConfigSnapshot, PUBLIC_MODEL_CATALOG_ID, useConfigStore, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
 import { CREATION_PREFERENCES_STORE_KEY, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { defaultModelCapabilityConfig, STANDARD_IMAGE_SIZE_VALUES, type ModelCapabilityConfig } from "@/lib/model-capabilities";
-import { isTextWire } from "@/lib/model-protocols";
+import { isTextWire, type ModelProtocol, type TextWire } from "@/lib/model-protocols";
 import { imageSizeConfigWithPresets } from "@/lib/image-size-presets";
 import { useUserStore } from "@/stores/use-user-store";
 import { PLUGIN_STORE_KEY, usePluginStore } from "@/stores/use-plugin-store";
@@ -210,9 +210,71 @@ export function refreshSystemChannels(): Promise<void> {
 function modelCatalogChannels(catalog: ModelCatalogResponse): ModelChannel[] {
     if (catalog.source === "system") {
         if (!Array.isArray(catalog.channels)) throw new Error("模型目录响应缺少系统渠道列表");
-        return systemChannelModelChannels(catalog.channels);
+        const direct = systemChannelModelChannels(catalog.channels);
+        const logical = logicalModelChannels(Array.isArray(catalog.models) ? catalog.models : []);
+        return [...direct, ...logical];
     }
     throw new Error("模型目录响应来源无效");
+}
+
+// 逻辑模型把多个系统渠道的同名模型聚合为一个用户可见入口；底层仍由后端按
+// logicalModelId 走现有加权路由、健康熔断和 429 线路切换。
+export function logicalModelChannels(models: PublicLogicalModel[]): ModelChannel[] {
+    const available = models.filter((model) => model.available && model.capabilitySpec && model.code);
+    if (!available.length) return [];
+    const textWireFor = (protocol?: ModelProtocol): TextWire | undefined => {
+        if (protocol === "chat-completion") return "chat-completion";
+        if (protocol === "openai-response") return "responses";
+        if (protocol === "claude-api") return "claude-api";
+        return undefined;
+    };
+    return [
+        {
+            id: PUBLIC_MODEL_CATALOG_ID,
+            name: "系统模型",
+            sortOrder: Math.min(...available.map((model) => model.sortOrder ?? 0)),
+            baseUrl: `/api/${PUBLIC_MODEL_CATALOG_ID}`,
+            apiKey: "system",
+            apiFormat: "openai",
+            scope: "system",
+            enabled: true,
+            models: available.map((model) => model.code),
+            modelAliases: {},
+            modelCosts: available.map((model) => {
+                const firstTier = model.priceTiers?.[0];
+                const billingMode = firstTier?.billingMode || model.billingMode;
+                return {
+                    model: model.code,
+                    displayName: model.name || model.code,
+                    channelLabel: model.name || model.code,
+                    tags: [],
+                    description: model.description || "",
+                    icon: model.icon || "",
+                    capability: model.capability as ModelCapability,
+                    protocol: model.protocol,
+                    textWire: textWireFor(model.protocol),
+                    pricePolicy: model.pricePolicy,
+                    billingMode,
+                    unitPriceMicrocredits: firstTier?.unitPriceMicrocredits ?? model.unitPriceMicrocredits ?? 0,
+                    inputTokenPriceMicrocredits: firstTier?.inputTokenPriceMicrocredits ?? model.inputPriceMicrocredits ?? 0,
+                    outputTokenPriceMicrocredits: firstTier?.outputTokenPriceMicrocredits ?? model.outputPriceMicrocredits ?? 0,
+                    cachedTokenPriceMicrocredits: firstTier?.cachedTokenPriceMicrocredits ?? model.cachedPriceMicrocredits ?? 0,
+                    cacheWriteTokenPriceMicrocredits: firstTier?.cacheWriteTokenPriceMicrocredits ?? model.cacheWritePriceMicrocredits ?? 0,
+                    capabilityConfig: projectLogicalCapability(model.capabilitySpec, model.defaultOptions || {}),
+                    logicalModelId: model.id,
+                    logicalCapabilitySpec: model.capabilitySpec,
+                    logicalCapabilityProfiles: model.capabilityProfiles || [],
+                    logicalPriceTiers: model.priceTiers || [],
+                    defaultOptions: model.defaultOptions || {},
+                    available: model.available,
+                    channelModelId: model.id,
+                    channelId: PUBLIC_MODEL_CATALOG_ID,
+                    modelKey: model.code,
+                    sortOrder: model.sortOrder ?? 0,
+                };
+            }),
+        },
+    ];
 }
 
 // 系统渠道模型转换为前端配置格式

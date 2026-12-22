@@ -152,7 +152,7 @@ func publicLogicalModel(cached cachedLogicalModel, available bool) PublicLogical
 	return PublicLogicalModel{
 		ImagePricing: item.ImagePricing,
 		ID:           item.ID, Code: item.Code, Name: item.Name, Icon: item.Icon,
-		Description: item.Description, Capability: item.Capability, SortOrder: item.SortOrder,
+		Description: item.Description, Capability: item.Capability, Protocol: publicLogicalModelProtocol(cached.Routes), SortOrder: item.SortOrder,
 		PricePolicy: item.PricePolicy, PricingMode: pricingMode, DisplayPrice: displayPrice,
 		PriceLabel: priceLabel, BillingMode: item.BillingMode,
 		UnitPriceMicrocredits:       item.UnitPriceMicrocredits,
@@ -164,6 +164,29 @@ func publicLogicalModel(cached cachedLogicalModel, available bool) PublicLogical
 		CapabilitySpec: productSpec, CapabilityProfiles: profiles,
 		DefaultOptions: cached.Defaults, Available: available,
 	}
+}
+
+// 所有启用线路使用同一协议时，浏览器才能安全复用该协议的参数投影。
+// 混合协议的逻辑模型保持为空，由后端在路由解析后决定最终协议。
+func publicLogicalModelProtocol(routes []cachedLogicalRoute) model.ChannelInterfaceType {
+	protocol := model.ChannelInterfaceType("")
+	for _, route := range routes {
+		if !route.Route.Enabled || route.Route.Weight <= 0 {
+			continue
+		}
+		current := route.ChannelModel.Protocol
+		if current == "" {
+			continue
+		}
+		if protocol == "" {
+			protocol = current
+			continue
+		}
+		if protocol != current {
+			return ""
+		}
+	}
+	return protocol
 }
 
 func publicLogicalModelPriceTiers(cached cachedLogicalModel) []PublicLogicalModelPriceTier {

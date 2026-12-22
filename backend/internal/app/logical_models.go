@@ -58,6 +58,7 @@ type PublicLogicalModel struct {
 	Icon                        string                        `json:"icon"`
 	Description                 string                        `json:"description"`
 	Capability                  string                        `json:"capability"`
+	Protocol                    model.ChannelInterfaceType    `json:"protocol,omitempty"`
 	SortOrder                   int                           `json:"sortOrder"`
 	PricePolicy                 string                        `json:"pricePolicy"`
 	PricingMode                 string                        `json:"pricingMode"`
@@ -432,6 +433,34 @@ func (s *Service) logicalModelBundle(actor *model.User, id string, req LogicalMo
 		// 未完成定价的系统模型仅在后台目录保留同步记录，不能暴露到创作端。
 		if strings.TrimSpace(id) == "" {
 			req.Enabled = source.Enabled && channelModelHasActivePriceTier(*source)
+		}
+	}
+	if req.CapabilitySpec.Capability == "" && len(req.Routes) > 0 {
+		routeModelID := strings.TrimSpace(req.Routes[0].ChannelModelID)
+		if routeModelID != "" {
+			source, sourceErr := s.repo.ChannelModel(routeModelID)
+			if sourceErr != nil {
+				return nil, nil, nil, false, BadAuthRequest("供应线路引用的渠道模型不存在")
+			}
+			if capability == "" {
+				capability = normalizeCapability(source.Capability)
+			}
+			profile, profileErr := normalizedChannelModelCapability(source, s.protocolRegistry())
+			if profileErr != nil {
+				return nil, nil, nil, false, profileErr
+			}
+			derivedSpec, specErr := CapabilitySpecFromModelCapabilityConfig(profile, capability)
+			if specErr != nil {
+				return nil, nil, nil, false, specErr
+			}
+			req.CapabilitySpec = capabilitySpecWithPriceTiers(derivedSpec, *source)
+			if len(req.DefaultOptions) == 0 {
+				defaults, defaultsErr := channelModelDefaultOptions(*source, req.CapabilitySpec, profile)
+				if defaultsErr != nil {
+					return nil, nil, nil, false, defaultsErr
+				}
+				req.DefaultOptions = defaults
+			}
 		}
 	}
 	normalizedSpec, err := NormalizeCapabilitySpec(req.CapabilitySpec)

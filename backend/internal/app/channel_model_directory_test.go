@@ -1,11 +1,27 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"yingce/backend/internal/model"
 )
+
+func TestMetasoChannelModelCatalogUsesKnownModels(t *testing.T) {
+	svc := &Service{}
+	models, err := svc.FetchChannelModelCatalog(context.Background(), &model.User{ID: "admin"}, ChannelModelsRequest{
+		BaseURL:   "https://metaso.cn",
+		APIKey:    "synthetic",
+		APIFormat: "minimax",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 2 || models[0].ID != "MiniMax-H3" || models[1].ID != "MiniMax-H3-Max" {
+		t.Fatalf("METASO static catalog = %#v", models)
+	}
+}
 
 func TestChannelModelDirectoryDefaultsAndCustomNames(t *testing.T) {
 	svc, db := newChannelModelTestService(t)
