@@ -755,8 +755,12 @@ func channelModelDefaultOptions(channelModel model.ChannelModel, spec Capability
 		}
 	case "video":
 		video := config.Video
-		defaults["videoSeconds"] = video.Duration.Default
-		defaults["vquality"] = normalizeChannelModelTierResolution(video.DefaultResolution)
+		if videoDurationSupported(video) {
+			defaults["videoSeconds"] = video.Duration.Default
+		}
+		if len(video.Resolutions) > 0 {
+			defaults["vquality"] = normalizeChannelModelTierResolution(video.DefaultResolution)
+		}
 		if len(video.Ratios) > 0 {
 			defaults["size"] = video.DefaultRatio
 		}
@@ -773,10 +777,10 @@ func channelModelDefaultOptions(channelModel model.ChannelModel, spec Capability
 			if !tier.Enabled || !tier.PriceConfigured {
 				continue
 			}
-			if tier.Resolution != "*" {
+			if len(config.Video.Resolutions) > 0 && tier.Resolution != "*" {
 				defaults["vquality"] = normalizeChannelModelTierResolution(tier.Resolution)
 			}
-			if tier.VideoSeconds > 0 {
+			if videoDurationSupported(config.Video) && tier.VideoSeconds > 0 {
 				defaults["videoSeconds"] = tier.VideoSeconds
 			}
 			break
