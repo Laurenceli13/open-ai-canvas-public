@@ -16,9 +16,17 @@
 | --- | --- | --- | --- |
 | `model` | 是 | `model` | MUSE2API 视频模型 ID，默认 `muse-video`。 |
 | `prompt` | 是 | `prompt` | 顶层字符串字段，不放入 `input` 或 `parameters`。 |
-| `duration` | 是 | `duration` | 1–30 秒整数。 |
-| `aspectRatio` | 是 | `size` / `aspect_ratio` | 支持 `16:9`、`9:16`、`1:1`。 |
-| `images` | 否 | `images` | 图生视频参考图，数组元素为 `{ "url": "..." }`，最多 4 张。 |
+| `duration` | 是 | `duration` | 4–30 秒整数。 |
+| `aspectRatio` | 是 | `size` / `aspect_ratio` | 支持 `21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16`。 |
+| `resolution` | 否 | `resolution` | 画质规格文本，常用 `480p`、`720p`。 |
+| `images` | 否 | `images` | 图片参考，数组元素为 `{ "url": "..." }`。 |
+| `videos` | 否 | `videos` | 参考视频，数组元素为 `{ "url": "..." }`。 |
+| `audios` | 否 | `audios` | 参考音频，数组元素为 `{ "url": "..." }`。 |
+| `providerOptions.muse2api-video.videoMode` | 否 | `video_mode` | `edit` 编辑或 `extend` 续拍。 |
+| `providerOptions.muse2api-video.extra` | 否 | `extra` | 追加到上游提示词的文本。 |
+| `providerOptions.muse2api-video.timeout` | 否 | `timeout` | 本次任务超时秒数。 |
+
+图片、视频和音频参考合计最多 10 个。
 
 创建请求体示例：
 
@@ -26,7 +34,7 @@
 {
   "model": "muse-video",
   "prompt": "一只小猫在草地上走动",
-  "duration": 5,
+  "duration": 6,
   "size": "16:9",
   "aspect_ratio": "16:9"
 }
@@ -41,9 +49,22 @@
   "duration": 8,
   "size": "9:16",
   "aspect_ratio": "9:16",
-  "images": [
-    { "url": "https://example.com/reference.png" }
-  ]
+  "resolution": "720p",
+  "images": [{ "url": "https://example.com/reference.png" }]
+}
+```
+
+视频编辑示例：
+
+```json
+{
+  "model": "muse-video-2.0",
+  "prompt": "把服装改为红色，保留人物动作与镜头运动",
+  "duration": 8,
+  "size": "16:9",
+  "aspect_ratio": "16:9",
+  "videos": [{ "url": "https://example.com/source.mp4" }],
+  "video_mode": "edit"
 }
 ```
 
@@ -57,7 +78,7 @@
 curl -X POST "$MUSE2API_BASE_URL/v1/videos" \
   -H "Authorization: Bearer $MUSE2API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"muse-video","prompt":"一只小猫在草地上走动","duration":5,"size":"16:9","aspect_ratio":"16:9"}'
+  -d '{"model":"muse-video","prompt":"一只小猫在草地上走动","duration":6,"size":"16:9","aspect_ratio":"16:9"}'
 
 curl "$MUSE2API_BASE_URL/v1/videos/task_xxx" \
   -H "Authorization: Bearer $MUSE2API_KEY"
@@ -75,9 +96,9 @@ curl "$MUSE2API_BASE_URL/v1/videos/task_xxx" \
   "apiVersion": "yingce.plugin/v2",
   "id": "muse2api-video",
   "name": "MUSE2API Async Video",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "影策",
-  "description": "适配 MUSE2API 的 JSON 异步视频生成与图生视频接口。",
+  "description": "适配 MUSE2API 的 JSON 异步视频生成、参考素材、编辑与续拍接口。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -132,21 +153,49 @@ curl "$MUSE2API_BASE_URL/v1/videos/task_xxx" \
             "type": "integer",
             "required": true,
             "mapping": "duration",
-            "description": "视频时长，整数秒。"
+            "description": "视频时长，4–30 秒整数。"
           },
           {
             "name": "aspectRatio",
             "type": "string",
             "required": true,
             "mapping": "size/aspect_ratio",
-            "description": "画幅比例，支持 16:9、9:16、1:1；同时发送 size 与 aspect_ratio。"
+            "description": "画幅比例，支持 21:9、16:9、4:3、1:1、3:4、9:16；同时发送 size 与 aspect_ratio。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "mapping": "resolution",
+            "description": "画质规格文本，常用 480p、720p。"
           },
           {
             "name": "images",
             "type": "media[]",
             "required": false,
             "mapping": "images",
-            "description": "图生视频参考图，发送为 images 数组；最多 4 张。"
+            "description": "图片参考，发送为 images 数组。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": false,
+            "mapping": "videos",
+            "description": "参考视频，发送为 videos 数组。"
+          },
+          {
+            "name": "audios",
+            "type": "media[]",
+            "required": false,
+            "mapping": "audios",
+            "description": "参考音频，发送为 audios 数组。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "video_mode/extra/timeout",
+            "description": "可选 videoMode（edit/extend）、extra 与 timeout。"
           }
         ],
         "validations": [
@@ -158,7 +207,7 @@ curl "$MUSE2API_BASE_URL/v1/videos/task_xxx" \
                     {
                       "$ref": "request.duration"
                     },
-                    1
+                    4
                   ]
                 },
                 {
@@ -171,7 +220,7 @@ curl "$MUSE2API_BASE_URL/v1/videos/task_xxx" \
                 }
               ]
             },
-            "message": "MUSE2API 视频时长必须是 1–30 秒的整数"
+            "message": "MUSE2API 视频时长必须是 4–30 秒的整数"
           },
           {
             "assert": {
@@ -182,26 +231,43 @@ curl "$MUSE2API_BASE_URL/v1/videos/task_xxx" \
                   }
                 },
                 [
+                  "21:9",
                   "16:9",
-                  "9:16",
-                  "1:1"
+                  "4:3",
+                  "1:1",
+                  "3:4",
+                  "9:16"
                 ]
               ]
             },
-            "message": "MUSE2API 视频画幅只支持 16:9、9:16 或 1:1"
+            "message": "MUSE2API 视频画幅只支持 21:9、16:9、4:3、1:1、3:4 或 9:16"
           },
           {
             "assert": {
               "$lte": [
                 {
-                  "$len": {
-                    "$ref": "request.images"
-                  }
+                  "$add": [
+                    {
+                      "$len": {
+                        "$ref": "request.images"
+                      }
+                    },
+                    {
+                      "$len": {
+                        "$ref": "request.videos"
+                      }
+                    },
+                    {
+                      "$len": {
+                        "$ref": "request.audios"
+                      }
+                    }
+                  ]
                 },
-                4
+                10
               ]
             },
-            "message": "MUSE2API 图生视频最多支持 4 张参考图"
+            "message": "MUSE2API 参考素材总数最多 10 个"
           }
         ],
         "create": {
@@ -223,6 +289,11 @@ curl "$MUSE2API_BASE_URL/v1/videos/task_xxx" \
             },
             "aspect_ratio": {
               "$ref": "request.aspectRatio"
+            },
+            "resolution": {
+              "$omitEmpty": {
+                "$ref": "request.resolution"
+              }
             },
             "images": {
               "$omitEmpty": {
@@ -246,6 +317,76 @@ curl "$MUSE2API_BASE_URL/v1/videos/task_xxx" \
                     }
                   }
                 }
+              }
+            },
+            "videos": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.videos"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "url": {
+                      "$coalesce": [
+                        {
+                          "$ref": "media.url"
+                        },
+                        {
+                          "$ref": "media.dataUrl"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "audios": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.audios"
+                    }
+                  },
+                  "as": "media",
+                  "in": {
+                    "url": {
+                      "$coalesce": [
+                        {
+                          "$ref": "media.url"
+                        },
+                        {
+                          "$ref": "media.dataUrl"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "video_mode": {
+              "$omitEmpty": {
+                "$coalesce": [
+                  {
+                    "$ref": "request.providerOptions.muse2api-video.videoMode"
+                  },
+                  {
+                    "$ref": "request.providerOptions.muse2api-video.video_mode"
+                  }
+                ]
+              }
+            },
+            "timeout": {
+              "$omitEmpty": {
+                "$ref": "request.providerOptions.muse2api-video.timeout"
+              }
+            },
+            "extra": {
+              "$omitEmpty": {
+                "$ref": "request.providerOptions.muse2api-video.extra"
               }
             }
           }

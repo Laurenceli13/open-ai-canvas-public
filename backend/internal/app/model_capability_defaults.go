@@ -304,7 +304,7 @@ func DefaultModelCapabilityConfigForModel(protocol string, modelName string) *Mo
 		video.Ratios = []string{"16:9", "9:16", "1:1"}
 		video.Resolutions = []string{"1080p"}
 		video.DefaultResolution = "1080p"
-	case model.ChannelInterfaceMiniMaxVideo, model.ChannelInterfaceType("metaso-h3"):
+	case model.ChannelInterfaceMiniMaxVideo:
 		video.Operations = append(video.Operations, "reference_to_video")
 		video.References.MaxImages = 9
 		video.References.MaxImageBytes = 30 * 1024 * 1024
@@ -318,8 +318,42 @@ func DefaultModelCapabilityConfigForModel(protocol string, modelName string) *Mo
 		video.Resolutions = []string{"768P", "2K"}
 		video.DefaultResolution = "768P"
 		video.Watermark = VideoBooleanConfig{Supported: true, Default: false}
+	case model.ChannelInterfaceType("metaso-h3"):
+		video.Operations = append(video.Operations, "reference_to_video")
+		video.References.MaxImages = 9
+		video.References.MaxImageBytes = 30 * 1024 * 1024
+		video.References.MaxVideos = 3
+		video.References.MaxVideoBytes = 50 * 1024 * 1024
+		video.References.MaxAudios = 3
+		video.References.MaxAudioBytes = 15 * 1024 * 1024
+		video.Duration = VideoDurationConfig{Selection: "range", Min: 4, Max: 30, Step: 1, Default: 5}
+		video.Ratios = []string{"21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
+		video.DefaultRatio = "16:9"
+		video.Resolutions = []string{"768P", "2K"}
+		video.DefaultResolution = "768P"
+		video.Watermark = VideoBooleanConfig{Supported: true, Default: false}
+		if strings.EqualFold(strings.TrimSpace(modelName), "MiniMax-H3-Max") {
+			video.Duration = VideoDurationConfig{Selection: "range", Min: 5, Max: 15, Step: 1, Default: 5}
+			video.Resolutions = []string{"480P", "768P"}
+		}
+	case model.ChannelInterfaceType("muse2api-video"):
+		video.References = VideoReferenceConfig{
+			PromptMaxChars: DefaultVideoPromptMaxChars,
+			MaxImages:      10,
+			MaxImageBytes:  40 * 1024 * 1024,
+			MaxVideos:      3,
+			MaxVideoBytes:  40 * 1024 * 1024,
+			MaxAudios:      3,
+			MaxAudioBytes:  40 * 1024 * 1024,
+		}
+		video.Duration = VideoDurationConfig{Selection: "range", Min: 4, Max: 30, Step: 1, Default: 6}
+		video.Ratios = []string{"21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
+		video.DefaultRatio = "16:9"
+		video.Resolutions = []string{"480p", "720p"}
+		video.DefaultResolution = "720p"
+		video.Operations = []string{"text_to_video", "image_to_video", "reference_to_video", "audio_to_video"}
+		video.DefaultOperation = "text_to_video"
 	case model.ChannelInterfaceAgnesVideo:
-		video = applyModelSpecificVideoCapability(video, protocol, modelName)
 	case model.ChannelInterfaceType(VolcengineMediaKitEnhanceVideoProtocol):
 		// 画质增强：只接收一个源视频，时长由服务端按源资源测得，帧率默认保持原片。
 		video.References = VideoReferenceConfig{PromptMaxChars: DefaultVideoPromptMaxChars, MaxVideos: 1}
@@ -340,5 +374,6 @@ func DefaultModelCapabilityConfigForModel(protocol string, modelName string) *Mo
 		video.Operations, video.DefaultOperation = []string{VideoProcessingOperationDepth}, VideoProcessingOperationDepth
 		video.Processing = &VideoProcessingConfig{FPSPolicy: VideoProcessingFPSKeepSource, MaxSourceSeconds: MediaKitDepthMaxSourceSeconds}
 	}
+	video = applyModelSpecificVideoCapability(video, protocol, modelName)
 	return &ModelCapabilityConfig{Version: 1, Text: text, Image: DefaultImageCapabilityConfig(protocol, modelName), Video: video}
 }

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"yingce/backend/internal/model"
@@ -531,8 +533,16 @@ func normalizeLegacyImageResolutionRequest(protocol string, capability *ModelCap
 	return legacy
 }
 
+var flow2VideoDurationPattern = regexp.MustCompile(`(?i)(?:^|-)(\d+)s(?:-|$)`)
+
 func applyModelSpecificVideoCapability(profile *VideoCapabilityConfig, protocol string, modelName string) *VideoCapabilityConfig {
-	if profile == nil || model.ChannelInterfaceType(strings.TrimSpace(protocol)) != model.ChannelInterfaceAgnesVideo {
+	if profile == nil {
+		return profile
+	}
+	if model.ChannelInterfaceType(strings.TrimSpace(protocol)) == model.ChannelInterfaceType("flow2api-video") {
+		return applyFlow2VideoCapability(profile, modelName)
+	}
+	if model.ChannelInterfaceType(strings.TrimSpace(protocol)) != model.ChannelInterfaceAgnesVideo {
 		return profile
 	}
 	normalizedModel := strings.ToLower(strings.TrimSpace(modelName))
@@ -564,6 +574,61 @@ func applyModelSpecificVideoCapability(profile *VideoCapabilityConfig, protocol 
 	value.Watermark = VideoBooleanConfig{Supported: false, Default: false}
 	value.Operations = []string{"text_to_video", "image_to_video", "reference_to_video", "audio_to_video"}
 	value.DefaultOperation = "text_to_video"
+	return &value
+}
+
+func applyFlow2VideoCapability(profile *VideoCapabilityConfig, modelName string) *VideoCapabilityConfig {
+	normalizedModel := strings.ToLower(strings.TrimSpace(modelName))
+	value := *profile
+	value.References = VideoReferenceConfig{PromptMaxChars: DefaultVideoPromptMaxChars, MaxImages: 3, MaxImageBytes: 30 * 1024 * 1024}
+	value.Resolutions = []string{"720p"}
+	value.DefaultResolution = "720p"
+	if strings.Contains(normalizedModel, "-360p") {
+		value.Resolutions = []string{"360p"}
+		value.DefaultResolution = "360p"
+	}
+	value.Ratios = nil
+	value.DefaultRatio = ""
+	if strings.Contains(normalizedModel, "-portrait") {
+		value.Ratios = []string{"9:16"}
+		value.DefaultRatio = "9:16"
+	} else if strings.Contains(normalizedModel, "-landscape") || strings.HasPrefix(normalizedModel, "veo-3.1-") || strings.HasPrefix(normalizedModel, "omni-") {
+		value.Ratios = []string{"16:9"}
+		value.DefaultRatio = "16:9"
+	}
+	seconds := 0
+	if match := flow2VideoDurationPattern.FindStringSubmatch(normalizedModel); len(match) == 2 {
+		seconds, _ = strconv.Atoi(match[1])
+	} else if strings.HasPrefix(normalizedModel, "veo-3.1-") || strings.HasPrefix(normalizedModel, "omni-") {
+		seconds = 8
+	}
+	if seconds > 0 {
+		value.DurationSupported = ptr(true)
+		value.Duration = VideoDurationConfig{Selection: "enum", Values: []int{seconds}, Default: seconds}
+	} else {
+		value.DurationSupported = ptr(false)
+		value.Duration = VideoDurationConfig{Selection: "enum"}
+	}
+	value.Operations = []string{"text_to_video"}
+	value.DefaultOperation = "text_to_video"
+	value.References.MinImages = 0
+	switch {
+	case strings.Contains(normalizedModel, "-i2v-"):
+		value.Operations = []string{"image_to_video"}
+		value.DefaultOperation = "image_to_video"
+		value.References.MinImages = 1
+	case strings.Contains(normalizedModel, "-r2v-"):
+		value.Operations = []string{"reference_to_video"}
+		value.DefaultOperation = "reference_to_video"
+		value.References.MinImages = 1
+	case strings.Contains(normalizedModel, "-extend-"):
+		value.Operations = []string{"reference_to_video"}
+		value.DefaultOperation = "reference_to_video"
+	case strings.HasPrefix(normalizedModel, "omni-"):
+		value.Operations = []string{"text_to_video", "image_to_video", "reference_to_video"}
+	}
+	value.GenerateAudio = VideoBooleanConfig{}
+	value.Watermark = VideoBooleanConfig{}
 	return &value
 }
 

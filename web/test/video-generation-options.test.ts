@@ -41,11 +41,36 @@ describe("video generation resolution options", () => {
         expect(defaultModelCapabilityConfig("volcengine-ark-seedance-25").video?.operations).toEqual(expect.arrayContaining(["reference_to_video", "audio_to_video"]));
     });
 
-    test("MUSE2API 视频同时支持文生视频和图生视频", () => {
-        const video = defaultModelCapabilityConfig("muse2api-video", "muse-video").video!;
-        expect(video.operations).toEqual(["text_to_video", "image_to_video"]);
-        expect(video.duration).toEqual({ selection: "range", min: 1, max: 30, step: 1, default: 5 });
-        expect(video.ratios).toEqual(["16:9", "9:16", "1:1"]);
-        expect(video.references.maxImages).toBe(4);
+    test("MUSE2API 视频使用 Muse Video 2 的 4–30 秒和六种画幅", () => {
+        for (const model of ["muse-video", "muse-video-2.0"]) {
+            const video = defaultModelCapabilityConfig("muse2api-video", model).video!;
+            expect(video.operations).toEqual(["text_to_video", "image_to_video", "reference_to_video", "audio_to_video"]);
+            expect(video.duration).toEqual({ selection: "range", min: 4, max: 30, step: 1, default: 6 });
+            expect(video.ratios).toEqual(["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]);
+            expect(video.references.maxImages).toBe(10);
+            expect(video.references.maxVideos).toBe(3);
+            expect(video.references.maxAudios).toBe(3);
+        }
+    });
+
+    test("Flow2API 从模型名固定时长、画幅和分辨率，不再展示自由参数", () => {
+        const video = defaultModelCapabilityConfig("flow2api-video", "veo-3.1-fast-6s-portrait").video!;
+        expect(video.duration).toEqual({ selection: "enum", values: [6], default: 6 });
+        expect(video.ratios).toEqual(["9:16"]);
+        expect(video.resolutions).toEqual(["720p"]);
+        expect(video.defaultResolution).toBe("720p");
+        expect(video.operations).toEqual(["text_to_video"]);
+
+        const i2v = defaultModelCapabilityConfig("flow2api-video", "veo-3.1-lite-i2v-4s-landscape").video!;
+        expect(i2v.operations).toEqual(["image_to_video"]);
+        expect(i2v.references.minImages).toBe(1);
+        expect(i2v.ratios).toEqual(["16:9"]);
+        expect(i2v.duration.values).toEqual([4]);
+    });
+
+    test("METASO H3 不展示上游未声明的 adaptive 画幅", () => {
+        const video = defaultModelCapabilityConfig("metaso-h3", "MiniMax-H3").video!;
+        expect(video.ratios).toEqual(["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]);
+        expect(video.duration).toEqual({ selection: "range", min: 4, max: 30, step: 1, default: 5 });
     });
 });

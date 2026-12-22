@@ -587,7 +587,7 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.resolutions = ["1080p"];
         video.defaultResolution = "1080p";
     }
-    if (protocol === "minimax-video" || protocol === "metaso-h3") {
+    if (protocol === "minimax-video") {
         video.references.maxImages = 9;
         video.references.maxImageBytes = 30 * 1024 * 1024;
         video.references.maxVideos = 3;
@@ -597,6 +597,21 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.duration = { selection: "enum", values: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], default: 5 };
         video.ratios = ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
         video.resolutions = ["768P", "2K"];
+        video.defaultResolution = "768P";
+        video.watermark = { supported: true, default: false };
+        video.operations.push("reference_to_video");
+    }
+    if (protocol === "metaso-h3") {
+        const max = model.trim().toLowerCase() === "minimax-h3-max";
+        video.references.maxImages = 9;
+        video.references.maxImageBytes = 30 * 1024 * 1024;
+        video.references.maxVideos = 3;
+        video.references.maxVideoBytes = 50 * 1024 * 1024;
+        video.references.maxAudios = 3;
+        video.references.maxAudioBytes = 15 * 1024 * 1024;
+        video.duration = max ? { selection: "range", min: 5, max: 15, step: 1, default: 5 } : { selection: "range", min: 4, max: 30, step: 1, default: 5 };
+        video.ratios = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
+        video.resolutions = max ? ["480P", "768P"] : ["768P", "2K"];
         video.defaultResolution = "768P";
         video.watermark = { supported: true, default: false };
         video.operations.push("reference_to_video");
@@ -614,22 +629,23 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.operations.push("reference_to_video", "audio_to_video");
     }
     if (protocol === "muse2api-video") {
-        video.references.maxImages = 4;
-        video.references.maxImageBytes = 30 * 1024 * 1024;
-        video.references.maxVideos = 0;
-        video.references.maxVideoBytes = 0;
-        video.references.maxAudios = 0;
-        video.references.maxAudioBytes = 0;
-        video.duration = { selection: "range", min: 1, max: 30, step: 1, default: 5 };
-        video.ratios = ["16:9", "9:16", "1:1"];
+        video.references.maxImages = 10;
+        video.references.maxImageBytes = 40 * 1024 * 1024;
+        video.references.maxVideos = 3;
+        video.references.maxVideoBytes = 40 * 1024 * 1024;
+        video.references.maxAudios = 3;
+        video.references.maxAudioBytes = 40 * 1024 * 1024;
+        video.duration = { selection: "range", min: 4, max: 30, step: 1, default: 6 };
+        video.ratios = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"];
         video.defaultRatio = "16:9";
         video.resolutions = ["480p", "720p"];
         video.defaultResolution = "720p";
         video.generateAudio = { supported: false, default: false };
         video.watermark = { supported: false, default: false };
-        video.operations = ["text_to_video", "image_to_video"];
+        video.operations = ["text_to_video", "image_to_video", "reference_to_video", "audio_to_video"];
         video.defaultOperation = "text_to_video";
     }
+    if (protocol === "flow2api-video") applyFlow2VideoCapability(video, model);
     if (protocol === VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL) {
         // 与后端默认值一致：只接收一个源视频，帧率默认保持原片。
         video.references = { ...video.references, minImages: 0, maxImages: 0, maxImageBytes: 0, maxVideos: 1, maxAudios: 0 };
@@ -658,6 +674,52 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.processing = { fpsPolicy: "keep_source", maxSourceSeconds: MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS };
     }
     return { version: 1, text, image: defaultImageCapabilityConfig(protocol, model), video };
+}
+
+function applyFlow2VideoCapability(video: VideoCapabilityConfig, model: string) {
+    const normalized = model.trim().toLowerCase();
+    video.references = {
+        ...video.references,
+        promptMaxChars: DEFAULT_VIDEO_PROMPT_MAX_CHARS,
+        minImages: 0,
+        maxImages: 3,
+        maxImageBytes: 30 * 1024 * 1024,
+        maxVideos: 0,
+        maxVideoBytes: 0,
+        maxAudios: 0,
+        maxAudioBytes: 0,
+    };
+    video.resolutions = normalized.includes("-360p") ? ["360p"] : ["720p"];
+    video.defaultResolution = video.resolutions[0]!;
+    video.ratios = normalized.includes("-portrait") ? ["9:16"] : normalized.includes("-landscape") || normalized.startsWith("veo-3.1-") || normalized.startsWith("omni-") ? ["16:9"] : [];
+    video.defaultRatio = video.ratios[0] || "";
+    const match = normalized.match(/(?:^|-)(\d+)s(?:-|$)/);
+    const seconds = match ? Number(match[1]) : normalized.startsWith("veo-3.1-") || normalized.startsWith("omni-") ? 8 : 0;
+    if (seconds > 0) {
+        video.durationSupported = true;
+        video.duration = { selection: "enum", values: [seconds], default: seconds };
+    } else {
+        video.durationSupported = false;
+        video.duration = { selection: "enum", values: [], default: 0 };
+    }
+    video.operations = ["text_to_video"];
+    video.defaultOperation = "text_to_video";
+    if (normalized.includes("-i2v-")) {
+        video.operations = ["image_to_video"];
+        video.defaultOperation = "image_to_video";
+        video.references.minImages = 1;
+    } else if (normalized.includes("-r2v-")) {
+        video.operations = ["reference_to_video"];
+        video.defaultOperation = "reference_to_video";
+        video.references.minImages = 1;
+    } else if (normalized.includes("-extend-")) {
+        video.operations = ["reference_to_video"];
+        video.defaultOperation = "reference_to_video";
+    } else if (normalized.startsWith("omni-")) {
+        video.operations = ["text_to_video", "image_to_video", "reference_to_video"];
+    }
+    video.generateAudio = { supported: false, default: false };
+    video.watermark = { supported: false, default: false };
 }
 
 export function pluginWorkflowCapabilityConfig(protocol: ModelProtocol, workflow: ModelProtocolWorkflow): ModelCapabilityConfig | undefined {

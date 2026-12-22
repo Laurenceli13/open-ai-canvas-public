@@ -126,9 +126,17 @@ export function VideoProfileControls({
                         </div>
                     </SettingGroup>
                 ) : null}
-                <SettingGroup title="秒数" color={theme.node.muted}>
-                    <VideoDurationControl profile={profile} value={Number(seconds)} theme={theme} disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)} onChange={(value) => onConfigChange("videoSeconds", String(value))} />
-                </SettingGroup>
+                {profile.durationSupported !== false ? (
+                    <SettingGroup title="秒数" color={theme.node.muted}>
+                        <VideoDurationControl
+                            profile={profile}
+                            value={Number(seconds)}
+                            theme={theme}
+                            disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)}
+                            onChange={(value) => onConfigChange("videoSeconds", String(value))}
+                        />
+                    </SettingGroup>
+                ) : null}
                 {profile.generateAudio.supported || profile.watermark.supported ? (
                     <SettingGroup title="输出" color={theme.node.muted}>
                         <div className="grid grid-cols-2 gap-3 rounded-md px-2" style={{ background: theme.toolbar.itemHover }}>
@@ -329,6 +337,7 @@ function DurationInput({ value, min, max, theme, onChange }: { value: number; mi
 }
 
 function VideoDurationControl({ profile, value, theme, disabled, onChange }: { profile: VideoCapabilityConfig; value: number; theme: CanvasTheme; disabled?: (value: number) => boolean; onChange: (value: number) => void }) {
+    if (profile.durationSupported === false) return null;
     if (profile.duration.selection === "range") {
         const min = profile.duration.min || VIDEO_DURATION_MIN;
         const max = Math.max(min, profile.duration.max || min);

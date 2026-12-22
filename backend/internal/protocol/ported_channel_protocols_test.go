@@ -196,6 +196,35 @@ func TestOfficialFlow2APIImageAndVideoExtraction(t *testing.T) {
 	}
 }
 
+func TestOfficialAPIMartVideoMapsReferenceAudios(t *testing.T) {
+	adapter := officialPackageAdapter(t, "apimart-video.yingce-plugin", "apimart-video")
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Capability:  CapabilityVideo,
+		Model:       "seedance-2.0-fast",
+		Prompt:      "use the references",
+		Duration:    8,
+		AspectRatio: "16:9",
+		Resolution:  "720p",
+		Images:      []MediaReference{{URL: "https://cdn.example/image.png"}},
+		Videos:      []MediaReference{{URL: "https://cdn.example/video.mp4"}},
+		Audios:      []MediaReference{{URL: "https://cdn.example/audio.mp3"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := manifestTestBody(t, create)
+	for key, want := range map[string]string{
+		"image_urls": "https://cdn.example/image.png",
+		"video_urls": "https://cdn.example/video.mp4",
+		"audio_urls": "https://cdn.example/audio.mp3",
+	} {
+		items, ok := body[key].([]any)
+		if !ok || len(items) != 1 || items[0] != want {
+			t.Fatalf("%s = %#v, want [%q]", key, body[key], want)
+		}
+	}
+}
+
 func TestOfficial88APIVideoCreatePollAndDownload(t *testing.T) {
 	adapter := officialPackageAdapter(t, "88api-video.yingce-plugin", "88api-video")
 	request := GenerationRequest{

@@ -33,3 +33,19 @@ func TestMetasoH3VideoDurationRange(t *testing.T) {
 		t.Fatalf("poll path = %q, originPath = %t", poll.Path, poll.OriginPath)
 	}
 }
+
+func TestMetasoH3MapsUnifiedWatermark(t *testing.T) {
+	adapter := officialPackageAdapter(t, "metaso-h3.yingce-plugin", "metaso-h3")
+	spec, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model:     "MiniMax-H3",
+		Prompt:    "a clip",
+		Duration:  5,
+		Watermark: true,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := manifestTestBody(t, spec)["aigc_watermark"]; got != true {
+		t.Fatalf("aigc_watermark = %#v, want true", got)
+	}
+}

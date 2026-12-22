@@ -52,3 +52,46 @@ func TestOfficialMuse2APIVideoProfile(t *testing.T) {
 		t.Fatalf("video result = %#v", got)
 	}
 }
+
+func TestOfficialMuse2APIVideoSupportsReferencesAndMode(t *testing.T) {
+	adapter := officialPackageAdapter(t, "muse2api-video.yingce-plugin", "muse2api-video")
+	request := GenerationRequest{
+		Capability:  CapabilityVideo,
+		Model:       "muse-video-2.0",
+		Prompt:      "Edit @Video1 with @Image1",
+		Duration:    8,
+		AspectRatio: "21:9",
+		Resolution:  "720p",
+		Images:      []MediaReference{{URL: "https://example.com/image.png"}},
+		Videos:      []MediaReference{{URL: "https://example.com/source.mp4"}},
+		Audios:      []MediaReference{{URL: "https://example.com/voice.mp3"}},
+		ProviderOptions: map[string]map[string]any{
+			"muse2api-video": {"videoMode": "edit", "timeout": 300, "extra": "保持人物一致"},
+		},
+	}
+	create, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := manifestTestBody(t, create)
+	if body["model"] != request.Model || body["duration"] != float64(8) || body["aspect_ratio"] != "21:9" || body["resolution"] != "720p" || body["video_mode"] != "edit" || body["timeout"] != float64(300) || body["extra"] != "保持人物一致" {
+		t.Fatalf("create body = %#v", body)
+	}
+	for _, key := range []string{"images", "videos", "audios"} {
+		items, ok := body[key].([]any)
+		if !ok || len(items) != 1 {
+			t.Fatalf("%s = %#v", key, body[key])
+		}
+	}
+
+	tooMany := request
+	tooMany.Images = make([]MediaReference, 11)
+	for index := range tooMany.Images {
+		tooMany.Images[index] = MediaReference{URL: "https://example.com/image.png"}
+	}
+	tooMany.Videos = nil
+	tooMany.Audios = nil
+	if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: tooMany}); err == nil {
+		t.Fatal("more than ten total reference media should fail")
+	}
+}

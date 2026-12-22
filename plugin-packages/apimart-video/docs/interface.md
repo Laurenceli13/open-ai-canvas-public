@@ -16,6 +16,7 @@
 | `prompt` | `prompt` | 视频提示词。 |
 | `images` | `image_urls` | 按 order 排序的参考图片 URL。 |
 | `videos` | `video_urls` | 按 order 排序的参考视频 URL。 |
+| `audios` | `audio_urls` | 按 order 排序的参考音频 URL。 |
 | `duration` | `duration` | 视频秒数。 |
 | `aspectRatio` | `aspect_ratio` | 画幅比例。 |
 | `resolution` | `resolution` | 清晰度档位。 |
@@ -38,7 +39,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "apimart-video",
   "name": "APIMart Video",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "APIMart / LinkfoAI",
   "description": "APIMart 异步视频生成与任务查询协议。",
   "permissions": [
@@ -194,6 +195,21 @@
                       "from": {
                         "$sortByOrder": {
                           "$ref": "request.videos"
+                        }
+                      },
+                      "as": "media",
+                      "in": {
+                        "$ref": "media.value"
+                      }
+                    }
+                  }
+                },
+                "audio_urls": {
+                  "$omitEmpty": {
+                    "$map": {
+                      "from": {
+                        "$sortByOrder": {
+                          "$ref": "request.audios"
                         }
                       },
                       "as": "media",
