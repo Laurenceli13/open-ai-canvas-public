@@ -41,6 +41,44 @@ func TestEvaluateManifestDivideRejectsZero(t *testing.T) {
 	}
 }
 
+func TestEvaluateManifestFlatMapFlattensNestedResultGroups(t *testing.T) {
+	value, err := evaluateManifestValue(map[string]any{
+		"$flatMap": map[string]any{
+			"from": map[string]any{"$ref": "response.data.result.images"},
+			"as":   "group",
+			"in": map[string]any{
+				"$map": map[string]any{
+					"from": map[string]any{"$ref": "group.url"},
+					"as":   "url",
+					"in":   map[string]any{"url": map[string]any{"$ref": "url"}},
+				},
+			},
+		},
+	}, map[string]any{
+		"response": map[string]any{
+			"data": map[string]any{
+				"result": map[string]any{
+					"images": []any{
+						map[string]any{"url": []any{"https://cdn.example/1.png", "https://cdn.example/2.png"}},
+						map[string]any{"url": []any{"https://cdn.example/3.png"}},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, ok := value.([]any)
+	if !ok || len(items) != 3 {
+		t.Fatalf("$flatMap = %#v", value)
+	}
+	last, _ := items[2].(map[string]any)
+	if last["url"] != "https://cdn.example/3.png" {
+		t.Fatalf("last item = %#v", last)
+	}
+}
+
 func TestEvaluateManifestToFloatLeavesInvalidInputEmpty(t *testing.T) {
 	value, err := evaluateManifestValue(map[string]any{
 		"$coalesce": []any{

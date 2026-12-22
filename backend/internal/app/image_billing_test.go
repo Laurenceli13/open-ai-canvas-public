@@ -110,6 +110,30 @@ func TestImageBillingSeedream55InputAndLayerReservation(t *testing.T) {
 	}
 }
 
+func TestImageBillingKlingSeriesReservation(t *testing.T) {
+	inputs, outputs, err := imageBillingReservation(ModelRequestIntent{
+		Capability: "image",
+		Inputs:     map[string]int{"image": 1},
+		Options:    map[string]any{"series": true, "seriesMaxImages": 3, "count": 1},
+	})
+	if err != nil || inputs != 1 || outputs != 3 {
+		t.Fatalf("reservation=%d/%d err=%v", inputs, outputs, err)
+	}
+	if _, _, err := imageBillingReservation(ModelRequestIntent{
+		Capability: "image",
+		Inputs:     map[string]int{"image": 1},
+		Options:    map[string]any{"series": true, "count": 2},
+	}); err == nil {
+		t.Fatal("series with multiple groups accepted")
+	}
+	if _, _, err := imageBillingReservation(ModelRequestIntent{
+		Capability: "image",
+		Options:    map[string]any{"series": true, "seriesMaxImages": 5},
+	}); err == nil {
+		t.Fatal("series with too many outputs accepted")
+	}
+}
+
 func TestImageBillingOfficialCapabilityKeepsLowResolutionPresets(t *testing.T) {
 	s, _ := imageBillingService(t)
 	defaults := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceVolcengineArkImage), seedream55Model)

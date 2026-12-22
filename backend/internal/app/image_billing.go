@@ -32,6 +32,22 @@ func imageBillingReservation(intent ModelRequestIntent) (int64, int64, error) {
 		}
 		outputs = count
 	}
+	if parseBool(fmt.Sprint(intent.Options["series"]), false) {
+		if value, exists := intent.Options["count"]; exists {
+			count, err := strconv.ParseInt(fmt.Sprint(value), 10, 64)
+			if err != nil || count != 1 {
+				return 0, 0, BadAuthRequest("系列组图一次只能生成一组")
+			}
+		}
+		outputs = 4
+		if value, exists := intent.Options["seriesMaxImages"]; exists {
+			count, err := strconv.ParseInt(fmt.Sprint(value), 10, 64)
+			if err != nil || count < 2 || count > 4 {
+				return 0, 0, BadAuthRequest("系列组图张数须为 2 到 4")
+			}
+			outputs = count
+		}
+	}
 	if intent.Operation == ImageOperationLayeredGeneration {
 		if value, exists := intent.Options[ImageOptionLayerCount]; exists {
 			count, err := strconv.ParseInt(fmt.Sprint(value), 10, 64)

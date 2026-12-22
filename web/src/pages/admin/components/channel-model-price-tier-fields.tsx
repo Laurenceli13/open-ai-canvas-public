@@ -246,6 +246,18 @@ export function PriceTierFields({
                                 </Form.Item>
                             </div>
                         ) : null}
+                        {isVideo && billingMode === "per_second" ? (
+                            <div className="admin-price-tier-billing-grid">
+                                <Form.Item
+                                    className="admin-price-tier-unit-price mb-0"
+                                    name={[index, "referenceImageUnitPrice"]}
+                                    label={`每张参考图片加价（${priceUnit}）`}
+                                    tooltip="视频按秒生成时，每张输入图片额外收取的固定积分；0 表示不另计费。该加价在生成失败时随预授权全额退回。"
+                                >
+                                    <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
+                                </Form.Item>
+                            </div>
+                        ) : null}
                         {isVideo && billingMode === "token" ? (
                             <div className="admin-price-tier-helper" role="note">
                                 <strong>视频 Token 计费</strong>

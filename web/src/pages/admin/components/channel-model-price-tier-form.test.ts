@@ -104,3 +104,23 @@ test("带参考视频价格只随视频按秒或视频 Token 档提交", () => {
     const echoed = priceTierToForm({ ...(tokenPayload as unknown as ChannelModelPriceTier), selector: {}, referenceVideoOutputTokenPriceMicrocredits: 32_000_000 } as ChannelModelPriceTier);
     assert.equal(echoed.referenceVideoOutputTokenPrice, 32);
 });
+
+test("参考图片固定加价只随视频按秒档提交并保留成本价", () => {
+    const perSecond = {
+        ...defaultPriceTier(),
+        billingMode: "per_second" as const,
+        unitPrice: 1,
+        referenceImageUnitPrice: 11,
+        costConfigured: true,
+        costUnitPrice: 0.5,
+        costReferenceImageUnitPrice: 6,
+    };
+    const videoPayload = priceTierPayloadFromForm("video", perSecond, "video-model");
+    assert.equal(videoPayload.referenceImageUnitPriceMicrocredits, 11_000_000);
+    assert.equal(videoPayload.costPricing.referenceImageUnitPriceMicrocredits, 6_000_000);
+    assert.equal(priceTierPayloadFromForm("video", { ...perSecond, billingMode: "token" }, "video-model").referenceImageUnitPriceMicrocredits, 0);
+    assert.equal(priceTierPayloadFromForm("audio", perSecond, "audio-model").referenceImageUnitPriceMicrocredits, 0);
+    const echoed = priceTierToForm({ ...(videoPayload as unknown as ChannelModelPriceTier), selector: {} } as ChannelModelPriceTier);
+    assert.equal(echoed.referenceImageUnitPrice, 11);
+    assert.equal(echoed.costReferenceImageUnitPrice, 6);
+});

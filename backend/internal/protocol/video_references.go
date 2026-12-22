@@ -41,6 +41,7 @@ var videoReferenceReaders = map[string]videoReferenceReader{
 	"input-media-top-prompt":      inputMediaReferences("reference_image", true),
 	"omni-contents":               omniContentReferences,
 	"image-urls":                  arrayReferences("", "image_urls", "", false),
+	"image-urls-or-roles":         imageURLsOrRolesReferences,
 	"legacy-reference-image-urls": arrayReferences("", "reference_image_urls", "reference_image", false),
 	"reference-images":            arrayReferences("", "reference_images", "", false),
 	"reference-only-images":       arrayReferences("", "reference_images", "reference_image", false),
@@ -196,6 +197,13 @@ func arrayReferences(parent, field, role string, rejectFrames bool) videoReferen
 		}
 		return wire, nil
 	}
+}
+
+func imageURLsOrRolesReferences(body map[string]any, files []RequestFilePart) (videoWirePrompt, error) {
+	if body["image_with_roles"] != nil {
+		return arrayReferences("", "image_with_roles", "", false)(body, files)
+	}
+	return arrayReferences("", "image_urls", "", false)(body, files)
 }
 
 func contentReferences(body map[string]any, _ []RequestFilePart) (videoWirePrompt, error) {

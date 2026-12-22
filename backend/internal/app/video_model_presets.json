@@ -382,5 +382,156 @@
       "operations":["reference_to_video"],
       "defaultOperation":"reference_to_video"
     }
+  },
+  {
+    "provider": "apimart-video", "models": ["grok-imagine-video-1.5"],
+    "video": {
+      "references":{"promptMaxChars":8000,"minImages":0,"maxImages":14,"maxImageBytes":31457280,"maxVideos":0,"maxVideoBytes":0,"maxAudios":0,"maxAudioBytes":0},
+      "duration":{"selection":"range","min":1,"max":15,"step":1,"default":8},
+      "ratios":["16:9","9:16","1:1","4:3","3:4","3:2","2:3"],
+      "defaultRatio":"16:9",
+      "resolutions":["480p","720p","1080p"],
+      "defaultResolution":"480p",
+      "generateAudio":{"supported":false,"default":false},
+      "watermark":{"supported":false,"default":false},
+      "operations":["text_to_video","image_to_video","reference_to_video"],
+      "defaultOperation":"text_to_video"
+    }
+  },
+  {
+    "provider": "apimart-video", "models": ["seedance-2-5-flash"],
+    "video": {
+      "references":{"promptMaxChars":8000,"minImages":0,"maxImages":10,"maxImageBytes":31457280,"maxVideos":5,"maxVideoBytes":209715200,"maxTotalVideoDurationSeconds":30,"maxAudios":5,"maxAudioBytes":15728640,"maxTotalAudioDurationSeconds":30},
+      "duration":{"selection":"range","min":4,"max":30,"step":1,"default":5},
+      "ratios":["adaptive","21:9","16:9","4:3","1:1","3:4","9:16"],
+      "defaultRatio":"adaptive",
+      "resolutions":["480p","720p"],
+      "defaultResolution":"720p",
+      "generateAudio":{"supported":true,"default":true},
+      "watermark":{"supported":true,"default":false},
+      "operations":["text_to_video","image_to_video","reference_to_video"],
+      "defaultOperation":"text_to_video"
+    }
+  },
+  {
+    "provider": "apimart-video", "models": ["seedance-2-6-flash"],
+    "video": {
+      "references":{"promptMaxChars":8000,"minImages":0,"maxImages":10,"maxImageBytes":31457280,"maxVideos":5,"maxVideoBytes":209715200,"maxTotalVideoDurationSeconds":30,"maxAudios":5,"maxAudioBytes":15728640,"maxTotalAudioDurationSeconds":30},
+      "duration":{"selection":"range","min":4,"max":30,"step":1,"default":5},
+      "ratios":["adaptive","21:9","16:9","4:3","1:1","3:4","9:16"],
+      "defaultRatio":"adaptive",
+      "resolutions":["480p","720p","1080p"],
+      "defaultResolution":"720p",
+      "generateAudio":{"supported":true,"default":true},
+      "watermark":{"supported":true,"default":false},
+      "operations":["text_to_video","image_to_video","reference_to_video"],
+      "defaultOperation":"text_to_video"
+    }
+  },
+  {
+    "provider": "apimart-video", "models": ["seedance-2.5"],
+    "video": {
+      "references":{"promptMaxChars":8000,"minImages":0,"maxImages":30,"maxImageBytes":31457280,"maxVideos":10,"maxVideoBytes":209715200,"maxTotalVideoDurationSeconds":30,"maxAudios":10,"maxAudioBytes":15728640,"maxTotalAudioDurationSeconds":30},
+      "duration":{"selection":"range","min":4,"max":30,"step":1,"default":5},
+      "ratios":["adaptive","21:9","16:9","4:3","1:1","3:4","9:16"],
+      "defaultRatio":"adaptive",
+      "resolutions":["480p","720p","1080p","4k"],
+      "defaultResolution":"720p",
+      "generateAudio":{"supported":true,"default":true},
+      "watermark":{"supported":true,"default":false},
+      "operations":["text_to_video","image_to_video","reference_to_video","audio_to_video"],
+      "defaultOperation":"text_to_video",
+      "draft":{"resolution":"480p","finalResolutions":["1080p","4k"]}
+    }
+  },
+  {
+    "provider": "apimart-video", "models": ["kling-3.0-turbo"],
+    "video": {
+      "references":{"promptMaxChars":3072,"minImages":0,"maxImages":1,"maxImageBytes":52428800,"maxVideos":0,"maxVideoBytes":0,"maxAudios":0,"maxAudioBytes":0},
+      "duration":{"selection":"range","min":3,"max":15,"step":1,"default":5},
+      "ratios":["16:9","9:16","1:1"],
+      "defaultRatio":"16:9",
+      "resolutions":["720p","1080p"],
+      "defaultResolution":"720p",
+      "generateAudio":{"supported":false,"default":false},
+      "watermark":{"supported":true,"default":false},
+      "operations":["text_to_video","image_to_video"],
+      "defaultOperation":"text_to_video"
+    }
+  },
+  {
+    "provider": "apimart-video", "models": ["kling-v2-6"],
+    "video": {
+      "references":{"promptMaxChars":2500,"minImages":0,"maxImages":2,"maxImageBytes":31457280,"maxVideos":0,"maxVideoBytes":0,"maxAudios":0,"maxAudioBytes":0},
+      "duration":{"selection":"enum","values":[5,10],"default":5},
+      "ratios":["16:9","9:16","1:1"],
+      "defaultRatio":"16:9",
+      "resolutions":["720p","1080p"],
+      "defaultResolution":"720p",
+      "generateAudio":{"supported":true,"default":false},
+      "watermark":{"supported":true,"default":false},
+      "operations":["text_to_video","image_to_video"],
+      "defaultOperation":"text_to_video"
+    }
+  },
+  {
+    "provider": "apimart-video", "models": ["happywan"],
+    "video": {
+      "references":{"promptMaxChars":20000,"minImages":0,"maxImages":50,"maxImageBytes":31457280,"maxVideos":10,"maxVideoBytes":209715200,"maxTotalVideoDurationSeconds":45,"maxAudios":10,"maxAudioBytes":15728640,"maxTotalAudioDurationSeconds":45},
+      "duration":{"selection":"range","min":2,"max":45,"step":1,"default":5},
+      "ratios":["adaptive","21:9","16:9","4:3","1:1","3:4","9:16"],
+      "defaultRatio":"adaptive",
+      "resolutions":["480P","720P","1080P"],
+      "defaultResolution":"1080P",
+      "generateAudio":{"supported":true,"default":true},
+      "watermark":{"supported":true,"default":false},
+      "operations":["text_to_video","image_to_video","reference_to_video"],
+      "defaultOperation":"text_to_video"
+    }
+  },
+  {
+    "provider": "apimart-video", "models": ["happywan-prime"],
+    "video": {
+      "references":{"promptMaxChars":20000,"minImages":0,"maxImages":50,"maxImageBytes":31457280,"maxVideos":0,"maxVideoBytes":0,"maxTotalVideoDurationSeconds":45,"maxAudios":10,"maxAudioBytes":15728640,"maxTotalAudioDurationSeconds":45},
+      "duration":{"selection":"range","min":2,"max":45,"step":1,"default":5},
+      "ratios":["adaptive","21:9","16:9","4:3","1:1","3:4","9:16"],
+      "defaultRatio":"adaptive",
+      "resolutions":["480P","720P","1080P","4K"],
+      "defaultResolution":"1080P",
+      "generateAudio":{"supported":true,"default":true},
+      "watermark":{"supported":true,"default":false},
+      "operations":["text_to_video","image_to_video","reference_to_video"],
+      "defaultOperation":"text_to_video"
+    }
+  },
+  {
+    "provider": "apimart-video", "models": ["wan3.0-video"],
+    "video": {
+      "references":{"promptMaxChars":20000,"minImages":0,"maxImages":10,"maxImageBytes":20971520,"maxVideos":5,"maxVideoBytes":104857600,"maxTotalVideoDurationSeconds":15,"maxAudios":5,"maxAudioBytes":15728640,"maxTotalAudioDurationSeconds":15},
+      "duration":{"selection":"range","min":2,"max":30,"step":1,"default":5},
+      "ratios":["adaptive","21:9","16:9","4:3","1:1","3:4","9:16"],
+      "defaultRatio":"adaptive",
+      "resolutions":["480P","720P","1080P"],
+      "defaultResolution":"1080P",
+      "generateAudio":{"supported":true,"default":true},
+      "watermark":{"supported":true,"default":false},
+      "operations":["text_to_video","image_to_video","reference_to_video"],
+      "defaultOperation":"text_to_video"
+    }
+  },
+  {
+    "provider": "apimart-video", "models": ["wan3.0-video-prime"],
+    "video": {
+      "references":{"promptMaxChars":20000,"minImages":0,"maxImages":10,"maxImageBytes":20971520,"maxVideos":5,"maxVideoBytes":104857600,"maxTotalVideoDurationSeconds":15,"maxAudios":5,"maxAudioBytes":15728640,"maxTotalAudioDurationSeconds":15},
+      "duration":{"selection":"range","min":2,"max":30,"step":1,"default":5},
+      "ratios":["adaptive","21:9","16:9","4:3","1:1","3:4","9:16"],
+      "defaultRatio":"adaptive",
+      "resolutions":["480P","720P","1080P"],
+      "defaultResolution":"1080P",
+      "generateAudio":{"supported":true,"default":true},
+      "watermark":{"supported":true,"default":false},
+      "operations":["text_to_video","image_to_video","reference_to_video"],
+      "defaultOperation":"text_to_video"
+    }
   }
 ]

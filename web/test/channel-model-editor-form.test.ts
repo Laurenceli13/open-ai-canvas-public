@@ -365,6 +365,13 @@ describe("pricing write validation", () => {
         expect(() => validateChannelModelPrices({ ...video, referenceVideoBilling: true, priceTiers: [{ ...defaultPriceTier(), billingMode: "per_second" as const }] })).not.toThrow();
         expect(() => validateChannelModelPrices({ ...draft, capability: "audio", referenceVideoBilling: true, priceTiers: perSecond })).not.toThrow();
     });
+    test("requires a cost for a configured per-reference-image video fee", () => {
+        const video = { ...draft, capability: "video" as const, protocol: "volcengine-ark-video" };
+        const tier = { ...defaultPriceTier(), billingMode: "per_second" as const, unitPrice: 1, referenceImageUnitPrice: 11, costConfigured: true, costUnitPrice: 0.5 };
+        expect(() => validateChannelModelPrices({ ...video, priceTiers: [tier] })).toThrow("每张参考图片的成本价");
+        expect(() => validateChannelModelPrices({ ...video, priceTiers: [{ ...tier, costReferenceImageUnitPrice: 6 }] })).not.toThrow();
+        expect(() => validateChannelModelPrices({ ...video, priceTiers: [{ ...tier, referenceImageUnitPrice: -1 }] })).toThrow("每张参考图片加价");
+    });
 });
 
 test("admin lazy routes share a persistent boundary instead of replaying page loaders", async () => {

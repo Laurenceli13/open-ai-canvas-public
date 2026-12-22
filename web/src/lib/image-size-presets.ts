@@ -146,7 +146,7 @@ export function imageDeclaredSizePresets(profile: ImageCapabilityConfig): ImageR
     const sizeField = profile.parameters.find((field) => field.name === "size" && field.enabled !== false);
     if (!sizeField?.values?.length) return [];
     const ratios = [...new Set(sizeField.values.map((value) => String(value).trim()).filter((value) => value && value.toLowerCase() !== "auto"))];
-    const tiers = [...new Set(profile.resolution.values.map((value) => value.trim().toLowerCase()))].filter((tier) => tier === "1k" || tier === "1.5k" || tier === "2k" || tier === "4k");
+    const tiers = [...new Set(profile.resolution.values.map((value) => value.trim().toLowerCase()))].filter((tier) => tier && tier !== "auto");
     return tiers.flatMap((tier) =>
         ratios.flatMap((ratio) => {
             const preset = imageDeclaredPresetForRatio(tier, ratio);
@@ -161,7 +161,7 @@ function imageDeclaredPresetForRatio(tier: ImageResolutionTier, ratio: string): 
         return { ...imagePresetForRatio(tier, ratio), ratio };
     } catch {
         const match = ratio.match(/^(\d{1,5})\s*[:：]\s*(\d{1,5})$/);
-        const pixelTable: Record<string, number> = { "1k": 1_048_576, "1.5k": 2_359_296, "2k": 4_194_304, "4k": 8_294_400 };
+        const pixelTable: Record<string, number> = { "1k": 1_048_576, "1.5k": 2_359_296, "2k": 4_194_304, "3k": 9_437_184, "4k": 8_294_400, "8k": 33_177_600 };
         const pixels = pixelTable[tier];
         if (!match || !pixels) return undefined;
         const w = Number(match[1]);

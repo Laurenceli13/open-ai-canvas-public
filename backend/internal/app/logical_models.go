@@ -82,22 +82,23 @@ type PublicLogicalModel struct {
 // PublicLogicalModelPriceTier 是创作端用于约束规格选择和展示当前报价的安全投影，
 // 不暴露供应渠道、上游模型 ID 或内部路由信息。
 type PublicLogicalModelPriceTier struct {
-	ImagePricing                     *model.ImagePricing `json:"imagePricing,omitempty"`
-	Selector                         map[string]string   `json:"selector"`
-	Resolution                       string              `json:"resolution"`
-	VideoSeconds                     int                 `json:"videoSeconds"`
-	BillingMode                      string              `json:"billingMode"`
-	PriceCurrency                    string              `json:"priceCurrency"`
-	UnitPriceMicrocredits            int64               `json:"unitPriceMicrocredits"`
-	UnitPriceCredits                 string              `json:"priceCredits,omitempty"`
-	InputTokenPriceMicrocredits      int64               `json:"inputTokenPriceMicrocredits"`
-	InputTokenPriceCredits           string              `json:"inputPriceCredits,omitempty"`
-	OutputTokenPriceMicrocredits     int64               `json:"outputTokenPriceMicrocredits"`
-	OutputTokenPriceCredits          string              `json:"outputPriceCredits,omitempty"`
-	CachedTokenPriceMicrocredits     int64               `json:"cachedTokenPriceMicrocredits"`
-	CachedTokenPriceCredits          string              `json:"cachedPriceCredits,omitempty"`
-	CacheWriteTokenPriceMicrocredits int64               `json:"cacheWriteTokenPriceMicrocredits"`
-	CacheWriteTokenPriceCredits      string              `json:"cacheWritePriceCredits,omitempty"`
+	ImagePricing                        *model.ImagePricing `json:"imagePricing,omitempty"`
+	Selector                            map[string]string   `json:"selector"`
+	Resolution                          string              `json:"resolution"`
+	VideoSeconds                        int                 `json:"videoSeconds"`
+	BillingMode                         string              `json:"billingMode"`
+	PriceCurrency                       string              `json:"priceCurrency"`
+	UnitPriceMicrocredits               int64               `json:"unitPriceMicrocredits"`
+	UnitPriceCredits                    string              `json:"priceCredits,omitempty"`
+	InputTokenPriceMicrocredits         int64               `json:"inputTokenPriceMicrocredits"`
+	InputTokenPriceCredits              string              `json:"inputPriceCredits,omitempty"`
+	OutputTokenPriceMicrocredits        int64               `json:"outputTokenPriceMicrocredits"`
+	OutputTokenPriceCredits             string              `json:"outputPriceCredits,omitempty"`
+	CachedTokenPriceMicrocredits        int64               `json:"cachedTokenPriceMicrocredits"`
+	CachedTokenPriceCredits             string              `json:"cachedPriceCredits,omitempty"`
+	CacheWriteTokenPriceMicrocredits    int64               `json:"cacheWriteTokenPriceMicrocredits"`
+	CacheWriteTokenPriceCredits         string              `json:"cacheWritePriceCredits,omitempty"`
+	ReferenceImageUnitPriceMicrocredits int64               `json:"referenceImageUnitPriceMicrocredits"`
 }
 
 type AdminLogicalRoute struct {

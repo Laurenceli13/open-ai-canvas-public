@@ -278,6 +278,15 @@ export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, 
         const unconfigured = tier.priceConfigured === false && tier.enabled === false;
         if (prices.some((price) => !(unconfigured && (price === null || price === undefined)) && (typeof price !== "number" || !Number.isFinite(price) || price < 0 || price > 1_000_000)))
             fail("积分价格必须是 0 到 1000000 之间的有效数值；空金额未配置，不能启用");
+        const referenceImagePrice = tier.referenceImageUnitPrice ?? 0;
+        if (
+            capability === "video" &&
+            tier.billingMode === "per_second" &&
+            tier.priceConfigured !== false &&
+            tier.enabled !== false &&
+            (typeof referenceImagePrice !== "number" || !Number.isFinite(referenceImagePrice) || referenceImagePrice < 0 || referenceImagePrice > 1_000_000)
+        )
+            fail("每张参考图片加价必须是 0 到 1000000 之间的有效数值");
         if (referenceVideoBilling && tier.priceConfigured !== false && tier.enabled !== false && (tier.billingMode === "per_second" || tier.billingMode === "token")) {
             const [base, reference] = tier.billingMode === "per_second" ? [tier.unitPrice, tier.referenceVideoUnitPrice] : [tier.outputTokenPrice, tier.referenceVideoOutputTokenPrice];
             if (typeof reference !== "number" || !Number.isFinite(reference) || reference < 0 || reference > 1_000_000) fail("带参考视频的价格必须是 0 到 1000000 之间的有效数值");
@@ -294,6 +303,11 @@ export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, 
                         ? [tier.costOutputTokenPrice]
                         : [tier.costInputTokenPrice, tier.costOutputTokenPrice, tier.costCachedTokenPrice, tier.costCacheWriteTokenPrice ?? 0];
             if (costs.some((price) => typeof price !== "number" || !Number.isFinite(price) || price < 0 || price > 1_000_000)) fail("积分成本价必须是 0 到 1000000 之间的有效数值");
+            if (capability === "video" && tier.billingMode === "per_second") {
+                const referenceImageCost = tier.costReferenceImageUnitPrice ?? 0;
+                if (typeof referenceImageCost !== "number" || !Number.isFinite(referenceImageCost) || referenceImageCost < 0 || referenceImageCost > 1_000_000) fail("每张参考图片成本价必须是 0 到 1000000 之间的有效数值");
+                if (referenceImagePrice > 0 && referenceImageCost === 0) fail("已填写参考图片售价，请同时填写每张参考图片的成本价");
+            }
             if (referenceVideoBilling && tier.priceConfigured !== false && tier.enabled !== false && (tier.billingMode === "per_second" || tier.billingMode === "token")) {
                 const [baseCost, referenceCost] = tier.billingMode === "per_second" ? [tier.costUnitPrice, tier.costReferenceVideoUnitPrice] : [tier.costOutputTokenPrice, tier.costReferenceVideoOutputTokenPrice];
                 if (typeof referenceCost !== "number" || !Number.isFinite(referenceCost) || referenceCost < 0 || referenceCost > 1_000_000) fail("带参考视频的成本价必须是 0 到 1000000 之间的有效数值");

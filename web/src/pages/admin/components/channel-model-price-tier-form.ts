@@ -125,6 +125,8 @@ export type PriceTierFormValues = {
     /** 带参考视频的每秒价格（按秒档）与视频 Token 价格（Token 档），仅模型开启参考视频计费时使用。 */
     referenceVideoUnitPrice: number | null;
     referenceVideoOutputTokenPrice: number | null;
+    /** 视频按秒档的每张参考图片固定售价。 */
+    referenceImageUnitPrice: number | null;
     costConfigured: boolean;
     costUnitPrice: number;
     costInputTokenPrice: number;
@@ -134,6 +136,8 @@ export type PriceTierFormValues = {
     /** 带参考视频的成本价：按秒档为每秒成本，视频 Token 档为 Token 成本；仅模型开启参考视频计费时使用。 */
     costReferenceVideoUnitPrice: number;
     costReferenceVideoOutputTokenPrice: number;
+    /** 视频按秒档的每张参考图片固定成本。 */
+    costReferenceImageUnitPrice: number;
     /** 文本 Token 档的分时与上下文价格。 */
     tokenRulesEnabled: boolean;
     tokenRules: TokenPriceRuleFormValues[];
@@ -162,6 +166,7 @@ export function defaultPriceTier(matchMode: PriceTierMatchMode = "default"): Pri
         cacheWriteTokenPrice: 0,
         referenceVideoUnitPrice: 0,
         referenceVideoOutputTokenPrice: 0,
+        referenceImageUnitPrice: 0,
         costConfigured: false,
         costUnitPrice: 0,
         costInputTokenPrice: 0,
@@ -170,6 +175,7 @@ export function defaultPriceTier(matchMode: PriceTierMatchMode = "default"): Pri
         costCacheWriteTokenPrice: 0,
         costReferenceVideoUnitPrice: 0,
         costReferenceVideoOutputTokenPrice: 0,
+        costReferenceImageUnitPrice: 0,
         tokenRulesEnabled: false,
         tokenRules: [],
         priceConfigured: true,
@@ -214,6 +220,7 @@ export function priceTierToForm(tier: ChannelModelPriceTier, image?: ImageCapabi
         cacheWriteTokenPrice: salePrice(tier.cacheWriteTokenPriceMicrocredits),
         referenceVideoUnitPrice: salePrice(tier.referenceVideoUnitPriceMicrocredits),
         referenceVideoOutputTokenPrice: salePrice(tier.referenceVideoOutputTokenPriceMicrocredits),
+        referenceImageUnitPrice: salePrice(tier.referenceImageUnitPriceMicrocredits),
         costConfigured: tier.costPricing?.configured === true,
         costUnitPrice: (tier.costPricing?.unitPriceMicrocredits ?? 0) / 1_000_000,
         costInputTokenPrice: (tier.costPricing?.inputTokenPriceMicrocredits ?? 0) / 1_000_000,
@@ -222,6 +229,7 @@ export function priceTierToForm(tier: ChannelModelPriceTier, image?: ImageCapabi
         costCacheWriteTokenPrice: (tier.costPricing?.cacheWriteTokenPriceMicrocredits ?? 0) / 1_000_000,
         costReferenceVideoUnitPrice: (tier.costPricing?.referenceVideoUnitPriceMicrocredits ?? 0) / 1_000_000,
         costReferenceVideoOutputTokenPrice: (tier.costPricing?.referenceVideoOutputTokenPriceMicrocredits ?? 0) / 1_000_000,
+        costReferenceImageUnitPrice: (tier.costPricing?.referenceImageUnitPriceMicrocredits ?? 0) / 1_000_000,
         tokenRulesEnabled: tier.tokenPriceRulesEnabled === true,
         tokenRules: (tier.tokenPriceRules || []).map(tokenPriceRuleToForm),
         priceConfigured: tier.priceConfigured,
@@ -292,7 +300,7 @@ export function priceTierPayloadFromForm(capability: ModelCapabilityChoice, tier
     // 规则只属于文本 Token 档；切换能力或计费方式后不提交残留规则，后端也会拒绝。
     const tokenRules = capability === "text" && tier.billingMode === "token" ? (tier.tokenRules || []).map(tokenPriceRulePayload) : [];
     return {
-        imagePricing: tier.billingMode === "image_usage" ? imagePricingPayload(tier.imagePricing) : undefined,
+        ...(tier.billingMode === "image_usage" ? { imagePricing: imagePricingPayload(tier.imagePricing) } : {}),
         tokenPriceRulesEnabled: tokenRules.length > 0 && tier.tokenRulesEnabled === true,
         tokenPriceRules: tokenRules,
         selector: skuSelectorFromForm(capability, tier, capabilityConfig),
@@ -308,8 +316,9 @@ export function priceTierPayloadFromForm(capability: ModelCapabilityChoice, tier
         // 后端只接受视频模型的带参考视频价格；保留未开启开关时的已填值，方便重新开启。
         referenceVideoUnitPriceMicrocredits: capability === "video" && tier.billingMode === "per_second" ? Math.round((tier.referenceVideoUnitPrice || 0) * 1_000_000) : 0,
         referenceVideoOutputTokenPriceMicrocredits: videoTokens ? Math.round((tier.referenceVideoOutputTokenPrice || 0) * 1_000_000) : 0,
+        referenceImageUnitPriceMicrocredits: capability === "video" && tier.billingMode === "per_second" ? Math.round((tier.referenceImageUnitPrice || 0) * 1_000_000) : 0,
         costPricing: {
-            imagePricing: tier.costConfigured && tier.billingMode === "image_usage" ? imagePricingPayload(tier.costImagePricing) : undefined,
+            ...(tier.costConfigured && tier.billingMode === "image_usage" ? { imagePricing: imagePricingPayload(tier.costImagePricing) } : {}),
             configured: tier.costConfigured,
             unitPriceMicrocredits: Math.round(tier.costUnitPrice * 1_000_000),
             inputTokenPriceMicrocredits: videoTokens ? 0 : Math.round(tier.costInputTokenPrice * 1_000_000),
@@ -318,6 +327,7 @@ export function priceTierPayloadFromForm(capability: ModelCapabilityChoice, tier
             cacheWriteTokenPriceMicrocredits: videoTokens ? 0 : Math.round((tier.costCacheWriteTokenPrice || 0) * 1_000_000),
             referenceVideoUnitPriceMicrocredits: capability === "video" && tier.billingMode === "per_second" ? Math.round((tier.costReferenceVideoUnitPrice || 0) * 1_000_000) : 0,
             referenceVideoOutputTokenPriceMicrocredits: videoTokens ? Math.round((tier.costReferenceVideoOutputTokenPrice || 0) * 1_000_000) : 0,
+            referenceImageUnitPriceMicrocredits: capability === "video" && tier.billingMode === "per_second" ? Math.round((tier.costReferenceImageUnitPrice || 0) * 1_000_000) : 0,
         },
         priceConfigured: tier.priceConfigured !== false,
         enabled: tier.enabled !== false,
@@ -328,5 +338,6 @@ export function priceTierAmountsComplete(capability: ModelCapabilityChoice | und
     if (tier.billingMode === "image_usage") return capability === "image" && validImagePricingForm(tier.imagePricing);
     const prices = tier.billingMode !== "token" ? [tier.unitPrice] : capability === "video" ? [tier.outputTokenPrice] : [tier.inputTokenPrice, tier.outputTokenPrice, tier.cachedTokenPrice, tier.cacheWriteTokenPrice];
     if (capability === "video" && referenceVideoBilling && tier.billingMode !== "fixed_request") prices.push(tier.billingMode === "token" ? tier.referenceVideoOutputTokenPrice : tier.referenceVideoUnitPrice);
+    if (capability === "video" && tier.billingMode === "per_second") prices.push(tier.referenceImageUnitPrice);
     return prices.every((price) => typeof price === "number" && Number.isFinite(price) && price >= 0 && price <= 1_000_000);
 }

@@ -19,6 +19,7 @@ export function modelPriceFields(tier: ChannelModelPriceTier, capability: Channe
             return [
                 { key: "unitPriceMicrocredits" as const, label: "基础", unit: "秒" },
                 { key: "referenceVideoUnitPriceMicrocredits" as const, label: "带参考视频", unit: "秒" },
+                { key: "referenceImageUnitPriceMicrocredits" as const, label: "参考图", unit: "张" },
             ];
         if (tier.billingMode === "token")
             return [
@@ -26,6 +27,11 @@ export function modelPriceFields(tier: ChannelModelPriceTier, capability: Channe
                 { key: "referenceVideoOutputTokenPriceMicrocredits" as const, label: "带参考视频", unit: "百万视频 Token" },
             ];
     }
+    if (capability === "video" && tier.billingMode === "per_second")
+        return [
+            { key: "unitPriceMicrocredits" as const, label: "", unit: "秒" },
+            { key: "referenceImageUnitPriceMicrocredits" as const, label: "参考图", unit: "张" },
+        ];
     if (tier.billingMode !== "token") return [{ key: "unitPriceMicrocredits" as const, label: "", unit: tier.billingMode === "per_second" ? "秒" : "次" }];
     if (capability === "video") return [{ key: "outputTokenPriceMicrocredits" as const, label: "视频", unit: "百万视频 Token" }];
     return [
@@ -56,7 +62,7 @@ export function previewModelRepricing(items: ChannelModel[], markupPercent: numb
                 if (!tier.id || !tier.priceConfigured || !tier.costPricing?.configured) throw new Error(`${name}：请先保存完整的规格成本价和销售价配置`);
                 const next = { ...tier };
                 for (const { key } of modelPriceFields(tier, item.capability, item.referenceVideoBilling)) {
-                    const cost = tier.costPricing[key] ?? (key.startsWith("referenceVideo") ? 0 : undefined);
+                    const cost = tier.costPricing[key] ?? (key.startsWith("referenceVideo") || key === "referenceImageUnitPriceMicrocredits" ? 0 : undefined);
                     if (!validPrice(cost) || cost > 1_000_000_000_000) throw new Error(`${name}：成本价无效`);
                     // Round once at the selected credit precision, with exact half-up ties.
                     const numerator = BigInt(cost) * multiplier;
@@ -104,7 +110,7 @@ export function modelRepriceRows(items: ChannelModel[]): ModelRepriceRow[] {
                     model,
                     tier,
                     field,
-                    sale: tier.priceConfigured ? saleInputValue(tier[field.key] ?? (field.key.startsWith("referenceVideo") ? 0 : undefined)) : null,
+                    sale: tier.priceConfigured ? saleInputValue(tier[field.key] ?? (field.key.startsWith("referenceVideo") || field.key === "referenceImageUnitPriceMicrocredits" ? 0 : undefined)) : null,
                     manual: false,
                 })),
             ),
@@ -124,7 +130,7 @@ export function modelRepricePayload(items: ChannelModel[], rows: ModelRepriceRow
                 if (!tier.id || !tier.priceConfigured || !tier.costPricing?.configured) throw new Error(`${item.displayName || item.modelKey}：请先配置规格成本价和销售价`);
                 const prices: ChannelModelRepriceInput["priceTiers"][number]["prices"] = {};
                 for (const { key } of modelPriceFields(tier, item.capability, item.referenceVideoBilling)) {
-                    const cost = tier.costPricing[key] ?? (key.startsWith("referenceVideo") ? 0 : undefined);
+                    const cost = tier.costPricing[key] ?? (key.startsWith("referenceVideo") || key === "referenceImageUnitPriceMicrocredits" ? 0 : undefined);
                     if (!validPrice(cost) || cost > 1_000_000_000_000) throw new Error(`${item.displayName || item.modelKey}：成本价无效`);
                     const sale = parseSaleInput(byKey.get(`${tier.id}:${key}`)?.sale ?? null);
                     if (tier.billingMode === "token" && sale > 1_000_000_000_000) throw new Error("Token 售价不能超过 1,000,000 积分");

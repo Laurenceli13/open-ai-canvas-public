@@ -67,8 +67,10 @@ type ChannelModelPriceTierRequest struct {
 	// 带参考视频的价格，仅在模型开启参考视频计费时使用：按秒档用 Unit，Token 档用 OutputToken。
 	ReferenceVideoUnitPriceMicrocredits        int64 `json:"referenceVideoUnitPriceMicrocredits"`
 	ReferenceVideoOutputTokenPriceMicrocredits int64 `json:"referenceVideoOutputTokenPriceMicrocredits"`
-	PriceConfigured                            bool  `json:"priceConfigured"`
-	Enabled                                    *bool `json:"enabled"`
+	// 视频按秒档的每张参考图片固定售价；0 表示不额外收费。
+	ReferenceImageUnitPriceMicrocredits int64 `json:"referenceImageUnitPriceMicrocredits"`
+	PriceConfigured                     bool  `json:"priceConfigured"`
+	Enabled                             *bool `json:"enabled"`
 }
 
 // AdminChannelModelFetchResult 是管理员从上游拉目录后的汇总：models 为去重后的标识，added 为本次新建条数。
@@ -311,6 +313,9 @@ func (s *Service) SaveAdminChannelModel(actor *model.User, channelID string, id 
 		item.ReferenceVideoBilling = false
 	}
 	if err := validateReferenceVideoTierPrices(item.ReferenceVideoBilling, tiers); err != nil {
+		return nil, err
+	}
+	if err := validateReferenceImageTierPrices(tiers); err != nil {
 		return nil, err
 	}
 	if err := validateChannelModelTierCapabilities(tiers, item.CapabilityConfigJSON, capability, string(protocol)); err != nil {

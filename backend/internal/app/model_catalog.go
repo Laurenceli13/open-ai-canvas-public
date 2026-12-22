@@ -115,6 +115,8 @@ type PublicChannelModelPriceTier struct {
 	// 带参考视频的价格只在模型开启参考视频计费时发布，否则为 0。
 	ReferenceVideoUnitPriceMicrocredits        int64 `json:"referenceVideoUnitPriceMicrocredits"`
 	ReferenceVideoOutputTokenPriceMicrocredits int64 `json:"referenceVideoOutputTokenPriceMicrocredits"`
+	// 视频按秒档的每张参考图片固定加价，已按当前分组换算为实扣微积分。
+	ReferenceImageUnitPriceMicrocredits int64 `json:"referenceImageUnitPriceMicrocredits"`
 }
 
 // ModelCatalog 的创作端目录以系统渠道模型为底座；管理员为同模型配置逻辑线路后，
@@ -328,6 +330,9 @@ func (s *Service) sanitizeChannelModel(cm *model.ChannelModel) (PublicChannelMod
 			publicTiers[len(publicTiers)-1].ReferenceVideoUnitPriceMicrocredits = tier.ReferenceVideoUnitPriceMicrocredits
 			publicTiers[len(publicTiers)-1].ReferenceVideoOutputTokenPriceMicrocredits = tier.ReferenceVideoOutputTokenPriceMicrocredits
 		}
+		if cm.Capability == "video" && tier.BillingMode == "per_second" {
+			publicTiers[len(publicTiers)-1].ReferenceImageUnitPriceMicrocredits = tier.ReferenceImageUnitPriceMicrocredits
+		}
 	}
 
 	// 展示价格和 Available 必须从同一批有效档位派生，不能回退旧标量价格制造“可用”假象。
@@ -384,7 +389,8 @@ func (s *Service) applyGroupCatalogPricing(policy CreditPolicy, access *userGrou
 		pricing, prices, err := groupTierPricesWithPolicy(policy, access, cm, &model.ChannelModelPriceTier{
 			UnitPriceMicrocredits: tier.UnitPriceMicrocredits, InputTokenPriceMicrocredits: tier.InputTokenPriceMicrocredits,
 			OutputTokenPriceMicrocredits: tier.OutputTokenPriceMicrocredits, CachedTokenPriceMicrocredits: tier.CachedTokenPriceMicrocredits,
-			CacheWriteTokenPriceMicrocredits: tier.CacheWriteTokenPriceMicrocredits,
+			CacheWriteTokenPriceMicrocredits:    tier.CacheWriteTokenPriceMicrocredits,
+			ReferenceImageUnitPriceMicrocredits: tier.ReferenceImageUnitPriceMicrocredits,
 		}, cm.ModelKey)
 		if err != nil {
 			return err
@@ -411,6 +417,7 @@ func (s *Service) applyGroupCatalogPricing(policy CreditPolicy, access *userGrou
 		}
 		tier.ReferenceVideoUnitPriceMicrocredits = effectiveCatalogPrice(referencePrices.Unit, pricing.MultiplierBPS)
 		tier.ReferenceVideoOutputTokenPriceMicrocredits = effectiveCatalogPrice(referencePrices.Output, pricing.MultiplierBPS)
+		tier.ReferenceImageUnitPriceMicrocredits = effectiveCatalogPrice(prices.ReferenceImage, pricing.MultiplierBPS)
 		tier.UnitPriceMicrocredits = effectiveCatalogPrice(prices.Unit, pricing.MultiplierBPS)
 		tier.InputTokenPriceMicrocredits = effectiveCatalogPrice(prices.Input, pricing.MultiplierBPS)
 		tier.OutputTokenPriceMicrocredits = effectiveCatalogPrice(prices.Output, pricing.MultiplierBPS)

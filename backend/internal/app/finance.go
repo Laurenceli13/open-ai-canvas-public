@@ -729,6 +729,10 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 		tokenEstimate = referenceVideoBillingEstimate(item, capability, tokenEstimate)
 	}
 	referenceBilled := references.Count > 0 && item.ReferenceVideoBilling && (tier.BillingMode == "per_second" || tier.BillingMode == "token")
+	referenceImageCount := int64(0)
+	if capability == "video" && tier.BillingMode == "per_second" && len(intents) > 0 {
+		referenceImageCount = int64(max(0, intents[0].Inputs["image"]))
+	}
 	referenceMillis := int64(0)
 	if references.RecordedKnown {
 		referenceMillis = references.RecordedMillis
@@ -831,6 +835,20 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 	if err != nil {
 		return nil, err
 	}
+	referenceImageUnitPrice := int64(0)
+	if tier.BillingMode == "per_second" && capability == "video" {
+		referenceImageUnitPrice = prices.ReferenceImage
+		if referenceImageCount > 0 && referenceImageUnitPrice > 0 {
+			referenceImageAmount, amountErr := creditAmount(referenceImageUnitPrice, referenceImageCount, multiplierBPS)
+			if amountErr != nil {
+				return nil, amountErr
+			}
+			if referenceImageAmount > math.MaxInt64-amount {
+				return nil, BadAuthRequest("参考图片加价导致积分金额溢出")
+			}
+			amount += referenceImageAmount
+		}
+	}
 	var videoFormulaTokens int64
 	if tier.BillingMode == "token" && tokenEstimate.Video != nil {
 		videoFormulaTokens = tokenEstimate.Video.FormulaTokens
@@ -844,11 +862,13 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 		ReservedAmountMicrocredits: amount, InputTokenPriceMicrocredits: prices.Input,
 		OutputTokenPriceMicrocredits: prices.Output, CachedTokenPriceMicrocredits: prices.Cached, CacheWriteTokenPriceMicrocredits: prices.CacheWrite,
 		UserGroup: pricing.GroupCode, PriceCurrency: pricing.Currency, CurrencyRateMicrocredits: pricing.RateMicrocredits,
-		VideoFormulaTokens:   videoFormulaTokens,
-		ReferenceVideoCount:  references.Count,
-		ReferenceVideoMillis: referenceMillis,
-		ReferenceVideoBilled: referenceBilled,
-		Status:               model.BillingStatusReserved,
+		VideoFormulaTokens:                  videoFormulaTokens,
+		ReferenceVideoCount:                 references.Count,
+		ReferenceVideoMillis:                referenceMillis,
+		ReferenceVideoBilled:                referenceBilled,
+		ReferenceImageCount:                 referenceImageCount,
+		ReferenceImageUnitPriceMicrocredits: referenceImageUnitPrice,
+		Status:                              model.BillingStatusReserved,
 	}
 	if order.TokenPriceRulesJSON, err = model.EncodeBillingTokenPriceRules(tokenRules); err != nil {
 		return nil, err
@@ -900,7 +920,7 @@ func tokenPriceRuleSnapshot(pricing groupPricing, capability string, tier *model
 
 // tierCreditPrices 是换算为微积分后的价格档单价。
 type tierCreditPrices struct {
-	Unit, Input, Output, Cached, CacheWrite int64
+	Unit, Input, Output, Cached, CacheWrite, ReferenceImage int64
 }
 
 // groupTierPrices 把价格档按模型计价货币和用户分组换算成微积分，并合成全局积分策略倍率与分组倍率。
@@ -933,6 +953,7 @@ func groupTierPricesWithPolicy(policy CreditPolicy, access *userGroupAccess, ite
 		{tier.OutputTokenPriceMicrocredits, &prices.Output},
 		{tier.CachedTokenPriceMicrocredits, &prices.Cached},
 		{tier.CacheWriteTokenPriceMicrocredits, &prices.CacheWrite},
+		{tier.ReferenceImageUnitPriceMicrocredits, &prices.ReferenceImage},
 	} {
 		converted, convertErr := pricing.convertPrice(pair.source)
 		if convertErr != nil {

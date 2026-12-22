@@ -134,6 +134,9 @@ func (s *Service) applyChannelModelReprice(items []model.ChannelModel, selected 
 		if err := validateReferenceVideoTierPrices(item.ReferenceVideoBilling, item.PriceTiers); err != nil {
 			return 0, BadAuthRequest(fmt.Sprintf("模型 %s：%s；本次未修改任何价格", item.ModelKey, err.Error()))
 		}
+		if err := validateReferenceImageTierPrices(item.PriceTiers); err != nil {
+			return 0, BadAuthRequest(fmt.Sprintf("模型 %s：%s；本次未修改任何价格", item.ModelKey, err.Error()))
+		}
 		s.applyChannelModelPriceTierSummary(&item, item.PriceTiers)
 		updates = append(updates, item)
 	}
@@ -179,11 +182,26 @@ func applyChannelModelTierPrices(tier *model.ChannelModelPriceTier, capability s
 			fields["referenceVideoOutputTokenPriceMicrocredits"] = &tier.ReferenceVideoOutputTokenPriceMicrocredits
 		}
 	}
-	if len(prices) != len(fields) {
+	remaining := make(map[string]*int64, len(prices))
+	for key, value := range prices {
+		remaining[key] = value
+	}
+	if capability == "video" && tier.BillingMode == "per_second" {
+		if value, exists := remaining["referenceImageUnitPriceMicrocredits"]; exists {
+			if value == nil || *value < 0 || *value > 9_007_199_254_740_991 {
+				return BadAuthRequest("参考图片固定加价无效")
+			}
+			tier.ReferenceImageUnitPriceMicrocredits = *value
+			delete(remaining, "referenceImageUnitPriceMicrocredits")
+		}
+	} else if _, exists := remaining["referenceImageUnitPriceMicrocredits"]; exists {
+		return BadAuthRequest("参考图片固定加价仅适用于视频按秒价格档")
+	}
+	if len(remaining) != len(fields) {
 		return BadAuthRequest("必须提交当前计费方式的全部销售价，且不能包含其他字段")
 	}
 	for key, target := range fields {
-		value, exists := prices[key]
+		value, exists := remaining[key]
 		if !exists || value == nil || *value < 0 || *value > 9_007_199_254_740_991 {
 			return BadAuthRequest("销售价缺失或超出有效范围")
 		}
@@ -195,5 +213,6 @@ func applyChannelModelTierPrices(tier *model.ChannelModelPriceTier, capability s
 		CachedTokenPriceMicrocredits: tier.CachedTokenPriceMicrocredits, CacheWriteTokenPriceMicrocredits: tier.CacheWriteTokenPriceMicrocredits,
 		ReferenceVideoUnitPriceMicrocredits:        tier.ReferenceVideoUnitPriceMicrocredits,
 		ReferenceVideoOutputTokenPriceMicrocredits: tier.ReferenceVideoOutputTokenPriceMicrocredits,
+		ReferenceImageUnitPriceMicrocredits:        tier.ReferenceImageUnitPriceMicrocredits,
 	})
 }

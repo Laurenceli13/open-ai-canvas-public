@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## v1.9.13 - 2026-12-23
+
+### APIMart 图片与 Midjourney 协议
+
+- 新增 `apimart-image` 协议，覆盖 Gemini Nano Banana 2.1/3、Grok Imagine Image 2.0/Quality、Kling V4 Image 与 Seedream 5.0 Flash/Lite、5.5，按官方参数映射画幅、分辨率、质量、张数、参考图、输出格式、图层拆分和系列组图。
+- 新增 `apimart-midjourney` 协议，使用 `/v1/midjourney/generations` 与统一任务查询；支持版本、队列、质量、Niji、Draft、HD 等参数，Niji 版本会归一为官方 `version + niji: true` 请求。
+- Seedream 5.5 的 4K 按画幅转换为官方精确像素并省略 `resolution`，4K 与图层拆分互斥；Midjourney 首期只允许单次提交，避免 `repeat` 多任务少计费。
+- 图片用量计费支持按实际输入张数与输出张数结算；修复 Kling 系列组图预授权数量不足，以及 3K、8K 图片档位无法生成尺寸预设的问题。
+
+### APIMart 视频协议与参考素材计费
+
+- 升级 `apimart-video` 至 `1.1.0`，补齐 Seedance 2.5/2.5 Flash/2.6 Flash、Kling 2.6/3.0 Turbo、HappyWan/Prime、Wan 3.0/Prime 与 Grok Imagine Video 1.5 的模型参数和请求字段映射。
+- 修复 Grok 官方模型与 Ext 的字段差异、Kling 2.6 的 `std/pro` 与音频规则、Seedance 2.5 样片成片参数，以及嵌套 `data.result.videos[].url[]` 结果解析。
+- 视频按秒价格档新增每张参考图片固定加价，用于 Grok 官方参考图计费；支持成本快照、管理端配置、报价明细、换线与失败退款。Seedance、HappyWan 与 Wan 3.0 参考视频按各自官方口径计费；HappyWan Prime 参考视频与暂不完整的 `extend`/4K HDR 先不开放，避免免费或低价绕过。
+
+### 模型配置与价格
+
+- 按 APIMart 官方三档折扣中的中间档 `platinum` 换算成本，再按成本加 60% 利润、1 积分 = 0.01 元计算用户积分；图片按张数/分辨率，视频按秒数/分辨率，动态 Token 模型按官方预扣档配置。
+- 为本次新拉取的 10 个图片模型和 10 个视频模型补充默认能力预设、协议与价格配置，未配置的价格仍不会被当作免费使用。
+
 ## v1.9.12 - 2026-12-23
 
 ### 模型目录与多 Key 线路池

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"math"
+
 	"yingce/backend/internal/imagebilling"
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
@@ -15,10 +17,13 @@ func validateCreditCostPricing(capability, billingMode string, cost model.Credit
 			return BadAuthRequest(err.Error())
 		}
 	}
-	for _, price := range []int64{cost.UnitPriceMicrocredits, cost.InputTokenPriceMicrocredits, cost.OutputTokenPriceMicrocredits, cost.CachedTokenPriceMicrocredits, cost.CacheWriteTokenPriceMicrocredits, cost.ReferenceVideoUnitPriceMicrocredits, cost.ReferenceVideoOutputTokenPriceMicrocredits} {
+	for _, price := range []int64{cost.UnitPriceMicrocredits, cost.InputTokenPriceMicrocredits, cost.OutputTokenPriceMicrocredits, cost.CachedTokenPriceMicrocredits, cost.CacheWriteTokenPriceMicrocredits, cost.ReferenceVideoUnitPriceMicrocredits, cost.ReferenceVideoOutputTokenPriceMicrocredits, cost.ReferenceImageUnitPriceMicrocredits} {
 		if price < 0 || price > 1_000_000_000_000 {
 			return BadAuthRequest("积分成本价必须在 0 到 1000000 积分之间")
 		}
+	}
+	if cost.ReferenceImageUnitPriceMicrocredits != 0 && (capability != "video" || billingMode != "per_second") {
+		return BadAuthRequest("参考图片固定成本仅适用于视频模型的按秒价格档")
 	}
 	if !cost.Configured {
 		return nil
@@ -36,6 +41,7 @@ func snapshotCreditCost(order *model.BillingOrder, tier *model.ChannelModelPrice
 	order.CostPricing = tier.CostPricing
 	order.CostBillingMode = tier.BillingMode
 	order.CostQuantity = 1
+	order.CostReferenceImageCount = order.ReferenceImageCount
 	if tier.BillingMode == "per_second" {
 		order.CostQuantity = quantity
 	}
@@ -69,6 +75,16 @@ func billingCreditCost(order model.BillingOrder) (*int64, error) {
 		amount, err = imagebilling.Amount(cost.ImagePricing, order.ImageUsage, 10_000)
 	case "fixed_request", "per_second":
 		amount, err = creditAmount(cost.UnitPriceMicrocredits, order.CostQuantity, 10_000)
+		if err == nil && order.CostReferenceImageCount > 0 && cost.ReferenceImageUnitPriceMicrocredits > 0 {
+			var referenceAmount int64
+			referenceAmount, err = creditAmount(cost.ReferenceImageUnitPriceMicrocredits, order.CostReferenceImageCount, 10_000)
+			if err == nil {
+				if referenceAmount > math.MaxInt64-amount {
+					return nil, BadAuthRequest("参考图片成本金额溢出")
+				}
+				amount += referenceAmount
+			}
+		}
 	case "token":
 		input, output, cached, cacheWrite := order.InputTokens, order.OutputTokens, order.CachedTokens, order.CacheWriteTokens
 		if !order.UsageAvailable {

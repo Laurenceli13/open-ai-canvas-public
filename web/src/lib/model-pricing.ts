@@ -27,8 +27,11 @@ export function requestCreditCost(options: { channelMode: string; modelCosts?: M
         const first = tiers[0];
         if (!first || first.billingMode === "token" || first.billingMode === "image_usage") return null;
         // 同一精确规格可能来自多个逻辑路由；只有价格一致时才可在客户端安全展示。
-        if (tiers.some((tier) => tier.billingMode !== first.billingMode || tier.unitPriceMicrocredits !== first.unitPriceMicrocredits)) return null;
-        return creditAmount(first.billingMode, first.unitPriceMicrocredits, options.count, options.seconds);
+        if (tiers.some((tier) => tier.billingMode !== first.billingMode || tier.unitPriceMicrocredits !== first.unitPriceMicrocredits || (tier.referenceImageUnitPriceMicrocredits || 0) !== (first.referenceImageUnitPriceMicrocredits || 0))) return null;
+        const amount = creditAmount(first.billingMode, first.unitPriceMicrocredits, options.count, options.seconds);
+        const referenceImages = (options.requirements?.input?.imageCount || 0) + (options.requirements?.input?.characterCount || 0);
+        const referenceImageFee = first.billingMode === "per_second" ? ((first.referenceImageUnitPriceMicrocredits || 0) * referenceImages) / 1_000_000 : 0;
+        return amount + referenceImageFee;
     }
     // Token 订单由服务端按请求体预授权并在 usage 返回后结算，前端不展示无依据的固定价格。
     if (cost.billingMode === "token" || cost.billingMode === "image_usage") return null;
@@ -63,6 +66,10 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
             .filter((value) => Number.isFinite(value) && value >= 0);
     const fixedRequestValues = unitPrices("fixed_request");
     const perSecondValues = unitPrices("per_second");
+    const referenceImageValues = tiers
+        .filter((tier) => tier.billingMode === "per_second")
+        .map((tier) => (tier.referenceImageUnitPriceMicrocredits || 0) / 1_000_000)
+        .filter((value) => Number.isFinite(value) && value > 0);
     // 分时与上下文规则也计入输出价区间，用户看到的是可能被收取的全部输出单价。
     const tokenTiers = tiers.filter((tier) => tier.billingMode === "token");
     const tokenValues = tokenTiers
@@ -74,6 +81,7 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
         [
             fixedRequestValues.length ? formatPriceRange(fixedRequestValues, "积分") : "",
             perSecondValues.length ? formatPriceRange(perSecondValues, "积分/秒") : "",
+            referenceImageValues.length ? `参考图 ${formatPriceRange(referenceImageValues, "积分/张")}` : "",
             tokenValues.length ? `${capability === "video" ? "" : "输出 "}${formatPriceRange(tokenValues, compactTokenUnit ? "/M Token" : capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}${timeBased ? " · 分时" : ""}` : "",
         ]
             .filter(Boolean)
@@ -106,6 +114,11 @@ export function modelQuoteDescription(quote: LogicalModelQuote) {
     const descriptions = [`${quote.estimated ? "预计" : "本次"}消耗 ${amount} 积分`];
     const breakdown = referenceVideoQuoteBreakdown(quote.referenceVideo);
     if (breakdown) descriptions.push(breakdown);
+    if (quote.referenceImage && quote.referenceImage.count > 0) {
+        const referenceAmount = (quote.referenceImage.amountMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
+        const referenceUnit = (quote.referenceImage.unitPriceMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
+        descriptions.push(`参考图片 ${quote.referenceImage.count} 张，另加 ${referenceAmount} 积分（${referenceUnit} 积分/张）`);
+    }
     const estimate = quote.videoTokenEstimate;
     if (estimate) {
         descriptions.push(`公式预估 ${estimate.formulaTokens.toLocaleString("zh-CN")} 视频 Token，平台额外预留 ${estimate.reservationMarginPercent}%（共 ${estimate.reservedTokens.toLocaleString("zh-CN")} Token）`);

@@ -2,9 +2,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "apimart-video",
   "name": "APIMart Video",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "APIMart / LinkfoAI",
-  "description": "APIMart 异步视频生成与任务查询协议。",
+  "description": "APIMart 异步视频生成与任务查询协议，覆盖 Seedance、Kling、HappyWan、Wan3、Grok 等模型族的参数映射。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -41,7 +41,7 @@
           "field": "apiKey"
         },
         "videoReferences": {
-          "layout": "image-urls",
+          "layout": "image-urls-or-roles",
           "token": "参考图{n}"
         },
         "parameters": [
@@ -102,11 +102,551 @@
             "description": "视频清晰度。"
           },
           {
+            "name": "generateAudio",
+            "type": "boolean",
+            "required": false,
+            "mapping": "generate_audio/audio",
+            "description": "是否生成带声音的视频；模型支持时映射为 generate_audio 或 audio。"
+          },
+          {
+            "name": "watermark",
+            "type": "boolean",
+            "required": false,
+            "mapping": "watermark",
+            "description": "是否添加水印。"
+          },
+          {
             "name": "providerOptions",
             "type": "object",
             "required": false,
             "mapping": "provider-specific fields",
-            "description": "APIMart 厂商扩展参数。"
+            "description": "APIMart 厂商扩展参数；支持 negative_prompt、output_format、omni_reference_task_type、generation_type、prompt_extend、return_last_frame、seed、web_search、tools 等。"
+          }
+        ],
+        "videoDrafts": {
+          "seedance-2.5": {
+            "resolution": "480p",
+            "finalResolutions": [
+              "1080p",
+              "4k"
+            ]
+          }
+        },
+        "validations": [
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$and": [
+                      {
+                        "$ref": "bindings.isKlingV26"
+                      },
+                      {
+                        "$ref": "request.generateAudio"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$lte": [
+                    {
+                      "$len": {
+                        "$ref": "request.images"
+                      }
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "Kling 2.6 的音频生成与尾帧不能同时启用，请关闭音频或只保留首帧"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$and": [
+                      {
+                        "$ref": "bindings.isNewSeedance"
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$ref": "bindings.operation"
+                          },
+                          "image_to_video"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$ref": "bindings.ratio"
+                    },
+                    "adaptive"
+                  ]
+                }
+              ]
+            },
+            "message": "Seedance 2.5/2.6 Flash 的首尾帧模式只支持 adaptive 画幅"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$and": [
+                      {
+                        "$ref": "bindings.isNewSeedance"
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$ref": "bindings.operation"
+                          },
+                          "image_to_video"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$lte": [
+                    {
+                      "$len": {
+                        "$ref": "request.images"
+                      }
+                    },
+                    2
+                  ]
+                }
+              ]
+            },
+            "message": "Seedance 2.5/2.6 Flash 的首尾帧模式最多发送首帧和尾帧两张图片"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$ref": "bindings.operation"
+                      },
+                      "extend"
+                    ]
+                  }
+                },
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$ref": "bindings.model"
+                      },
+                      [
+                        "seedance-2.5",
+                        "happywan",
+                        "happywan-prime"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            },
+            "message": "Seedance 2.5、HappyWan 与 HappyWan Prime 暂未开放 extend 模式"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$ref": "bindings.model"
+                      },
+                      "happywan-prime"
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "request.videos"
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "HappyWan Prime 暂不开放参考视频"
+          }
+        ],
+        "requestBindings": [
+          {
+            "name": "model",
+            "value": {
+              "$lower": {
+                "$trim": {
+                  "$ref": "request.model"
+                }
+              }
+            }
+          },
+          {
+            "name": "isRoleImages",
+            "value": {
+              "$in": [
+                {
+                  "$ref": "bindings.model"
+                },
+                [
+                  "grok-imagine-1.5-video-apimart",
+                  "grok-imagine-1.5-video-ext",
+                  "seedance-2-5-flash",
+                  "seedance-2-6-flash",
+                  "seedance-2.5",
+                  "happywan",
+                  "happywan-prime",
+                  "wan3.0-video",
+                  "wan3.0-video-prime"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "isSeedance",
+            "value": {
+              "$in": [
+                {
+                  "$ref": "bindings.model"
+                },
+                [
+                  "seedance-1-0-pro-fast",
+                  "seedance-1-0-pro-quality",
+                  "seedance-2.0-fast",
+                  "seedance-2.0-mini",
+                  "seedance-2-5-flash",
+                  "seedance-2-6-flash",
+                  "seedance-2.5"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "isNewSeedance",
+            "value": {
+              "$in": [
+                {
+                  "$ref": "bindings.model"
+                },
+                [
+                  "seedance-2-5-flash",
+                  "seedance-2-6-flash",
+                  "seedance-2.5"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "isKlingV26",
+            "value": {
+              "$eq": [
+                {
+                  "$ref": "bindings.model"
+                },
+                "kling-v2-6"
+              ]
+            }
+          },
+          {
+            "name": "isKling30",
+            "value": {
+              "$eq": [
+                {
+                  "$ref": "bindings.model"
+                },
+                "kling-3.0-turbo"
+              ]
+            }
+          },
+          {
+            "name": "isGrok",
+            "value": {
+              "$in": [
+                {
+                  "$ref": "bindings.model"
+                },
+                [
+                  "grok-imagine-video-1.5",
+                  "grok-imagine-1.5-video-apimart",
+                  "grok-imagine-1.5-video-ext"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "isHappyWan",
+            "value": {
+              "$in": [
+                {
+                  "$ref": "bindings.model"
+                },
+                [
+                  "happywan",
+                  "happywan-prime"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "isWan3",
+            "value": {
+              "$in": [
+                {
+                  "$ref": "bindings.model"
+                },
+                [
+                  "wan3.0-video",
+                  "wan3.0-video-prime"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "isSeedance25",
+            "value": {
+              "$eq": [
+                {
+                  "$ref": "bindings.model"
+                },
+                "seedance-2.5"
+              ]
+            }
+          },
+          {
+            "name": "draft",
+            "value": {
+              "$if": {
+                "condition": {
+                  "$ref": "bindings.isSeedance25"
+                },
+                "then": {
+                  "$ref": "request.videoDraft.create"
+                },
+                "else": null
+              }
+            }
+          },
+          {
+            "name": "draftTaskId",
+            "value": {
+              "$if": {
+                "condition": {
+                  "$ref": "bindings.isSeedance25"
+                },
+                "then": {
+                  "$ref": "request.videoDraft.taskId"
+                },
+                "else": null
+              }
+            }
+          },
+          {
+            "name": "isDraftFinalize",
+            "value": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$ref": "bindings.draftTaskId"
+                  }
+                },
+                0
+              ]
+            }
+          },
+          {
+            "name": "operation",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.operation"
+                },
+                "text_to_video"
+              ]
+            }
+          },
+          {
+            "name": "ratio",
+            "value": {
+              "$if": {
+                "condition": {
+                  "$ref": "bindings.isGrok"
+                },
+                "then": {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.aspectRatio"
+                    },
+                    "16:9"
+                  ]
+                },
+                "else": {
+                  "$if": {
+                    "condition": {
+                      "$or": [
+                        {
+                          "$ref": "bindings.isNewSeedance"
+                        },
+                        {
+                          "$ref": "bindings.isHappyWan"
+                        },
+                        {
+                          "$ref": "bindings.isWan3"
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.aspectRatio"
+                        },
+                        "adaptive"
+                      ]
+                    },
+                    "else": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.aspectRatio"
+                        },
+                        "16:9"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "klingMode",
+            "value": {
+              "$if": {
+                "condition": {
+                  "$or": [
+                    {
+                      "$ref": "request.generateAudio"
+                    },
+                    {
+                      "$gt": [
+                        {
+                          "$len": {
+                            "$ref": "request.images"
+                          }
+                        },
+                        1
+                      ]
+                    },
+                    {
+                      "$in": [
+                        {
+                          "$lower": {
+                            "$trim": {
+                              "$ref": "request.resolution"
+                            }
+                          }
+                        },
+                        [
+                          "1080p",
+                          "1080",
+                          "pro"
+                        ]
+                      ]
+                    }
+                  ]
+                },
+                "then": "pro",
+                "else": "std"
+              }
+            }
+          },
+          {
+            "name": "taskType",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.apimart-video.omni_reference_task_type"
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$eq": [
+                        {
+                          "$ref": "bindings.operation"
+                        },
+                        "extend"
+                      ]
+                    },
+                    "then": "extend",
+                    "else": {
+                      "$if": {
+                        "condition": {
+                          "$eq": [
+                            {
+                              "$ref": "bindings.operation"
+                            },
+                            "reference_to_video"
+                          ]
+                        },
+                        "then": "reference",
+                        "else": "auto"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "generationType",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.apimart-video.generation_type"
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$eq": [
+                        {
+                          "$ref": "bindings.operation"
+                        },
+                        "reference_to_video"
+                      ]
+                    },
+                    "then": "reference",
+                    "else": {
+                      "$if": {
+                        "condition": {
+                          "$eq": [
+                            {
+                              "$ref": "bindings.operation"
+                            },
+                            "image_to_video"
+                          ]
+                        },
+                        "then": "frame",
+                        "else": null
+                      }
+                    }
+                  }
+                }
+              ]
+            }
           }
         ],
         "create": {
@@ -120,79 +660,697 @@
                   "$ref": "request.model"
                 },
                 "prompt": {
-                  "$ref": "request.prompt"
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$gt": [
+                          {
+                            "$len": {
+                              "$ref": "bindings.draftTaskId"
+                            }
+                          },
+                          0
+                        ]
+                      },
+                      "then": null,
+                      "else": {
+                        "$ref": "request.prompt"
+                      }
+                    }
+                  }
                 },
                 "duration": {
                   "$omitEmpty": {
-                    "$ref": "request.duration"
+                    "$if": {
+                      "condition": {
+                        "$gt": [
+                          {
+                            "$len": {
+                              "$ref": "bindings.draftTaskId"
+                            }
+                          },
+                          0
+                        ]
+                      },
+                      "then": null,
+                      "else": {
+                        "$ref": "request.duration"
+                      }
+                    }
+                  }
+                },
+                "size": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$and": [
+                          {
+                            "$ref": "bindings.isRoleImages"
+                          },
+                          {
+                            "$not": {
+                              "$ref": "bindings.isDraftFinalize"
+                            }
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$ref": "bindings.ratio"
+                      },
+                      "else": null
+                    }
                   }
                 },
                 "aspect_ratio": {
                   "$omitEmpty": {
-                    "$ref": "request.aspectRatio"
+                    "$if": {
+                      "condition": {
+                        "$or": [
+                          {
+                            "$ref": "bindings.isRoleImages"
+                          },
+                          {
+                            "$ref": "bindings.isDraftFinalize"
+                          },
+                          {
+                            "$and": [
+                              {
+                                "$ref": "bindings.isKling30"
+                              },
+                              {
+                                "$eq": [
+                                  {
+                                    "$ref": "bindings.operation"
+                                  },
+                                  "image_to_video"
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "then": null,
+                      "else": {
+                        "$ref": "bindings.ratio"
+                      }
+                    }
                   }
                 },
                 "resolution": {
                   "$omitEmpty": {
-                    "$ref": "request.resolution"
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isKlingV26"
+                      },
+                      "then": null,
+                      "else": {
+                        "$ref": "request.resolution"
+                      }
+                    }
                   }
                 },
                 "image_urls": {
                   "$omitEmpty": {
-                    "$map": {
-                      "from": {
-                        "$sortByOrder": {
-                          "$ref": "request.images"
+                    "$if": {
+                      "condition": {
+                        "$or": [
+                          {
+                            "$ref": "bindings.isRoleImages"
+                          },
+                          {
+                            "$ref": "bindings.isKling30"
+                          },
+                          {
+                            "$ref": "bindings.isDraftFinalize"
+                          }
+                        ]
+                      },
+                      "then": null,
+                      "else": {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.images"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "$ref": "media.value"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "image_with_roles": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$and": [
+                          {
+                            "$ref": "bindings.isRoleImages"
+                          },
+                          {
+                            "$not": {
+                              "$ref": "bindings.isDraftFinalize"
+                            }
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.images"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "url": {
+                              "$ref": "media.value"
+                            },
+                            "role": {
+                              "$if": {
+                                "condition": {
+                                  "$in": [
+                                    {
+                                      "$ref": "media.role"
+                                    },
+                                    [
+                                      "first_frame",
+                                      "last_frame",
+                                      "reference_image"
+                                    ]
+                                  ]
+                                },
+                                "then": {
+                                  "$ref": "media.role"
+                                },
+                                "else": {
+                                  "$if": {
+                                    "condition": {
+                                      "$eq": [
+                                        {
+                                          "$ref": "request.operation"
+                                        },
+                                        "image_to_video"
+                                      ]
+                                    },
+                                    "then": {
+                                      "$if": {
+                                        "condition": {
+                                          "$eq": [
+                                            {
+                                              "$ref": "mediaIndex"
+                                            },
+                                            0
+                                          ]
+                                        },
+                                        "then": "first_frame",
+                                        "else": {
+                                          "$if": {
+                                            "condition": {
+                                              "$eq": [
+                                                {
+                                                  "$ref": "mediaIndex"
+                                                },
+                                                1
+                                              ]
+                                            },
+                                            "then": "last_frame",
+                                            "else": "reference_image"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "else": "reference_image"
+                                  }
+                                }
+                              }
+                            }
+                          }
                         }
                       },
-                      "as": "media",
-                      "in": {
-                        "$ref": "media.value"
-                      }
+                      "else": null
+                    }
+                  }
+                },
+                "first_frame_image": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isKling30"
+                      },
+                      "then": {
+                        "$coalesce": [
+                          {
+                            "$first": {
+                              "$map": {
+                                "from": {
+                                  "$filter": {
+                                    "from": {
+                                      "$sortByOrder": {
+                                        "$ref": "request.images"
+                                      }
+                                    },
+                                    "as": "media",
+                                    "where": {
+                                      "$eq": [
+                                        {
+                                          "$ref": "media.role"
+                                        },
+                                        "first_frame"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "as": "media",
+                                "in": {
+                                  "$ref": "media.value"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "$first": {
+                              "$map": {
+                                "from": {
+                                  "$sortByOrder": {
+                                    "$ref": "request.images"
+                                  }
+                                },
+                                "as": "media",
+                                "in": {
+                                  "$ref": "media.value"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "else": null
                     }
                   }
                 },
                 "video_urls": {
                   "$omitEmpty": {
-                    "$map": {
-                      "from": {
-                        "$sortByOrder": {
-                          "$ref": "request.videos"
-                        }
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isDraftFinalize"
                       },
-                      "as": "media",
-                      "in": {
-                        "$ref": "media.value"
+                      "then": null,
+                      "else": {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.videos"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "$ref": "media.value"
+                          }
+                        }
                       }
                     }
                   }
                 },
                 "audio_urls": {
                   "$omitEmpty": {
-                    "$map": {
-                      "from": {
-                        "$sortByOrder": {
-                          "$ref": "request.audios"
-                        }
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isDraftFinalize"
                       },
-                      "as": "media",
-                      "in": {
-                        "$ref": "media.value"
+                      "then": null,
+                      "else": {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.audios"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "$ref": "media.value"
+                          }
+                        }
                       }
                     }
                   }
                 }
               },
               {
-                "$coalesce": [
-                  {
-                    "$ref": "request.providerOptions.apimart-video.body"
-                  },
-                  {
-                    "$ref": "request.providerOptions.apimart-video.extra_body"
-                  },
-                  {}
-                ]
+                "generate_audio": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$and": [
+                          {
+                            "$ref": "bindings.isNewSeedance"
+                          },
+                          {
+                            "$eq": [
+                              {
+                                "$len": {
+                                  "$ref": "bindings.draftTaskId"
+                                }
+                              },
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$ref": "request.generateAudio"
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "audio": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$and": [
+                          {
+                            "$not": {
+                              "$ref": "bindings.isDraftFinalize"
+                            }
+                          },
+                          {
+                            "$or": [
+                              {
+                                "$ref": "bindings.isHappyWan"
+                              },
+                              {
+                                "$ref": "bindings.isWan3"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$ref": "request.generateAudio"
+                      },
+                      "else": {
+                        "$if": {
+                          "condition": {
+                            "$and": [
+                              {
+                                "$ref": "bindings.isKlingV26"
+                              },
+                              {
+                                "$eq": [
+                                  {
+                                    "$ref": "bindings.klingMode"
+                                  },
+                                  "pro"
+                                ]
+                              }
+                            ]
+                          },
+                          "then": {
+                            "$if": {
+                              "condition": {
+                                "$ref": "request.generateAudio"
+                              },
+                              "then": true,
+                              "else": null
+                            }
+                          },
+                          "else": null
+                        }
+                      }
+                    }
+                  }
+                },
+                "mode": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isKlingV26"
+                      },
+                      "then": {
+                        "$ref": "bindings.klingMode"
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "watermark": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$and": [
+                          {
+                            "$ref": "request.watermark"
+                          },
+                          {
+                            "$or": [
+                              {
+                                "$ref": "bindings.isNewSeedance"
+                              },
+                              {
+                                "$ref": "bindings.isKlingV26"
+                              },
+                              {
+                                "$ref": "bindings.isKling30"
+                              },
+                              {
+                                "$ref": "bindings.isHappyWan"
+                              },
+                              {
+                                "$ref": "bindings.isWan3"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "then": true,
+                      "else": null
+                    }
+                  }
+                },
+                "negative_prompt": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isKlingV26"
+                      },
+                      "then": {
+                        "$ref": "request.providerOptions.apimart-video.negative_prompt"
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "output_format": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isNewSeedance"
+                      },
+                      "then": {
+                        "$ref": "request.providerOptions.apimart-video.output_format"
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "omni_reference_task_type": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$and": [
+                          {
+                            "$not": {
+                              "$ref": "bindings.isDraftFinalize"
+                            }
+                          },
+                          {
+                            "$or": [
+                              {
+                                "$ref": "bindings.isNewSeedance"
+                              },
+                              {
+                                "$ref": "bindings.isHappyWan"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$if": {
+                          "condition": {
+                            "$ne": [
+                              {
+                                "$ref": "bindings.taskType"
+                              },
+                              "auto"
+                            ]
+                          },
+                          "then": {
+                            "$ref": "bindings.taskType"
+                          },
+                          "else": null
+                        }
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "generation_type": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$and": [
+                          {
+                            "$not": {
+                              "$ref": "bindings.isDraftFinalize"
+                            }
+                          },
+                          {
+                            "$or": [
+                              {
+                                "$ref": "bindings.isHappyWan"
+                              },
+                              {
+                                "$ref": "bindings.isWan3"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$ref": "bindings.generationType"
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "prompt_extend": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isWan3"
+                      },
+                      "then": {
+                        "$ref": "request.providerOptions.apimart-video.prompt_extend"
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "return_last_frame": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$or": [
+                          {
+                            "$ref": "bindings.isNewSeedance"
+                          },
+                          {
+                            "$ref": "bindings.isHappyWan"
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$ref": "request.providerOptions.apimart-video.return_last_frame"
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "draft": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$and": [
+                          {
+                            "$ref": "bindings.isSeedance25"
+                          },
+                          {
+                            "$eq": [
+                              {
+                                "$len": {
+                                  "$ref": "bindings.draftTaskId"
+                                }
+                              },
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "then": {
+                        "$if": {
+                          "condition": {
+                            "$ref": "bindings.draft"
+                          },
+                          "then": true,
+                          "else": null
+                        }
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "draft_task_id": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isSeedance25"
+                      },
+                      "then": {
+                        "$ref": "bindings.draftTaskId"
+                      },
+                      "else": null
+                    }
+                  }
+                },
+                "web_search": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isDraftFinalize"
+                      },
+                      "then": null,
+                      "else": {
+                        "$ref": "request.providerOptions.apimart-video.web_search"
+                      }
+                    }
+                  }
+                },
+                "tools": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isDraftFinalize"
+                      },
+                      "then": null,
+                      "else": {
+                        "$ref": "request.providerOptions.apimart-video.tools"
+                      }
+                    }
+                  }
+                },
+                "seed": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.isDraftFinalize"
+                      },
+                      "then": null,
+                      "else": {
+                        "$ref": "request.providerOptions.apimart-video.seed"
+                      }
+                    }
+                  }
+                },
+                "nsfw_check": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-video.nsfw_check"
+                  }
+                }
               }
             ]
           }
@@ -243,29 +1401,68 @@
             ]
           },
           "videos": {
-            "$coalesce": [
-              {
-                "$ref": "response.data.result"
+            "$if": {
+              "condition": {
+                "$gt": [
+                  {
+                    "$len": {
+                      "$ref": "response.data.result.videos"
+                    }
+                  },
+                  0
+                ]
               },
-              {
-                "$ref": "response.data.video_url"
+              "then": {
+                "$map": {
+                  "from": {
+                    "$ref": "response.data.result.videos"
+                  },
+                  "as": "item",
+                  "in": {
+                    "url": {
+                      "$coalesce": [
+                        {
+                          "$first": {
+                            "$ref": "item.url"
+                          }
+                        },
+                        {
+                          "$ref": "item.video_url"
+                        },
+                        {
+                          "$ref": "item.url"
+                        }
+                      ]
+                    }
+                  }
+                }
               },
-              {
-                "$ref": "response.data.videoUrl"
-              },
-              {
-                "$ref": "response.data.output_url"
-              },
-              {
-                "$ref": "response.data.outputUrl"
-              },
-              {
-                "$ref": "response.video_url"
-              },
-              {
-                "$ref": "response.videoUrl"
+              "else": {
+                "$coalesce": [
+                  {
+                    "$ref": "response.data.result"
+                  },
+                  {
+                    "$ref": "response.data.video_url"
+                  },
+                  {
+                    "$ref": "response.data.videoUrl"
+                  },
+                  {
+                    "$ref": "response.data.output_url"
+                  },
+                  {
+                    "$ref": "response.data.outputUrl"
+                  },
+                  {
+                    "$ref": "response.video_url"
+                  },
+                  {
+                    "$ref": "response.videoUrl"
+                  }
+                ]
               }
-            ]
+            }
           },
           "progress": {
             "$ref": "response.data.progress"
@@ -283,5 +1480,5 @@
       }
     ]
   },
-  "documentation": "# APIMart Video\n\nAPIMart 异步视频协议，支持云端视频生成和任务查询。\n\n创建任务使用 `POST /v1/videos/generations`，查询使用 `GET /v1/tasks/{taskId}?language=zh`。插件会把参考图片、参考视频、参考音频、时长、画幅和清晰度映射到上游 JSON，并将最终视频临时地址交给宿主下载持久化。\n\n---\n\n# APIMart 视频接口\n\n## 身份\n\n- 插件 ID：`apimart-video`\n- Provider ID：`apimart-video`\n- 能力：`video`\n- 默认 Base URL：`https://api.apimart.ai`\n- 鉴权：`Authorization: Bearer <API Key>`\n\n## 参数\n\n| 参数 | 上游字段 | 说明 |\n| --- | --- | --- |\n| `model` | `model` | 上游模型 ID。 |\n| `prompt` | `prompt` | 视频提示词。 |\n| `images` | `image_urls` | 按 order 排序的参考图片 URL。 |\n| `videos` | `video_urls` | 按 order 排序的参考视频 URL。 |\n| `audios` | `audio_urls` | 按 order 排序的参考音频 URL。 |\n| `duration` | `duration` | 视频秒数。 |\n| `aspectRatio` | `aspect_ratio` | 画幅比例。 |\n| `resolution` | `resolution` | 清晰度档位。 |\n\n`providerOptions.apimart-video.body` 和 `providerOptions.apimart-video.extra_body` 可以补充上游厂商字段。\n\n## 异步任务\n\n创建响应中的 `data.0.task_id`、`data.task_id` 或 `data.id` 作为任务 ID。轮询状态读取 `data.status`，成功视频读取 `data.result`、`data.video_url` 或 `data.output_url`。\n\n插件把媒体地址标记为临时结果，宿主会在任务完成前下载并持久化，避免依赖上游短期 URL。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"apimart-video\",\n  \"name\": \"APIMart Video\",\n  \"version\": \"1.0.1\",\n  \"author\": \"APIMart / LinkfoAI\",\n  \"description\": \"APIMart 异步视频生成与任务查询协议。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"apimart-video\",\n        \"label\": \"APIMart Video\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.apimart.ai\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"videoReferences\": {\n          \"layout\": \"image-urls\",\n          \"token\": \"参考图{n}\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"APIMart 视频模型 ID。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt/content/input\",\n            \"description\": \"视频提示词。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"reference images\",\n            \"description\": \"首帧、尾帧或角色参考图。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"reference videos\",\n            \"description\": \"参考视频。\"\n          },\n          {\n            \"name\": \"audios\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"reference audios\",\n            \"description\": \"参考音频。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"seconds/duration\",\n            \"description\": \"视频时长秒数。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"aspect_ratio/ratio/size\",\n            \"description\": \"视频画幅。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"resolution/size\",\n            \"description\": \"视频清晰度。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"provider-specific fields\",\n            \"description\": \"APIMart 厂商扩展参数。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/videos/generations\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"$merge\": [\n              {\n                \"model\": {\n                  \"$ref\": \"request.model\"\n                },\n                \"prompt\": {\n                  \"$ref\": \"request.prompt\"\n                },\n                \"duration\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.duration\"\n                  }\n                },\n                \"aspect_ratio\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.aspectRatio\"\n                  }\n                },\n                \"resolution\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.resolution\"\n                  }\n                },\n                \"image_urls\": {\n                  \"$omitEmpty\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$sortByOrder\": {\n                          \"$ref\": \"request.images\"\n                        }\n                      },\n                      \"as\": \"media\",\n                      \"in\": {\n                        \"$ref\": \"media.value\"\n                      }\n                    }\n                  }\n                },\n                \"video_urls\": {\n                  \"$omitEmpty\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$sortByOrder\": {\n                          \"$ref\": \"request.videos\"\n                        }\n                      },\n                      \"as\": \"media\",\n                      \"in\": {\n                        \"$ref\": \"media.value\"\n                      }\n                    }\n                  }\n                },\n                \"audio_urls\": {\n                  \"$omitEmpty\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$sortByOrder\": {\n                          \"$ref\": \"request.audios\"\n                        }\n                      },\n                      \"as\": \"media\",\n                      \"in\": {\n                        \"$ref\": \"media.value\"\n                      }\n                    }\n                  }\n                }\n              },\n              {\n                \"$coalesce\": [\n                  {\n                    \"$ref\": \"request.providerOptions.apimart-video.body\"\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.apimart-video.extra_body\"\n                  },\n                  {}\n                ]\n              }\n            ]\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/tasks/{{taskId}}?language=zh\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.data.0.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.data.0.status\"\n              },\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              {\n                \"$ref\": \"response.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.data.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              }\n            ]\n          },\n          \"videos\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.data.result\"\n              },\n              {\n                \"$ref\": \"response.data.video_url\"\n              },\n              {\n                \"$ref\": \"response.data.videoUrl\"\n              },\n              {\n                \"$ref\": \"response.data.output_url\"\n              },\n              {\n                \"$ref\": \"response.data.outputUrl\"\n              },\n              {\n                \"$ref\": \"response.video_url\"\n              },\n              {\n                \"$ref\": \"response.videoUrl\"\n              }\n            ]\n          },\n          \"progress\": {\n            \"$ref\": \"response.data.progress\"\n          },\n          \"errorPaths\": [\n            \"error.code\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"message\",\n            \"msg\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+  "documentation": "# APIMart Video\n\nAPIMart 异步视频协议，支持云端视频生成和任务查询。\n\n创建任务使用 `POST /v1/videos/generations`，查询使用 `GET /v1/tasks/{taskId}?language=zh`。插件会把参考图片、参考视频、参考音频、时长、画幅和清晰度映射到上游 JSON，并将最终视频临时地址交给宿主下载持久化。\n\n协议同时兼容 APIMart 的 Seedance 2.5 / 2.6 Flash、Kling 2.6 / 3.0 Turbo、HappyWan、Wan 3.0、Grok Imagine 1.5 官方与 Ext 等模型族：按模型映射 `image_with_roles`、`first_frame_image`、`mode`、`audio`、`generate_audio`、`generation_type`、`omni_reference_task_type` 等字段，并解析 `data.result.videos[].url[]` 嵌套结果。Seedance 2.5 另支持 APIMart 样片创建与成片渲染。\n\n首尾帧模式的画幅约束、Kling 2.6 音频/尾帧互斥，以及暂未开放的 `extend`、4K HDR 和 HappyWan Prime 参考视频边界见接口文档。\n\n---\n\n# APIMart 视频接口\n\n## 身份\n\n- 插件 ID：`apimart-video`\n- Provider ID：`apimart-video`\n- 能力：`video`\n- 默认 Base URL：`https://api.apimart.ai`\n- 鉴权：`Authorization: Bearer <API Key>`\n\n## 参数\n\n| 参数 | 上游字段 | 说明 |\n| --- | --- | --- |\n| `model` | `model` | 上游模型 ID。 |\n| `prompt` | `prompt` | 视频提示词。 |\n| `images` | `image_urls` / `image_with_roles` | 按模型要求发送纯 URL 数组或带 `first_frame` / `last_frame` / `reference_image` 角色的数组。 |\n| `videos` | `video_urls` | 按 order 排序的参考视频 URL。 |\n| `audios` | `audio_urls` | 按 order 排序的参考音频 URL。 |\n| `duration` | `duration` | 视频秒数。 |\n| `aspectRatio` | `aspect_ratio` / `size` | 画幅比例；Grok 官方模型、Kling 使用 `aspect_ratio`，Seedance 2.5/2.6、HappyWan、Wan 3.0 与 Grok Ext 使用 `size`。 |\n| `resolution` | `resolution` | 清晰度档位。 |\n| `generateAudio` | `generate_audio` / `audio` | Seedance 使用 `generate_audio`，HappyWan / Wan 3.0 / Kling 2.6 使用 `audio`。 |\n| `watermark` | `watermark` | 水印开关。 |\n\n`providerOptions.apimart-video` 还支持：`negative_prompt`、`output_format`、`omni_reference_task_type`、`generation_type`、`prompt_extend`、`return_last_frame`、`seed`、`web_search`、`tools`、`nsfw_check`。\n\n## 模型族映射\n\n- **Grok Imagine 1.5 官方模型**：使用 `aspect_ratio` 与 `image_urls`，不发送 `image_with_roles`。\n- **Grok Imagine 1.5 Ext**：使用 `size` 与 `image_with_roles`。\n- **Seedance 2.5 Flash / 2.6 Flash**：使用 `size`、`generate_audio`、`output_format`、`omni_reference_task_type`；首尾帧通过 `image_with_roles` 传递，且 `image_to_video` 模式画幅固定为 `adaptive`，不支持样片参数。\n- **Seedance 2.5**：支持 4K、30 张参考图、10 个参考视频和 10 个参考音频，并支持 APIMart 样片模式（`draft` / `draft_task_id`）。\n- **Kling 3.0 Turbo**：首帧使用 `first_frame_image`，不发送 `image_urls`。\n- **Kling 2.6**：按分辨率映射 `mode=std/pro`，音频或首尾帧会自动切到 `pro`；不发送 `resolution`。音频生成与尾帧互斥，不能同时启用。\n- **HappyWan / HappyWan Prime**：支持 `image_with_roles`、`generation_type`、`omni_reference_task_type`、`audio`；HappyWan Prime 的 4K HDR 暂未开放，避免按普通 4K 少计费。\n- **Wan 3.0 / Prime**：支持 `image_with_roles`、`generation_type`、`prompt_extend`、`audio`。\n\nSeedance 2.5 使用 `draft_task_id` 渲染成片时，只发送模型、任务 ID 和可调整的输出参数（`resolution`、`output_format`、`return_last_frame`、`watermark`）；不会重发提示词、时长、画幅、参考素材、种子、音频或任务类型等草稿继承字段。\n\n当前未开放 Seedance 2.5、HappyWan、HappyWan Prime 的 `extend` 生成模式；HappyWan Prime 暂不接受参考视频，待参考视频加价规则与现有计费字段完全对齐后再开放。\n\n## 异步任务\n\n创建响应中的 `data.0.task_id`、`data.task_id` 或 `data.id` 作为任务 ID。轮询状态读取 `data.status`，成功视频优先读取 `data.result.videos[].url[]`，同时兼容旧的 `data.result`、`data.video_url` 和 `data.output_url`。\n\n插件把媒体地址标记为临时结果，宿主会在任务完成前下载并持久化，避免依赖上游短期 URL。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"apimart-video\",\n  \"name\": \"APIMart Video\",\n  \"version\": \"1.1.0\",\n  \"author\": \"APIMart / LinkfoAI\",\n  \"description\": \"APIMart 异步视频生成与任务查询协议，覆盖 Seedance、Kling、HappyWan、Wan3、Grok 等模型族的参数映射。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"apimart-video\",\n        \"label\": \"APIMart Video\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.apimart.ai\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"videoReferences\": {\n          \"layout\": \"image-urls-or-roles\",\n          \"token\": \"参考图{n}\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"APIMart 视频模型 ID。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt/content/input\",\n            \"description\": \"视频提示词。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"reference images\",\n            \"description\": \"首帧、尾帧或角色参考图。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"reference videos\",\n            \"description\": \"参考视频。\"\n          },\n          {\n            \"name\": \"audios\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"reference audios\",\n            \"description\": \"参考音频。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"seconds/duration\",\n            \"description\": \"视频时长秒数。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"aspect_ratio/ratio/size\",\n            \"description\": \"视频画幅。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"resolution/size\",\n            \"description\": \"视频清晰度。\"\n          },\n          {\n            \"name\": \"generateAudio\",\n            \"type\": \"boolean\",\n            \"required\": false,\n            \"mapping\": \"generate_audio/audio\",\n            \"description\": \"是否生成带声音的视频；模型支持时映射为 generate_audio 或 audio。\"\n          },\n          {\n            \"name\": \"watermark\",\n            \"type\": \"boolean\",\n            \"required\": false,\n            \"mapping\": \"watermark\",\n            \"description\": \"是否添加水印。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"provider-specific fields\",\n            \"description\": \"APIMart 厂商扩展参数；支持 negative_prompt、output_format、omni_reference_task_type、generation_type、prompt_extend、return_last_frame、seed、web_search、tools 等。\"\n          }\n        ],\n        \"videoDrafts\": {\n          \"seedance-2.5\": {\n            \"resolution\": \"480p\",\n            \"finalResolutions\": [\n              \"1080p\",\n              \"4k\"\n            ]\n          }\n        },\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$and\": [\n                      {\n                        \"$ref\": \"bindings.isKlingV26\"\n                      },\n                      {\n                        \"$ref\": \"request.generateAudio\"\n                      }\n                    ]\n                  }\n                },\n                {\n                  \"$lte\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"request.images\"\n                      }\n                    },\n                    1\n                  ]\n                }\n              ]\n            },\n            \"message\": \"Kling 2.6 的音频生成与尾帧不能同时启用，请关闭音频或只保留首帧\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$and\": [\n                      {\n                        \"$ref\": \"bindings.isNewSeedance\"\n                      },\n                      {\n                        \"$eq\": [\n                          {\n                            \"$ref\": \"bindings.operation\"\n                          },\n                          \"image_to_video\"\n                        ]\n                      }\n                    ]\n                  }\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$ref\": \"bindings.ratio\"\n                    },\n                    \"adaptive\"\n                  ]\n                }\n              ]\n            },\n            \"message\": \"Seedance 2.5/2.6 Flash 的首尾帧模式只支持 adaptive 画幅\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$and\": [\n                      {\n                        \"$ref\": \"bindings.isNewSeedance\"\n                      },\n                      {\n                        \"$eq\": [\n                          {\n                            \"$ref\": \"bindings.operation\"\n                          },\n                          \"image_to_video\"\n                        ]\n                      }\n                    ]\n                  }\n                },\n                {\n                  \"$lte\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"request.images\"\n                      }\n                    },\n                    2\n                  ]\n                }\n              ]\n            },\n            \"message\": \"Seedance 2.5/2.6 Flash 的首尾帧模式最多发送首帧和尾帧两张图片\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$eq\": [\n                      {\n                        \"$ref\": \"bindings.operation\"\n                      },\n                      \"extend\"\n                    ]\n                  }\n                },\n                {\n                  \"$not\": {\n                    \"$in\": [\n                      {\n                        \"$ref\": \"bindings.model\"\n                      },\n                      [\n                        \"seedance-2.5\",\n                        \"happywan\",\n                        \"happywan-prime\"\n                      ]\n                    ]\n                  }\n                }\n              ]\n            },\n            \"message\": \"Seedance 2.5、HappyWan 与 HappyWan Prime 暂未开放 extend 模式\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$eq\": [\n                      {\n                        \"$ref\": \"bindings.model\"\n                      },\n                      \"happywan-prime\"\n                    ]\n                  }\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"request.videos\"\n                      }\n                    },\n                    0\n                  ]\n                }\n              ]\n            },\n            \"message\": \"HappyWan Prime 暂不开放参考视频\"\n          }\n        ],\n        \"requestBindings\": [\n          {\n            \"name\": \"model\",\n            \"value\": {\n              \"$lower\": {\n                \"$trim\": {\n                  \"$ref\": \"request.model\"\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"isRoleImages\",\n            \"value\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                [\n                  \"grok-imagine-1.5-video-apimart\",\n                  \"grok-imagine-1.5-video-ext\",\n                  \"seedance-2-5-flash\",\n                  \"seedance-2-6-flash\",\n                  \"seedance-2.5\",\n                  \"happywan\",\n                  \"happywan-prime\",\n                  \"wan3.0-video\",\n                  \"wan3.0-video-prime\"\n                ]\n              ]\n            }\n          },\n          {\n            \"name\": \"isSeedance\",\n            \"value\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                [\n                  \"seedance-1-0-pro-fast\",\n                  \"seedance-1-0-pro-quality\",\n                  \"seedance-2.0-fast\",\n                  \"seedance-2.0-mini\",\n                  \"seedance-2-5-flash\",\n                  \"seedance-2-6-flash\",\n                  \"seedance-2.5\"\n                ]\n              ]\n            }\n          },\n          {\n            \"name\": \"isNewSeedance\",\n            \"value\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                [\n                  \"seedance-2-5-flash\",\n                  \"seedance-2-6-flash\",\n                  \"seedance-2.5\"\n                ]\n              ]\n            }\n          },\n          {\n            \"name\": \"isKlingV26\",\n            \"value\": {\n              \"$eq\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                \"kling-v2-6\"\n              ]\n            }\n          },\n          {\n            \"name\": \"isKling30\",\n            \"value\": {\n              \"$eq\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                \"kling-3.0-turbo\"\n              ]\n            }\n          },\n          {\n            \"name\": \"isGrok\",\n            \"value\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                [\n                  \"grok-imagine-video-1.5\",\n                  \"grok-imagine-1.5-video-apimart\",\n                  \"grok-imagine-1.5-video-ext\"\n                ]\n              ]\n            }\n          },\n          {\n            \"name\": \"isHappyWan\",\n            \"value\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                [\n                  \"happywan\",\n                  \"happywan-prime\"\n                ]\n              ]\n            }\n          },\n          {\n            \"name\": \"isWan3\",\n            \"value\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                [\n                  \"wan3.0-video\",\n                  \"wan3.0-video-prime\"\n                ]\n              ]\n            }\n          },\n          {\n            \"name\": \"isSeedance25\",\n            \"value\": {\n              \"$eq\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                \"seedance-2.5\"\n              ]\n            }\n          },\n          {\n            \"name\": \"draft\",\n            \"value\": {\n              \"$if\": {\n                \"condition\": {\n                  \"$ref\": \"bindings.isSeedance25\"\n                },\n                \"then\": {\n                  \"$ref\": \"request.videoDraft.create\"\n                },\n                \"else\": null\n              }\n            }\n          },\n          {\n            \"name\": \"draftTaskId\",\n            \"value\": {\n              \"$if\": {\n                \"condition\": {\n                  \"$ref\": \"bindings.isSeedance25\"\n                },\n                \"then\": {\n                  \"$ref\": \"request.videoDraft.taskId\"\n                },\n                \"else\": null\n              }\n            }\n          },\n          {\n            \"name\": \"isDraftFinalize\",\n            \"value\": {\n              \"$gt\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"bindings.draftTaskId\"\n                  }\n                },\n                0\n              ]\n            }\n          },\n          {\n            \"name\": \"operation\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.operation\"\n                },\n                \"text_to_video\"\n              ]\n            }\n          },\n          {\n            \"name\": \"ratio\",\n            \"value\": {\n              \"$if\": {\n                \"condition\": {\n                  \"$ref\": \"bindings.isGrok\"\n                },\n                \"then\": {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.aspectRatio\"\n                    },\n                    \"16:9\"\n                  ]\n                },\n                \"else\": {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$or\": [\n                        {\n                          \"$ref\": \"bindings.isNewSeedance\"\n                        },\n                        {\n                          \"$ref\": \"bindings.isHappyWan\"\n                        },\n                        {\n                          \"$ref\": \"bindings.isWan3\"\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$coalesce\": [\n                        {\n                          \"$ref\": \"request.aspectRatio\"\n                        },\n                        \"adaptive\"\n                      ]\n                    },\n                    \"else\": {\n                      \"$coalesce\": [\n                        {\n                          \"$ref\": \"request.aspectRatio\"\n                        },\n                        \"16:9\"\n                      ]\n                    }\n                  }\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"klingMode\",\n            \"value\": {\n              \"$if\": {\n                \"condition\": {\n                  \"$or\": [\n                    {\n                      \"$ref\": \"request.generateAudio\"\n                    },\n                    {\n                      \"$gt\": [\n                        {\n                          \"$len\": {\n                            \"$ref\": \"request.images\"\n                          }\n                        },\n                        1\n                      ]\n                    },\n                    {\n                      \"$in\": [\n                        {\n                          \"$lower\": {\n                            \"$trim\": {\n                              \"$ref\": \"request.resolution\"\n                            }\n                          }\n                        },\n                        [\n                          \"1080p\",\n                          \"1080\",\n                          \"pro\"\n                        ]\n                      ]\n                    }\n                  ]\n                },\n                \"then\": \"pro\",\n                \"else\": \"std\"\n              }\n            }\n          },\n          {\n            \"name\": \"taskType\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.providerOptions.apimart-video.omni_reference_task_type\"\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$eq\": [\n                        {\n                          \"$ref\": \"bindings.operation\"\n                        },\n                        \"extend\"\n                      ]\n                    },\n                    \"then\": \"extend\",\n                    \"else\": {\n                      \"$if\": {\n                        \"condition\": {\n                          \"$eq\": [\n                            {\n                              \"$ref\": \"bindings.operation\"\n                            },\n                            \"reference_to_video\"\n                          ]\n                        },\n                        \"then\": \"reference\",\n                        \"else\": \"auto\"\n                      }\n                    }\n                  }\n                }\n              ]\n            }\n          },\n          {\n            \"name\": \"generationType\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.providerOptions.apimart-video.generation_type\"\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$eq\": [\n                        {\n                          \"$ref\": \"bindings.operation\"\n                        },\n                        \"reference_to_video\"\n                      ]\n                    },\n                    \"then\": \"reference\",\n                    \"else\": {\n                      \"$if\": {\n                        \"condition\": {\n                          \"$eq\": [\n                            {\n                              \"$ref\": \"bindings.operation\"\n                            },\n                            \"image_to_video\"\n                          ]\n                        },\n                        \"then\": \"frame\",\n                        \"else\": null\n                      }\n                    }\n                  }\n                }\n              ]\n            }\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/videos/generations\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"$merge\": [\n              {\n                \"model\": {\n                  \"$ref\": \"request.model\"\n                },\n                \"prompt\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$gt\": [\n                          {\n                            \"$len\": {\n                              \"$ref\": \"bindings.draftTaskId\"\n                            }\n                          },\n                          0\n                        ]\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$ref\": \"request.prompt\"\n                      }\n                    }\n                  }\n                },\n                \"duration\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$gt\": [\n                          {\n                            \"$len\": {\n                              \"$ref\": \"bindings.draftTaskId\"\n                            }\n                          },\n                          0\n                        ]\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$ref\": \"request.duration\"\n                      }\n                    }\n                  }\n                },\n                \"size\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$and\": [\n                          {\n                            \"$ref\": \"bindings.isRoleImages\"\n                          },\n                          {\n                            \"$not\": {\n                              \"$ref\": \"bindings.isDraftFinalize\"\n                            }\n                          }\n                        ]\n                      },\n                      \"then\": {\n                        \"$ref\": \"bindings.ratio\"\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"aspect_ratio\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$or\": [\n                          {\n                            \"$ref\": \"bindings.isRoleImages\"\n                          },\n                          {\n                            \"$ref\": \"bindings.isDraftFinalize\"\n                          },\n                          {\n                            \"$and\": [\n                              {\n                                \"$ref\": \"bindings.isKling30\"\n                              },\n                              {\n                                \"$eq\": [\n                                  {\n                                    \"$ref\": \"bindings.operation\"\n                                  },\n                                  \"image_to_video\"\n                                ]\n                              }\n                            ]\n                          }\n                        ]\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$ref\": \"bindings.ratio\"\n                      }\n                    }\n                  }\n                },\n                \"resolution\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isKlingV26\"\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$ref\": \"request.resolution\"\n                      }\n                    }\n                  }\n                },\n                \"image_urls\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$or\": [\n                          {\n                            \"$ref\": \"bindings.isRoleImages\"\n                          },\n                          {\n                            \"$ref\": \"bindings.isKling30\"\n                          },\n                          {\n                            \"$ref\": \"bindings.isDraftFinalize\"\n                          }\n                        ]\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$map\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.images\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"in\": {\n                            \"$ref\": \"media.value\"\n                          }\n                        }\n                      }\n                    }\n                  }\n                },\n                \"image_with_roles\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$and\": [\n                          {\n                            \"$ref\": \"bindings.isRoleImages\"\n                          },\n                          {\n                            \"$not\": {\n                              \"$ref\": \"bindings.isDraftFinalize\"\n                            }\n                          }\n                        ]\n                      },\n                      \"then\": {\n                        \"$map\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.images\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"in\": {\n                            \"url\": {\n                              \"$ref\": \"media.value\"\n                            },\n                            \"role\": {\n                              \"$if\": {\n                                \"condition\": {\n                                  \"$in\": [\n                                    {\n                                      \"$ref\": \"media.role\"\n                                    },\n                                    [\n                                      \"first_frame\",\n                                      \"last_frame\",\n                                      \"reference_image\"\n                                    ]\n                                  ]\n                                },\n                                \"then\": {\n                                  \"$ref\": \"media.role\"\n                                },\n                                \"else\": {\n                                  \"$if\": {\n                                    \"condition\": {\n                                      \"$eq\": [\n                                        {\n                                          \"$ref\": \"request.operation\"\n                                        },\n                                        \"image_to_video\"\n                                      ]\n                                    },\n                                    \"then\": {\n                                      \"$if\": {\n                                        \"condition\": {\n                                          \"$eq\": [\n                                            {\n                                              \"$ref\": \"mediaIndex\"\n                                            },\n                                            0\n                                          ]\n                                        },\n                                        \"then\": \"first_frame\",\n                                        \"else\": {\n                                          \"$if\": {\n                                            \"condition\": {\n                                              \"$eq\": [\n                                                {\n                                                  \"$ref\": \"mediaIndex\"\n                                                },\n                                                1\n                                              ]\n                                            },\n                                            \"then\": \"last_frame\",\n                                            \"else\": \"reference_image\"\n                                          }\n                                        }\n                                      }\n                                    },\n                                    \"else\": \"reference_image\"\n                                  }\n                                }\n                              }\n                            }\n                          }\n                        }\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"first_frame_image\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isKling30\"\n                      },\n                      \"then\": {\n                        \"$coalesce\": [\n                          {\n                            \"$first\": {\n                              \"$map\": {\n                                \"from\": {\n                                  \"$filter\": {\n                                    \"from\": {\n                                      \"$sortByOrder\": {\n                                        \"$ref\": \"request.images\"\n                                      }\n                                    },\n                                    \"as\": \"media\",\n                                    \"where\": {\n                                      \"$eq\": [\n                                        {\n                                          \"$ref\": \"media.role\"\n                                        },\n                                        \"first_frame\"\n                                      ]\n                                    }\n                                  }\n                                },\n                                \"as\": \"media\",\n                                \"in\": {\n                                  \"$ref\": \"media.value\"\n                                }\n                              }\n                            }\n                          },\n                          {\n                            \"$first\": {\n                              \"$map\": {\n                                \"from\": {\n                                  \"$sortByOrder\": {\n                                    \"$ref\": \"request.images\"\n                                  }\n                                },\n                                \"as\": \"media\",\n                                \"in\": {\n                                  \"$ref\": \"media.value\"\n                                }\n                              }\n                            }\n                          }\n                        ]\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"video_urls\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isDraftFinalize\"\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$map\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.videos\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"in\": {\n                            \"$ref\": \"media.value\"\n                          }\n                        }\n                      }\n                    }\n                  }\n                },\n                \"audio_urls\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isDraftFinalize\"\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$map\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.audios\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"in\": {\n                            \"$ref\": \"media.value\"\n                          }\n                        }\n                      }\n                    }\n                  }\n                }\n              },\n              {\n                \"generate_audio\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$and\": [\n                          {\n                            \"$ref\": \"bindings.isNewSeedance\"\n                          },\n                          {\n                            \"$eq\": [\n                              {\n                                \"$len\": {\n                                  \"$ref\": \"bindings.draftTaskId\"\n                                }\n                              },\n                              0\n                            ]\n                          }\n                        ]\n                      },\n                      \"then\": {\n                        \"$ref\": \"request.generateAudio\"\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"audio\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$and\": [\n                          {\n                            \"$not\": {\n                              \"$ref\": \"bindings.isDraftFinalize\"\n                            }\n                          },\n                          {\n                            \"$or\": [\n                              {\n                                \"$ref\": \"bindings.isHappyWan\"\n                              },\n                              {\n                                \"$ref\": \"bindings.isWan3\"\n                              }\n                            ]\n                          }\n                        ]\n                      },\n                      \"then\": {\n                        \"$ref\": \"request.generateAudio\"\n                      },\n                      \"else\": {\n                        \"$if\": {\n                          \"condition\": {\n                            \"$and\": [\n                              {\n                                \"$ref\": \"bindings.isKlingV26\"\n                              },\n                              {\n                                \"$eq\": [\n                                  {\n                                    \"$ref\": \"bindings.klingMode\"\n                                  },\n                                  \"pro\"\n                                ]\n                              }\n                            ]\n                          },\n                          \"then\": {\n                            \"$if\": {\n                              \"condition\": {\n                                \"$ref\": \"request.generateAudio\"\n                              },\n                              \"then\": true,\n                              \"else\": null\n                            }\n                          },\n                          \"else\": null\n                        }\n                      }\n                    }\n                  }\n                },\n                \"mode\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isKlingV26\"\n                      },\n                      \"then\": {\n                        \"$ref\": \"bindings.klingMode\"\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"watermark\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$and\": [\n                          {\n                            \"$ref\": \"request.watermark\"\n                          },\n                          {\n                            \"$or\": [\n                              {\n                                \"$ref\": \"bindings.isNewSeedance\"\n                              },\n                              {\n                                \"$ref\": \"bindings.isKlingV26\"\n                              },\n                              {\n                                \"$ref\": \"bindings.isKling30\"\n                              },\n                              {\n                                \"$ref\": \"bindings.isHappyWan\"\n                              },\n                              {\n                                \"$ref\": \"bindings.isWan3\"\n                              }\n                            ]\n                          }\n                        ]\n                      },\n                      \"then\": true,\n                      \"else\": null\n                    }\n                  }\n                },\n                \"negative_prompt\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isKlingV26\"\n                      },\n                      \"then\": {\n                        \"$ref\": \"request.providerOptions.apimart-video.negative_prompt\"\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"output_format\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isNewSeedance\"\n                      },\n                      \"then\": {\n                        \"$ref\": \"request.providerOptions.apimart-video.output_format\"\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"omni_reference_task_type\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$and\": [\n                          {\n                            \"$not\": {\n                              \"$ref\": \"bindings.isDraftFinalize\"\n                            }\n                          },\n                          {\n                            \"$or\": [\n                              {\n                                \"$ref\": \"bindings.isNewSeedance\"\n                              },\n                              {\n                                \"$ref\": \"bindings.isHappyWan\"\n                              }\n                            ]\n                          }\n                        ]\n                      },\n                      \"then\": {\n                        \"$if\": {\n                          \"condition\": {\n                            \"$ne\": [\n                              {\n                                \"$ref\": \"bindings.taskType\"\n                              },\n                              \"auto\"\n                            ]\n                          },\n                          \"then\": {\n                            \"$ref\": \"bindings.taskType\"\n                          },\n                          \"else\": null\n                        }\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"generation_type\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$and\": [\n                          {\n                            \"$not\": {\n                              \"$ref\": \"bindings.isDraftFinalize\"\n                            }\n                          },\n                          {\n                            \"$or\": [\n                              {\n                                \"$ref\": \"bindings.isHappyWan\"\n                              },\n                              {\n                                \"$ref\": \"bindings.isWan3\"\n                              }\n                            ]\n                          }\n                        ]\n                      },\n                      \"then\": {\n                        \"$ref\": \"bindings.generationType\"\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"prompt_extend\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isWan3\"\n                      },\n                      \"then\": {\n                        \"$ref\": \"request.providerOptions.apimart-video.prompt_extend\"\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"return_last_frame\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$or\": [\n                          {\n                            \"$ref\": \"bindings.isNewSeedance\"\n                          },\n                          {\n                            \"$ref\": \"bindings.isHappyWan\"\n                          }\n                        ]\n                      },\n                      \"then\": {\n                        \"$ref\": \"request.providerOptions.apimart-video.return_last_frame\"\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"draft\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$and\": [\n                          {\n                            \"$ref\": \"bindings.isSeedance25\"\n                          },\n                          {\n                            \"$eq\": [\n                              {\n                                \"$len\": {\n                                  \"$ref\": \"bindings.draftTaskId\"\n                                }\n                              },\n                              0\n                            ]\n                          }\n                        ]\n                      },\n                      \"then\": {\n                        \"$if\": {\n                          \"condition\": {\n                            \"$ref\": \"bindings.draft\"\n                          },\n                          \"then\": true,\n                          \"else\": null\n                        }\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"draft_task_id\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isSeedance25\"\n                      },\n                      \"then\": {\n                        \"$ref\": \"bindings.draftTaskId\"\n                      },\n                      \"else\": null\n                    }\n                  }\n                },\n                \"web_search\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isDraftFinalize\"\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$ref\": \"request.providerOptions.apimart-video.web_search\"\n                      }\n                    }\n                  }\n                },\n                \"tools\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isDraftFinalize\"\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$ref\": \"request.providerOptions.apimart-video.tools\"\n                      }\n                    }\n                  }\n                },\n                \"seed\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.isDraftFinalize\"\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$ref\": \"request.providerOptions.apimart-video.seed\"\n                      }\n                    }\n                  }\n                },\n                \"nsfw_check\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-video.nsfw_check\"\n                  }\n                }\n              }\n            ]\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/tasks/{{taskId}}?language=zh\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.data.0.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.data.0.status\"\n              },\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              {\n                \"$ref\": \"response.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.data.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              }\n            ]\n          },\n          \"videos\": {\n            \"$if\": {\n              \"condition\": {\n                \"$gt\": [\n                  {\n                    \"$len\": {\n                      \"$ref\": \"response.data.result.videos\"\n                    }\n                  },\n                  0\n                ]\n              },\n              \"then\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.data.result.videos\"\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"url\": {\n                      \"$coalesce\": [\n                        {\n                          \"$first\": {\n                            \"$ref\": \"item.url\"\n                          }\n                        },\n                        {\n                          \"$ref\": \"item.video_url\"\n                        },\n                        {\n                          \"$ref\": \"item.url\"\n                        }\n                      ]\n                    }\n                  }\n                }\n              },\n              \"else\": {\n                \"$coalesce\": [\n                  {\n                    \"$ref\": \"response.data.result\"\n                  },\n                  {\n                    \"$ref\": \"response.data.video_url\"\n                  },\n                  {\n                    \"$ref\": \"response.data.videoUrl\"\n                  },\n                  {\n                    \"$ref\": \"response.data.output_url\"\n                  },\n                  {\n                    \"$ref\": \"response.data.outputUrl\"\n                  },\n                  {\n                    \"$ref\": \"response.video_url\"\n                  },\n                  {\n                    \"$ref\": \"response.videoUrl\"\n                  }\n                ]\n              }\n            }\n          },\n          \"progress\": {\n            \"$ref\": \"response.data.progress\"\n          },\n          \"errorPaths\": [\n            \"error.code\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"message\",\n            \"msg\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
 }

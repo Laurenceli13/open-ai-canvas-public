@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 128
+const CurrentSchemaVersion int64 = 129
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -481,6 +481,7 @@ var schemaMigrations = []migration{
 	{version: 128, name: "user_storage_limits", checksum: "sha256:user-storage-limits-v128-20261216", apply: func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&model.UserStorageState{})
 	}},
+	{version: 129, name: "reference_image_fee", checksum: "sha256:reference-image-fee-v129-20261223", apply: migrateReferenceImageFee},
 }
 
 func migratePaymentReconciliationBillImport(tx *gorm.DB) error {
@@ -659,6 +660,31 @@ func migrateReferenceVideoBilling(tx *gorm.DB) error {
 	}
 	return tx.Model(&model.ChannelModelPriceTier{}).Where("billing_mode = ? AND channel_model_id IN ?", "token", videoModelIDs).
 		Update("reference_video_output_token_price_microcredits", gorm.Expr("output_token_price_microcredits")).Error
+}
+
+// migrateReferenceImageFee adds optional per-image fixed pricing for per-second video tiers.
+// Existing rows default to zero, preserving all current sale and cost calculations.
+func migrateReferenceImageFee(tx *gorm.DB) error {
+	for _, target := range []struct {
+		entity  any
+		columns []string
+	}{
+		{&model.ChannelModelPriceTier{}, []string{"reference_image_unit_price_microcredits", "cost_reference_image_unit_price_microcredits"}},
+		{&model.BillingOrder{}, []string{"reference_image_count", "reference_image_unit_price_microcredits", "cost_reference_image_count", "cost_reference_image_unit_price_microcredits"}},
+	} {
+		if !tx.Migrator().HasTable(target.entity) {
+			continue
+		}
+		for _, column := range target.columns {
+			if tx.Migrator().HasColumn(target.entity, column) {
+				continue
+			}
+			if err := tx.Migrator().AddColumn(target.entity, column); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // migrateArkAssetGroups 把方舟真人素材库扩展为真人 / 虚拟 / 版权 IP 三类素材组：

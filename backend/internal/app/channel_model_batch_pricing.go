@@ -40,6 +40,7 @@ func batchTierAmountsComplete(item model.ChannelModel, tier model.ChannelModelPr
 		"outputTokenPriceMicrocredits": tier.OutputTokenPriceMicrocredits, "cachedTokenPriceMicrocredits": tier.CachedTokenPriceMicrocredits,
 		"cacheWriteTokenPriceMicrocredits":    tier.CacheWriteTokenPriceMicrocredits,
 		"referenceVideoUnitPriceMicrocredits": tier.ReferenceVideoUnitPriceMicrocredits, "referenceVideoOutputTokenPriceMicrocredits": tier.ReferenceVideoOutputTokenPriceMicrocredits,
+		"referenceImageUnitPriceMicrocredits": tier.ReferenceImageUnitPriceMicrocredits,
 	}
 	for _, name := range batchRequiredAmounts(item.Capability, tier.BillingMode, item.ReferenceVideoBilling) {
 		value := amounts[name]
@@ -121,7 +122,8 @@ func batchTierRequest(tier model.ChannelModelPriceTier) ChannelModelPriceTierReq
 		CacheWriteTokenPriceMicrocredits: tier.CacheWriteTokenPriceMicrocredits,
 		TokenPriceRulesEnabled:           tier.TokenPriceRulesEnabled, TokenPriceRules: tier.TokenPriceRules,
 		ReferenceVideoUnitPriceMicrocredits: tier.ReferenceVideoUnitPriceMicrocredits, ReferenceVideoOutputTokenPriceMicrocredits: tier.ReferenceVideoOutputTokenPriceMicrocredits,
-		PriceConfigured: tier.PriceConfigured, Enabled: &enabled,
+		ReferenceImageUnitPriceMicrocredits: tier.ReferenceImageUnitPriceMicrocredits,
+		PriceConfigured:                     tier.PriceConfigured, Enabled: &enabled,
 	}
 }
 
@@ -172,6 +174,9 @@ func validateBatchFinalPrices(item model.ChannelModel, config *ModelCapabilityCo
 		selectors = append(selectors, selector)
 	}
 	if err := validateReferenceVideoTierPrices(item.ReferenceVideoBilling, tiers); err != nil {
+		return err
+	}
+	if err := validateReferenceImageTierPrices(tiers); err != nil {
 		return err
 	}
 	return validateChannelModelTierCapabilities(tiers, item.CapabilityConfigJSON, item.Capability, string(item.Protocol))

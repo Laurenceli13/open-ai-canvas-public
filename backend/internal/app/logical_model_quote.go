@@ -19,6 +19,8 @@ type LogicalModelQuote struct {
 	VideoTokenEstimate *VideoTokenEstimate `json:"videoTokenEstimate,omitempty"`
 	// ReferenceVideo 仅在视频请求挂了参考视频时返回。
 	ReferenceVideo *QuoteReferenceVideo `json:"referenceVideo,omitempty"`
+	// ReferenceImage 仅在视频按秒档配置并实际收取参考图片加价时返回。
+	ReferenceImage *QuoteReferenceImage `json:"referenceImage,omitempty"`
 }
 
 type ImageQuote struct {
@@ -100,6 +102,12 @@ type QuoteReferenceVideo struct {
 	Estimated bool `json:"estimated"`
 }
 
+type QuoteReferenceImage struct {
+	Count                 int64 `json:"count"`
+	UnitPriceMicrocredits int64 `json:"unitPriceMicrocredits"`
+	AmountMicrocredits    int64 `json:"amountMicrocredits"`
+}
+
 func quoteReferenceVideo(order *model.BillingOrder, estimate tokenBillingEstimate) *QuoteReferenceVideo {
 	references := estimate.ReferenceVideos
 	// 按次计费与时长无关，没有“生成 N 秒 + 参考视频 M 秒”的构成可写。
@@ -142,6 +150,15 @@ func quoteFromOrder(logicalModelID string, order *model.BillingOrder, estimate t
 	quote.ReferenceVideo = quoteReferenceVideo(order, estimate)
 	if quote.ReferenceVideo != nil && quote.ReferenceVideo.Estimated {
 		quote.Estimated = true
+	}
+	if order.Capability == "video" && order.ReferenceImageCount > 0 && order.ReferenceImageUnitPriceMicrocredits > 0 {
+		quote.ReferenceImage = &QuoteReferenceImage{
+			Count:                 order.ReferenceImageCount,
+			UnitPriceMicrocredits: effectiveCatalogPrice(order.ReferenceImageUnitPriceMicrocredits, order.MultiplierBasisPoints),
+		}
+		if amount, err := creditAmount(order.ReferenceImageUnitPriceMicrocredits, order.ReferenceImageCount, order.MultiplierBasisPoints); err == nil {
+			quote.ReferenceImage.AmountMicrocredits = amount
+		}
 	}
 	return quote
 }

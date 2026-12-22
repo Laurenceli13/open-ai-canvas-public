@@ -174,9 +174,10 @@ func normalizeChannelModelPriceTiersWithIDs(req ChannelModelRequest, capability 
 			TokenPriceRules:                     rules,
 			ReferenceVideoUnitPriceMicrocredits: input.ReferenceVideoUnitPriceMicrocredits,
 			ReferenceVideoOutputTokenPriceMicrocredits: input.ReferenceVideoOutputTokenPriceMicrocredits,
-			PriceConfigured: input.PriceConfigured,
-			Enabled:         enabled,
-			PriceVersion:    1,
+			ReferenceImageUnitPriceMicrocredits:        input.ReferenceImageUnitPriceMicrocredits,
+			PriceConfigured:                            input.PriceConfigured,
+			Enabled:                                    enabled,
+			PriceVersion:                               1,
 		})
 	}
 	return result, nil
@@ -413,12 +414,17 @@ func validateChannelModelTierPricing(capability string, protocol model.ChannelIn
 		return BadAuthRequest("Token 计费仅支持文本、视频和 EvoLink Qwen TTS 音频模型")
 	}
 	if input.UnitPriceMicrocredits < 0 || input.InputTokenPriceMicrocredits < 0 || input.OutputTokenPriceMicrocredits < 0 || input.CachedTokenPriceMicrocredits < 0 || input.CacheWriteTokenPriceMicrocredits < 0 ||
-		input.ReferenceVideoUnitPriceMicrocredits < 0 || input.ReferenceVideoOutputTokenPriceMicrocredits < 0 {
+		input.ReferenceVideoUnitPriceMicrocredits < 0 || input.ReferenceVideoOutputTokenPriceMicrocredits < 0 || input.ReferenceImageUnitPriceMicrocredits < 0 {
 		return BadAuthRequest("模型积分价格不能小于 0")
 	}
 	if capability != "video" && (input.ReferenceVideoUnitPriceMicrocredits != 0 || input.ReferenceVideoOutputTokenPriceMicrocredits != 0 ||
 		input.CostPricing.ReferenceVideoUnitPriceMicrocredits != 0 || input.CostPricing.ReferenceVideoOutputTokenPriceMicrocredits != 0) {
 		return BadAuthRequest("只有视频模型可以配置带参考视频的价格")
+	}
+	if input.ReferenceImageUnitPriceMicrocredits != 0 || input.CostPricing.ReferenceImageUnitPriceMicrocredits != 0 {
+		if capability != "video" || billingMode != "per_second" {
+			return BadAuthRequest("参考图片固定加价仅适用于视频模型的按秒价格档")
+		}
 	}
 	if billingMode == "token" {
 		return validateTokenPrices(capability, input.InputTokenPriceMicrocredits, input.OutputTokenPriceMicrocredits, input.CachedTokenPriceMicrocredits, input.CacheWriteTokenPriceMicrocredits)
@@ -490,6 +496,27 @@ func validateReferenceVideoTierPrices(enabled bool, tiers []model.ChannelModelPr
 		}
 		if tier.BillingMode == "token" && cost.OutputTokenPriceMicrocredits > 0 && cost.ReferenceVideoOutputTokenPriceMicrocredits == 0 {
 			return BadAuthRequest("已开启参考视频计费，请为 Token 价格档配置带参考视频的 Token 成本价")
+		}
+	}
+	return nil
+}
+
+// validateReferenceImageTierPrices 确保参考图片加价只出现在视频按秒档，且配置了成本的档位
+// 不会在用户被加价时把成本记为 0。
+func validateReferenceImageTierPrices(tiers []model.ChannelModelPriceTier) error {
+	for _, tier := range tiers {
+		if !tier.Enabled || !tier.PriceConfigured {
+			continue
+		}
+		if tier.ReferenceImageUnitPriceMicrocredits == 0 && tier.CostPricing.ReferenceImageUnitPriceMicrocredits == 0 {
+			continue
+		}
+		if tier.BillingMode != "per_second" {
+			return BadAuthRequest("参考图片固定加价仅适用于视频按秒价格档")
+		}
+		cost := tier.CostPricing
+		if cost.Configured && tier.ReferenceImageUnitPriceMicrocredits > 0 && cost.ReferenceImageUnitPriceMicrocredits == 0 {
+			return BadAuthRequest("已配置参考图片售价，请同时填写每张参考图片的积分成本价")
 		}
 	}
 	return nil

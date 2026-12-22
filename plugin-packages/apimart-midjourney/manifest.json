@@ -1,0 +1,1183 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "apimart-midjourney",
+  "name": "APIMart Midjourney",
+  "version": "1.0.0",
+  "author": "APIMart / 影策",
+  "description": "APIMart Midjourney Imagine 异步生成协议；创建任务使用 /v1/midjourney/generations，任务统一通过 /v1/tasks/{task_id} 查询。",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "apimart-midjourney",
+        "label": "APIMart Midjourney",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://api.apimart.ai",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "imageParameters": [
+          {
+            "name": "size",
+            "label": "画幅比例",
+            "type": "string",
+            "default": "1:1",
+            "pricing": true,
+            "binding": "aspectRatio",
+            "encoding": "ratio"
+          },
+          {
+            "name": "quality",
+            "label": "质量",
+            "type": "string",
+            "values": [
+              "0.25",
+              "0.5",
+              "1",
+              "2"
+            ],
+            "default": "1",
+            "pricing": true,
+            "binding": "quality"
+          },
+          {
+            "name": "version",
+            "label": "Midjourney 版本",
+            "type": "string",
+            "values": [
+              "8.2",
+              "8.1",
+              "7",
+              "6.1",
+              "5.2",
+              "5.1",
+              "niji 8",
+              "niji 7",
+              "niji 6"
+            ],
+            "default": "8.2",
+            "pricing": true,
+            "binding": "providerOptions.apimart-midjourney.version"
+          },
+          {
+            "name": "speed",
+            "label": "生成速度",
+            "type": "string",
+            "values": [
+              "relax",
+              "fast",
+              "turbo"
+            ],
+            "default": "relax",
+            "pricing": true,
+            "binding": "providerOptions.apimart-midjourney.speed"
+          },
+          {
+            "name": "niji",
+            "label": "Niji 模式",
+            "type": "boolean",
+            "default": false,
+            "binding": "providerOptions.apimart-midjourney.niji"
+          },
+          {
+            "name": "raw",
+            "label": "Raw 模式",
+            "type": "boolean",
+            "default": false,
+            "binding": "providerOptions.apimart-midjourney.raw"
+          },
+          {
+            "name": "stylize",
+            "label": "风格化",
+            "type": "integer",
+            "min": 0,
+            "max": 1000,
+            "step": 1,
+            "default": 100,
+            "binding": "providerOptions.apimart-midjourney.stylize"
+          },
+          {
+            "name": "chaos",
+            "label": "Chaos",
+            "type": "integer",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "default": 0,
+            "binding": "providerOptions.apimart-midjourney.chaos"
+          },
+          {
+            "name": "weird",
+            "label": "Weird",
+            "type": "integer",
+            "min": 0,
+            "max": 3000,
+            "step": 1,
+            "default": 0,
+            "binding": "providerOptions.apimart-midjourney.weird"
+          },
+          {
+            "name": "tile",
+            "label": "无缝贴图",
+            "type": "boolean",
+            "default": false,
+            "binding": "providerOptions.apimart-midjourney.tile"
+          },
+          {
+            "name": "seed",
+            "label": "随机种子",
+            "type": "integer",
+            "min": 0,
+            "max": 4294967295,
+            "step": 1,
+            "binding": "providerOptions.apimart-midjourney.seed"
+          },
+          {
+            "name": "negativePrompt",
+            "label": "反向提示词",
+            "type": "string",
+            "maxLength": 4000,
+            "binding": "providerOptions.apimart-midjourney.negative_prompt"
+          },
+          {
+            "name": "iw",
+            "label": "图片权重",
+            "type": "number",
+            "min": 0,
+            "max": 3,
+            "step": 0.1,
+            "default": 1,
+            "binding": "providerOptions.apimart-midjourney.iw"
+          },
+          {
+            "name": "cw",
+            "label": "角色权重",
+            "type": "integer",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "binding": "providerOptions.apimart-midjourney.cw"
+          },
+          {
+            "name": "sw",
+            "label": "风格权重",
+            "type": "integer",
+            "min": 0,
+            "max": 1000,
+            "step": 1,
+            "binding": "providerOptions.apimart-midjourney.sw"
+          },
+          {
+            "name": "cref",
+            "label": "角色参考",
+            "type": "string",
+            "maxLength": 2000,
+            "binding": "providerOptions.apimart-midjourney.cref"
+          },
+          {
+            "name": "sref",
+            "label": "风格参考",
+            "type": "string",
+            "maxLength": 2000,
+            "binding": "providerOptions.apimart-midjourney.sref"
+          },
+          {
+            "name": "personalize",
+            "label": "个性化代码",
+            "type": "string",
+            "maxLength": 1000,
+            "binding": "providerOptions.apimart-midjourney.personalize"
+          },
+          {
+            "name": "dref",
+            "label": "深度参考",
+            "type": "string",
+            "maxLength": 2000,
+            "binding": "providerOptions.apimart-midjourney.dref"
+          },
+          {
+            "name": "dw",
+            "label": "深度权重",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "step": 0.1,
+            "binding": "providerOptions.apimart-midjourney.dw"
+          },
+          {
+            "name": "draft",
+            "label": "Draft 模式",
+            "type": "boolean",
+            "default": false,
+            "binding": "providerOptions.apimart-midjourney.draft"
+          },
+          {
+            "name": "hd",
+            "label": "HD 模式",
+            "type": "boolean",
+            "default": false,
+            "binding": "providerOptions.apimart-midjourney.hd"
+          },
+          {
+            "name": "stop",
+            "label": "提前停止",
+            "type": "integer",
+            "min": 10,
+            "max": 100,
+            "step": 1,
+            "binding": "providerOptions.apimart-midjourney.stop"
+          },
+          {
+            "name": "extra",
+            "label": "额外 Midjourney 参数",
+            "type": "string",
+            "maxLength": 1000,
+            "binding": "providerOptions.apimart-midjourney.extra"
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "not sent",
+            "description": "Midjourney 模型占位；路由会自动注入 model=midjourney，请求体不发送 model。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "Midjourney 提示词，可包含原生参数。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "image_urls",
+            "description": "最多 4 张参考图，支持公网 URL 或 Data URI。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "required": false,
+            "mapping": "size",
+            "description": "画幅比例。"
+          },
+          {
+            "name": "quality",
+            "type": "string",
+            "required": false,
+            "mapping": "quality",
+            "description": "0.25 / 0.5 / 1 / 2；Niji 8 不支持。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "version / speed / stylize / chaos / weird / draft / hd / extra",
+            "description": "Midjourney 结构化参数。"
+          }
+        ],
+        "requestBindings": [
+          {
+            "name": "model",
+            "value": {
+              "$lower": {
+                "$trim": {
+                  "$ref": "request.model"
+                }
+              }
+            }
+          },
+          {
+            "name": "imageUrls",
+            "value": {
+              "$map": {
+                "from": {
+                  "$sortByOrder": {
+                    "$ref": "request.images"
+                  }
+                },
+                "as": "media",
+                "in": {
+                  "$ref": "media.value"
+                }
+              }
+            }
+          },
+          {
+            "name": "requestedSize",
+            "value": {
+              "$coalesce": [
+                {
+                  "$lower": {
+                    "$trim": {
+                      "$ref": "request.aspectRatio"
+                    }
+                  }
+                },
+                "1:1"
+              ]
+            }
+          },
+          {
+            "name": "rawVersion",
+            "value": {
+              "$coalesce": [
+                {
+                  "$lower": {
+                    "$trim": {
+                      "$ref": "request.providerOptions.apimart-midjourney.version"
+                    }
+                  }
+                },
+                "8.2"
+              ]
+            }
+          },
+          {
+            "name": "isNijiVersion",
+            "value": {
+              "$in": [
+                {
+                  "$ref": "bindings.rawVersion"
+                },
+                [
+                  "niji 8",
+                  "niji 7",
+                  "niji 6"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "version",
+            "value": {
+              "$if": {
+                "condition": {
+                  "$ref": "bindings.isNijiVersion"
+                },
+                "then": {
+                  "$last": {
+                    "$split": [
+                      {
+                        "$ref": "bindings.rawVersion"
+                      },
+                      " "
+                    ]
+                  }
+                },
+                "else": {
+                  "$ref": "bindings.rawVersion"
+                }
+              }
+            }
+          },
+          {
+            "name": "speed",
+            "value": {
+              "$coalesce": [
+                {
+                  "$lower": {
+                    "$trim": {
+                      "$ref": "request.providerOptions.apimart-midjourney.speed"
+                    }
+                  }
+                },
+                "relax"
+              ]
+            }
+          },
+          {
+            "name": "niji",
+            "value": {
+              "$or": [
+                {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.providerOptions.apimart-midjourney.niji"
+                    },
+                    false
+                  ]
+                },
+                {
+                  "$ref": "bindings.isNijiVersion"
+                }
+              ]
+            }
+          },
+          {
+            "name": "raw",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.apimart-midjourney.raw"
+                },
+                false
+              ]
+            }
+          },
+          {
+            "name": "tile",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.apimart-midjourney.tile"
+                },
+                false
+              ]
+            }
+          },
+          {
+            "name": "draft",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.apimart-midjourney.draft"
+                },
+                false
+              ]
+            }
+          },
+          {
+            "name": "hd",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.apimart-midjourney.hd"
+                },
+                false
+              ]
+            }
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$ref": "bindings.model"
+                },
+                "midjourney"
+              ]
+            },
+            "message": "APIMart Midjourney 仅支持 midjourney 模型"
+          },
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$trim": {
+                      "$ref": "request.prompt"
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请填写 Midjourney 提示词"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$len": {
+                    "$ref": "request.images"
+                  }
+                },
+                4
+              ]
+            },
+            "message": "APIMart Midjourney 最多支持 4 张参考图"
+          },
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$ref": "bindings.requestedSize"
+                },
+                [
+                  "auto",
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "3:2",
+                  "2:3",
+                  "2:1",
+                  "1:2",
+                  "21:9",
+                  "9:21"
+                ]
+              ]
+            },
+            "message": "APIMart Midjourney 不支持所选画幅比例"
+          },
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$ref": "bindings.version"
+                },
+                [
+                  "8.2",
+                  "8.1",
+                  "7",
+                  "6.1",
+                  "5.2",
+                  "5.1",
+                  "8",
+                  "7",
+                  "6"
+                ]
+              ]
+            },
+            "message": "APIMart Midjourney 不支持所选版本"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$in": [
+                      {
+                        "$ref": "bindings.version"
+                      },
+                      [
+                        "8",
+                        "6"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$ref": "bindings.niji"
+                }
+              ]
+            },
+            "message": "version=8 或 6 需要同时启用 Niji 模式；标准版请使用 8.2、8.1、7、6.1、5.2 或 5.1"
+          },
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$ref": "bindings.speed"
+                },
+                [
+                  "relax",
+                  "fast",
+                  "turbo"
+                ]
+              ]
+            },
+            "message": "Midjourney speed 仅支持 relax、fast 或 turbo"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$and": [
+                      {
+                        "$ref": "bindings.niji"
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$ref": "bindings.version"
+                          },
+                          "8"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$lte": [
+                    {
+                      "$toFloat": {
+                        "$coalesce": [
+                          {
+                            "$trim": {
+                              "$ref": "request.providerOptions.apimart-midjourney.iw"
+                            }
+                          },
+                          "1"
+                        ]
+                      }
+                    },
+                    2
+                  ]
+                }
+              ]
+            },
+            "message": "Niji 模型的图片权重 iw 最大为 2"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$toFloat": {
+                    "$coalesce": [
+                      {
+                        "$trim": {
+                          "$ref": "request.providerOptions.apimart-midjourney.iw"
+                        }
+                      },
+                      "1"
+                    ]
+                  }
+                },
+                3
+              ]
+            },
+            "message": "Midjourney 的图片权重 iw 最大为 3"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$ref": "bindings.draft"
+                  }
+                },
+                {
+                  "$in": [
+                    {
+                      "$ref": "bindings.version"
+                    },
+                    [
+                      "7",
+                      "8.1",
+                      "8.2"
+                    ]
+                  ]
+                },
+                {
+                  "$and": [
+                    {
+                      "$ref": "bindings.niji"
+                    },
+                    {
+                      "$eq": [
+                        {
+                          "$ref": "bindings.version"
+                        },
+                        "8"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "当前 Midjourney 版本不支持 draft"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$ref": "bindings.hd"
+                  }
+                },
+                {
+                  "$in": [
+                    {
+                      "$ref": "bindings.version"
+                    },
+                    [
+                      "8.1",
+                      "8.2"
+                    ]
+                  ]
+                },
+                {
+                  "$and": [
+                    {
+                      "$ref": "bindings.niji"
+                    },
+                    {
+                      "$eq": [
+                        {
+                          "$ref": "bindings.version"
+                        },
+                        "8"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "当前 Midjourney 版本不支持 hd"
+          },
+          {
+            "assert": {
+              "$and": [
+                {
+                  "$not": {
+                    "$and": [
+                      {
+                        "$ref": "bindings.draft"
+                      },
+                      {
+                        "$ref": "bindings.hd"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$or": [
+                    {
+                      "$not": {
+                        "$and": [
+                          {
+                            "$ref": "bindings.niji"
+                          },
+                          {
+                            "$eq": [
+                              {
+                                "$ref": "bindings.version"
+                              },
+                              "8"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "$and": [
+                        {
+                          "$eq": [
+                            {
+                              "$trim": {
+                                "$ref": "request.providerOptions.apimart-midjourney.cref"
+                              }
+                            },
+                            ""
+                          ]
+                        },
+                        {
+                          "$eq": [
+                            {
+                              "$trim": {
+                                "$ref": "request.providerOptions.apimart-midjourney.dref"
+                              }
+                            },
+                            ""
+                          ]
+                        },
+                        {
+                          "$eq": [
+                            {
+                              "$trim": {
+                                "$ref": "request.providerOptions.apimart-midjourney.stop"
+                              }
+                            },
+                            ""
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "draft 与 hd 不能同时启用；Niji 8 不支持 cref、dref 或 stop"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$eq": [
+                    {
+                      "$trim": {
+                        "$ref": "request.providerOptions.apimart-midjourney.repeat"
+                      }
+                    },
+                    ""
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$toInt": {
+                        "$ref": "request.providerOptions.apimart-midjourney.repeat"
+                      }
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "首期仅支持 Midjourney repeat=1；多任务请分别提交并按次计费"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/midjourney/generations",
+          "contentType": "application/json",
+          "body": {
+            "$merge": [
+              {
+                "prompt": {
+                  "$ref": "request.prompt"
+                },
+                "size": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$eq": [
+                          {
+                            "$lower": {
+                              "$trim": {
+                                "$ref": "request.aspectRatio"
+                              }
+                            }
+                          },
+                          "auto"
+                        ]
+                      },
+                      "then": null,
+                      "else": {
+                        "$coalesce": [
+                          {
+                            "$trim": {
+                              "$ref": "request.aspectRatio"
+                            }
+                          },
+                          "1:1"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "image_urls": {
+                  "$omitEmpty": {
+                    "$ref": "bindings.imageUrls"
+                  }
+                },
+                "quality": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$and": [
+                          {
+                            "$ref": "bindings.niji"
+                          },
+                          {
+                            "$eq": [
+                              {
+                                "$ref": "bindings.version"
+                              },
+                              "8"
+                            ]
+                          }
+                        ]
+                      },
+                      "then": null,
+                      "else": {
+                        "$ref": "request.quality"
+                      }
+                    }
+                  }
+                },
+                "version": {
+                  "$ref": "bindings.version"
+                },
+                "speed": {
+                  "$ref": "bindings.speed"
+                },
+                "raw": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.raw"
+                      },
+                      "then": true,
+                      "else": null
+                    }
+                  }
+                },
+                "niji": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.niji"
+                      },
+                      "then": true,
+                      "else": null
+                    }
+                  }
+                },
+                "stylize": {
+                  "$omitEmpty": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.providerOptions.apimart-midjourney.stylize"
+                      },
+                      100
+                    ]
+                  }
+                },
+                "chaos": {
+                  "$omitEmpty": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.providerOptions.apimart-midjourney.chaos"
+                      },
+                      0
+                    ]
+                  }
+                },
+                "weird": {
+                  "$omitEmpty": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.providerOptions.apimart-midjourney.weird"
+                      },
+                      0
+                    ]
+                  }
+                },
+                "tile": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.tile"
+                      },
+                      "then": true,
+                      "else": null
+                    }
+                  }
+                },
+                "seed": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.seed"
+                  }
+                },
+                "negative_prompt": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.negative_prompt"
+                  }
+                },
+                "iw": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.iw"
+                  }
+                },
+                "cw": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.cw"
+                  }
+                },
+                "sw": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.sw"
+                  }
+                },
+                "cref": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.cref"
+                  }
+                },
+                "sref": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.sref"
+                  }
+                },
+                "personalize": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.personalize"
+                  }
+                },
+                "dref": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.dref"
+                  }
+                },
+                "dw": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.dw"
+                  }
+                },
+                "draft": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.draft"
+                      },
+                      "then": true,
+                      "else": null
+                    }
+                  }
+                },
+                "hd": {
+                  "$omitEmpty": {
+                    "$if": {
+                      "condition": {
+                        "$ref": "bindings.hd"
+                      },
+                      "then": true,
+                      "else": null
+                    }
+                  }
+                },
+                "stop": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.stop"
+                  }
+                },
+                "extra": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.apimart-midjourney.extra"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/tasks/{{taskId}}?language=zh"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.data.0.task_id"
+              },
+              {
+                "$ref": "response.data.task_id"
+              },
+              {
+                "$ref": "response.data.id"
+              },
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "response.id"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.data.status"
+              },
+              {
+                "$ref": "response.data.0.status"
+              },
+              {
+                "$ref": "response.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.data.error.message"
+              },
+              {
+                "$ref": "response.message"
+              },
+              {
+                "$ref": "response.msg"
+              }
+            ]
+          },
+          "images": {
+            "$concatArrays": [
+              {
+                "$flatMap": {
+                  "from": {
+                    "$ref": "response.data.result.images"
+                  },
+                  "as": "group",
+                  "in": {
+                    "$map": {
+                      "from": {
+                        "$ref": "group.url"
+                      },
+                      "as": "url",
+                      "in": {
+                        "url": {
+                          "$ref": "url"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "$flatMap": {
+                  "from": {
+                    "$ref": "response.data.0.result.images"
+                  },
+                  "as": "group",
+                  "in": {
+                    "$map": {
+                      "from": {
+                        "$ref": "group.url"
+                      },
+                      "as": "url",
+                      "in": {
+                        "url": {
+                          "$ref": "url"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "errorPaths": [
+            "error.code",
+            "data.error.code",
+            "data.error.reason"
+          ],
+          "messagePaths": [
+            "error.message",
+            "data.error.message",
+            "message",
+            "msg"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  },
+  "documentation": "# APIMart Midjourney\n\nAPIMart Midjourney Imagine 异步生成协议。Niji 快捷版本会归一为官方 `version + niji: true`；首期每次只提交一个任务。创建任务使用 `POST /v1/midjourney/generations`，统一任务查询使用 `GET /v1/tasks/{taskId}?language=zh`。\n\n完整参数与限制见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# APIMart Midjourney 接口\n\n## 协议身份\n\n- Provider ID：`apimart-midjourney`\n- 能力：`image`\n- 默认 Base URL：`https://api.apimart.ai`\n- 鉴权：`Authorization: Bearer <API Key>`\n- 创建：`POST /v1/midjourney/generations`\n- 查询：`GET /v1/tasks/{taskId}?language=zh`\n\n## 参数\n\n请求体不发送 `model`，路由会为 Midjourney 入口自动注入模型。支持 `prompt`、`image_urls`、`size`、`quality`、`version`、`speed`、`raw`、`niji`、`stylize`、`chaos`、`weird`、`tile`、`seed`、`negative_prompt`、`iw`、`cw`、`sw`、`cref`、`sref`、`personalize`、`dref`、`dw`、`draft`、`hd`、`stop`、`extra`。\n\n参考图最多 4 张。主版本支持 `8.2`、`8.1`、`7`、`6.1`、`5.2`、`5.1`；前端选择 `niji 8`、`niji 7`、`niji 6` 时会归一为官方请求 `version: \"8\"/\"7\"/\"6\"` 且 `niji: true`。速度支持 `relax`、`fast`、`turbo`。Niji 8 不支持 `quality`、`cref`、`dref`、`stop`，且 `iw` 最大为 2；`draft` 与 `hd` 互斥。\n\n首期仅允许单次提交：请求可省略 `repeat` 或传 `repeat: 1`，请求体不会发送 `repeat`；`repeat: 2–40` 会被拒绝，多任务需分别提交并按次计费。\n\n## 响应\n\n创建任务兼容 `data[0].task_id`、`data.task_id` 与 `data.id`。统一任务查询成功后从 `data.result.images[].url[]` 展平输出图片；`grid_image_url` 与 MJ 风格 `image_urls` 仍由统一任务接口返回的结构兼容。临时 URL 会由宿主立即下载并持久化。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"apimart-midjourney\",\n  \"name\": \"APIMart Midjourney\",\n  \"version\": \"1.0.0\",\n  \"author\": \"APIMart / 影策\",\n  \"description\": \"APIMart Midjourney Imagine 异步生成协议；创建任务使用 /v1/midjourney/generations，任务统一通过 /v1/tasks/{task_id} 查询。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"apimart-midjourney\",\n        \"label\": \"APIMart Midjourney\",\n        \"capabilities\": [\n          \"image\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.apimart.ai\",\n        \"requiresPublicMediaUrls\": false,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"imageParameters\": [\n          {\n            \"name\": \"size\",\n            \"label\": \"画幅比例\",\n            \"type\": \"string\",\n            \"default\": \"1:1\",\n            \"pricing\": true,\n            \"binding\": \"aspectRatio\",\n            \"encoding\": \"ratio\"\n          },\n          {\n            \"name\": \"quality\",\n            \"label\": \"质量\",\n            \"type\": \"string\",\n            \"values\": [\n              \"0.25\",\n              \"0.5\",\n              \"1\",\n              \"2\"\n            ],\n            \"default\": \"1\",\n            \"pricing\": true,\n            \"binding\": \"quality\"\n          },\n          {\n            \"name\": \"version\",\n            \"label\": \"Midjourney 版本\",\n            \"type\": \"string\",\n            \"values\": [\n              \"8.2\",\n              \"8.1\",\n              \"7\",\n              \"6.1\",\n              \"5.2\",\n              \"5.1\",\n              \"niji 8\",\n              \"niji 7\",\n              \"niji 6\"\n            ],\n            \"default\": \"8.2\",\n            \"pricing\": true,\n            \"binding\": \"providerOptions.apimart-midjourney.version\"\n          },\n          {\n            \"name\": \"speed\",\n            \"label\": \"生成速度\",\n            \"type\": \"string\",\n            \"values\": [\n              \"relax\",\n              \"fast\",\n              \"turbo\"\n            ],\n            \"default\": \"relax\",\n            \"pricing\": true,\n            \"binding\": \"providerOptions.apimart-midjourney.speed\"\n          },\n          {\n            \"name\": \"niji\",\n            \"label\": \"Niji 模式\",\n            \"type\": \"boolean\",\n            \"default\": false,\n            \"binding\": \"providerOptions.apimart-midjourney.niji\"\n          },\n          {\n            \"name\": \"raw\",\n            \"label\": \"Raw 模式\",\n            \"type\": \"boolean\",\n            \"default\": false,\n            \"binding\": \"providerOptions.apimart-midjourney.raw\"\n          },\n          {\n            \"name\": \"stylize\",\n            \"label\": \"风格化\",\n            \"type\": \"integer\",\n            \"min\": 0,\n            \"max\": 1000,\n            \"step\": 1,\n            \"default\": 100,\n            \"binding\": \"providerOptions.apimart-midjourney.stylize\"\n          },\n          {\n            \"name\": \"chaos\",\n            \"label\": \"Chaos\",\n            \"type\": \"integer\",\n            \"min\": 0,\n            \"max\": 100,\n            \"step\": 1,\n            \"default\": 0,\n            \"binding\": \"providerOptions.apimart-midjourney.chaos\"\n          },\n          {\n            \"name\": \"weird\",\n            \"label\": \"Weird\",\n            \"type\": \"integer\",\n            \"min\": 0,\n            \"max\": 3000,\n            \"step\": 1,\n            \"default\": 0,\n            \"binding\": \"providerOptions.apimart-midjourney.weird\"\n          },\n          {\n            \"name\": \"tile\",\n            \"label\": \"无缝贴图\",\n            \"type\": \"boolean\",\n            \"default\": false,\n            \"binding\": \"providerOptions.apimart-midjourney.tile\"\n          },\n          {\n            \"name\": \"seed\",\n            \"label\": \"随机种子\",\n            \"type\": \"integer\",\n            \"min\": 0,\n            \"max\": 4294967295,\n            \"step\": 1,\n            \"binding\": \"providerOptions.apimart-midjourney.seed\"\n          },\n          {\n            \"name\": \"negativePrompt\",\n            \"label\": \"反向提示词\",\n            \"type\": \"string\",\n            \"maxLength\": 4000,\n            \"binding\": \"providerOptions.apimart-midjourney.negative_prompt\"\n          },\n          {\n            \"name\": \"iw\",\n            \"label\": \"图片权重\",\n            \"type\": \"number\",\n            \"min\": 0,\n            \"max\": 3,\n            \"step\": 0.1,\n            \"default\": 1,\n            \"binding\": \"providerOptions.apimart-midjourney.iw\"\n          },\n          {\n            \"name\": \"cw\",\n            \"label\": \"角色权重\",\n            \"type\": \"integer\",\n            \"min\": 0,\n            \"max\": 100,\n            \"step\": 1,\n            \"binding\": \"providerOptions.apimart-midjourney.cw\"\n          },\n          {\n            \"name\": \"sw\",\n            \"label\": \"风格权重\",\n            \"type\": \"integer\",\n            \"min\": 0,\n            \"max\": 1000,\n            \"step\": 1,\n            \"binding\": \"providerOptions.apimart-midjourney.sw\"\n          },\n          {\n            \"name\": \"cref\",\n            \"label\": \"角色参考\",\n            \"type\": \"string\",\n            \"maxLength\": 2000,\n            \"binding\": \"providerOptions.apimart-midjourney.cref\"\n          },\n          {\n            \"name\": \"sref\",\n            \"label\": \"风格参考\",\n            \"type\": \"string\",\n            \"maxLength\": 2000,\n            \"binding\": \"providerOptions.apimart-midjourney.sref\"\n          },\n          {\n            \"name\": \"personalize\",\n            \"label\": \"个性化代码\",\n            \"type\": \"string\",\n            \"maxLength\": 1000,\n            \"binding\": \"providerOptions.apimart-midjourney.personalize\"\n          },\n          {\n            \"name\": \"dref\",\n            \"label\": \"深度参考\",\n            \"type\": \"string\",\n            \"maxLength\": 2000,\n            \"binding\": \"providerOptions.apimart-midjourney.dref\"\n          },\n          {\n            \"name\": \"dw\",\n            \"label\": \"深度权重\",\n            \"type\": \"number\",\n            \"min\": 0,\n            \"max\": 100,\n            \"step\": 0.1,\n            \"binding\": \"providerOptions.apimart-midjourney.dw\"\n          },\n          {\n            \"name\": \"draft\",\n            \"label\": \"Draft 模式\",\n            \"type\": \"boolean\",\n            \"default\": false,\n            \"binding\": \"providerOptions.apimart-midjourney.draft\"\n          },\n          {\n            \"name\": \"hd\",\n            \"label\": \"HD 模式\",\n            \"type\": \"boolean\",\n            \"default\": false,\n            \"binding\": \"providerOptions.apimart-midjourney.hd\"\n          },\n          {\n            \"name\": \"stop\",\n            \"label\": \"提前停止\",\n            \"type\": \"integer\",\n            \"min\": 10,\n            \"max\": 100,\n            \"step\": 1,\n            \"binding\": \"providerOptions.apimart-midjourney.stop\"\n          },\n          {\n            \"name\": \"extra\",\n            \"label\": \"额外 Midjourney 参数\",\n            \"type\": \"string\",\n            \"maxLength\": 1000,\n            \"binding\": \"providerOptions.apimart-midjourney.extra\"\n          }\n        ],\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"not sent\",\n            \"description\": \"Midjourney 模型占位；路由会自动注入 model=midjourney，请求体不发送 model。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"Midjourney 提示词，可包含原生参数。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"image_urls\",\n            \"description\": \"最多 4 张参考图，支持公网 URL 或 Data URI。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"size\",\n            \"description\": \"画幅比例。\"\n          },\n          {\n            \"name\": \"quality\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"quality\",\n            \"description\": \"0.25 / 0.5 / 1 / 2；Niji 8 不支持。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"version / speed / stylize / chaos / weird / draft / hd / extra\",\n            \"description\": \"Midjourney 结构化参数。\"\n          }\n        ],\n        \"requestBindings\": [\n          {\n            \"name\": \"model\",\n            \"value\": {\n              \"$lower\": {\n                \"$trim\": {\n                  \"$ref\": \"request.model\"\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"imageUrls\",\n            \"value\": {\n              \"$map\": {\n                \"from\": {\n                  \"$sortByOrder\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                \"as\": \"media\",\n                \"in\": {\n                  \"$ref\": \"media.value\"\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"requestedSize\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$lower\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.aspectRatio\"\n                    }\n                  }\n                },\n                \"1:1\"\n              ]\n            }\n          },\n          {\n            \"name\": \"rawVersion\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$lower\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.providerOptions.apimart-midjourney.version\"\n                    }\n                  }\n                },\n                \"8.2\"\n              ]\n            }\n          },\n          {\n            \"name\": \"isNijiVersion\",\n            \"value\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.rawVersion\"\n                },\n                [\n                  \"niji 8\",\n                  \"niji 7\",\n                  \"niji 6\"\n                ]\n              ]\n            }\n          },\n          {\n            \"name\": \"version\",\n            \"value\": {\n              \"$if\": {\n                \"condition\": {\n                  \"$ref\": \"bindings.isNijiVersion\"\n                },\n                \"then\": {\n                  \"$last\": {\n                    \"$split\": [\n                      {\n                        \"$ref\": \"bindings.rawVersion\"\n                      },\n                      \" \"\n                    ]\n                  }\n                },\n                \"else\": {\n                  \"$ref\": \"bindings.rawVersion\"\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"speed\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$lower\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.providerOptions.apimart-midjourney.speed\"\n                    }\n                  }\n                },\n                \"relax\"\n              ]\n            }\n          },\n          {\n            \"name\": \"niji\",\n            \"value\": {\n              \"$or\": [\n                {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.providerOptions.apimart-midjourney.niji\"\n                    },\n                    false\n                  ]\n                },\n                {\n                  \"$ref\": \"bindings.isNijiVersion\"\n                }\n              ]\n            }\n          },\n          {\n            \"name\": \"raw\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.providerOptions.apimart-midjourney.raw\"\n                },\n                false\n              ]\n            }\n          },\n          {\n            \"name\": \"tile\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.providerOptions.apimart-midjourney.tile\"\n                },\n                false\n              ]\n            }\n          },\n          {\n            \"name\": \"draft\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.providerOptions.apimart-midjourney.draft\"\n                },\n                false\n              ]\n            }\n          },\n          {\n            \"name\": \"hd\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.providerOptions.apimart-midjourney.hd\"\n                },\n                false\n              ]\n            }\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$ref\": \"bindings.model\"\n                },\n                \"midjourney\"\n              ]\n            },\n            \"message\": \"APIMart Midjourney 仅支持 midjourney 模型\"\n          },\n          {\n            \"assert\": {\n              \"$gt\": [\n                {\n                  \"$len\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.prompt\"\n                    }\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"请填写 Midjourney 提示词\"\n          },\n          {\n            \"assert\": {\n              \"$lte\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                4\n              ]\n            },\n            \"message\": \"APIMart Midjourney 最多支持 4 张参考图\"\n          },\n          {\n            \"assert\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.requestedSize\"\n                },\n                [\n                  \"auto\",\n                  \"1:1\",\n                  \"16:9\",\n                  \"9:16\",\n                  \"4:3\",\n                  \"3:4\",\n                  \"3:2\",\n                  \"2:3\",\n                  \"2:1\",\n                  \"1:2\",\n                  \"21:9\",\n                  \"9:21\"\n                ]\n              ]\n            },\n            \"message\": \"APIMart Midjourney 不支持所选画幅比例\"\n          },\n          {\n            \"assert\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.version\"\n                },\n                [\n                  \"8.2\",\n                  \"8.1\",\n                  \"7\",\n                  \"6.1\",\n                  \"5.2\",\n                  \"5.1\",\n                  \"8\",\n                  \"7\",\n                  \"6\"\n                ]\n              ]\n            },\n            \"message\": \"APIMart Midjourney 不支持所选版本\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$in\": [\n                      {\n                        \"$ref\": \"bindings.version\"\n                      },\n                      [\n                        \"8\",\n                        \"6\"\n                      ]\n                    ]\n                  }\n                },\n                {\n                  \"$ref\": \"bindings.niji\"\n                }\n              ]\n            },\n            \"message\": \"version=8 或 6 需要同时启用 Niji 模式；标准版请使用 8.2、8.1、7、6.1、5.2 或 5.1\"\n          },\n          {\n            \"assert\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"bindings.speed\"\n                },\n                [\n                  \"relax\",\n                  \"fast\",\n                  \"turbo\"\n                ]\n              ]\n            },\n            \"message\": \"Midjourney speed 仅支持 relax、fast 或 turbo\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$and\": [\n                      {\n                        \"$ref\": \"bindings.niji\"\n                      },\n                      {\n                        \"$eq\": [\n                          {\n                            \"$ref\": \"bindings.version\"\n                          },\n                          \"8\"\n                        ]\n                      }\n                    ]\n                  }\n                },\n                {\n                  \"$lte\": [\n                    {\n                      \"$toFloat\": {\n                        \"$coalesce\": [\n                          {\n                            \"$trim\": {\n                              \"$ref\": \"request.providerOptions.apimart-midjourney.iw\"\n                            }\n                          },\n                          \"1\"\n                        ]\n                      }\n                    },\n                    2\n                  ]\n                }\n              ]\n            },\n            \"message\": \"Niji 模型的图片权重 iw 最大为 2\"\n          },\n          {\n            \"assert\": {\n              \"$lte\": [\n                {\n                  \"$toFloat\": {\n                    \"$coalesce\": [\n                      {\n                        \"$trim\": {\n                          \"$ref\": \"request.providerOptions.apimart-midjourney.iw\"\n                        }\n                      },\n                      \"1\"\n                    ]\n                  }\n                },\n                3\n              ]\n            },\n            \"message\": \"Midjourney 的图片权重 iw 最大为 3\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$ref\": \"bindings.draft\"\n                  }\n                },\n                {\n                  \"$in\": [\n                    {\n                      \"$ref\": \"bindings.version\"\n                    },\n                    [\n                      \"7\",\n                      \"8.1\",\n                      \"8.2\"\n                    ]\n                  ]\n                },\n                {\n                  \"$and\": [\n                    {\n                      \"$ref\": \"bindings.niji\"\n                    },\n                    {\n                      \"$eq\": [\n                        {\n                          \"$ref\": \"bindings.version\"\n                        },\n                        \"8\"\n                      ]\n                    }\n                  ]\n                }\n              ]\n            },\n            \"message\": \"当前 Midjourney 版本不支持 draft\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$ref\": \"bindings.hd\"\n                  }\n                },\n                {\n                  \"$in\": [\n                    {\n                      \"$ref\": \"bindings.version\"\n                    },\n                    [\n                      \"8.1\",\n                      \"8.2\"\n                    ]\n                  ]\n                },\n                {\n                  \"$and\": [\n                    {\n                      \"$ref\": \"bindings.niji\"\n                    },\n                    {\n                      \"$eq\": [\n                        {\n                          \"$ref\": \"bindings.version\"\n                        },\n                        \"8\"\n                      ]\n                    }\n                  ]\n                }\n              ]\n            },\n            \"message\": \"当前 Midjourney 版本不支持 hd\"\n          },\n          {\n            \"assert\": {\n              \"$and\": [\n                {\n                  \"$not\": {\n                    \"$and\": [\n                      {\n                        \"$ref\": \"bindings.draft\"\n                      },\n                      {\n                        \"$ref\": \"bindings.hd\"\n                      }\n                    ]\n                  }\n                },\n                {\n                  \"$or\": [\n                    {\n                      \"$not\": {\n                        \"$and\": [\n                          {\n                            \"$ref\": \"bindings.niji\"\n                          },\n                          {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"bindings.version\"\n                              },\n                              \"8\"\n                            ]\n                          }\n                        ]\n                      }\n                    },\n                    {\n                      \"$and\": [\n                        {\n                          \"$eq\": [\n                            {\n                              \"$trim\": {\n                                \"$ref\": \"request.providerOptions.apimart-midjourney.cref\"\n                              }\n                            },\n                            \"\"\n                          ]\n                        },\n                        {\n                          \"$eq\": [\n                            {\n                              \"$trim\": {\n                                \"$ref\": \"request.providerOptions.apimart-midjourney.dref\"\n                              }\n                            },\n                            \"\"\n                          ]\n                        },\n                        {\n                          \"$eq\": [\n                            {\n                              \"$trim\": {\n                                \"$ref\": \"request.providerOptions.apimart-midjourney.stop\"\n                              }\n                            },\n                            \"\"\n                          ]\n                        }\n                      ]\n                    }\n                  ]\n                }\n              ]\n            },\n            \"message\": \"draft 与 hd 不能同时启用；Niji 8 不支持 cref、dref 或 stop\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$eq\": [\n                    {\n                      \"$trim\": {\n                        \"$ref\": \"request.providerOptions.apimart-midjourney.repeat\"\n                      }\n                    },\n                    \"\"\n                  ]\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$toInt\": {\n                        \"$ref\": \"request.providerOptions.apimart-midjourney.repeat\"\n                      }\n                    },\n                    1\n                  ]\n                }\n              ]\n            },\n            \"message\": \"首期仅支持 Midjourney repeat=1；多任务请分别提交并按次计费\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/midjourney/generations\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"$merge\": [\n              {\n                \"prompt\": {\n                  \"$ref\": \"request.prompt\"\n                },\n                \"size\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$eq\": [\n                          {\n                            \"$lower\": {\n                              \"$trim\": {\n                                \"$ref\": \"request.aspectRatio\"\n                              }\n                            }\n                          },\n                          \"auto\"\n                        ]\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$coalesce\": [\n                          {\n                            \"$trim\": {\n                              \"$ref\": \"request.aspectRatio\"\n                            }\n                          },\n                          \"1:1\"\n                        ]\n                      }\n                    }\n                  }\n                },\n                \"image_urls\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"bindings.imageUrls\"\n                  }\n                },\n                \"quality\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$and\": [\n                          {\n                            \"$ref\": \"bindings.niji\"\n                          },\n                          {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"bindings.version\"\n                              },\n                              \"8\"\n                            ]\n                          }\n                        ]\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$ref\": \"request.quality\"\n                      }\n                    }\n                  }\n                },\n                \"version\": {\n                  \"$ref\": \"bindings.version\"\n                },\n                \"speed\": {\n                  \"$ref\": \"bindings.speed\"\n                },\n                \"raw\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.raw\"\n                      },\n                      \"then\": true,\n                      \"else\": null\n                    }\n                  }\n                },\n                \"niji\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.niji\"\n                      },\n                      \"then\": true,\n                      \"else\": null\n                    }\n                  }\n                },\n                \"stylize\": {\n                  \"$omitEmpty\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"request.providerOptions.apimart-midjourney.stylize\"\n                      },\n                      100\n                    ]\n                  }\n                },\n                \"chaos\": {\n                  \"$omitEmpty\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"request.providerOptions.apimart-midjourney.chaos\"\n                      },\n                      0\n                    ]\n                  }\n                },\n                \"weird\": {\n                  \"$omitEmpty\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"request.providerOptions.apimart-midjourney.weird\"\n                      },\n                      0\n                    ]\n                  }\n                },\n                \"tile\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.tile\"\n                      },\n                      \"then\": true,\n                      \"else\": null\n                    }\n                  }\n                },\n                \"seed\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.seed\"\n                  }\n                },\n                \"negative_prompt\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.negative_prompt\"\n                  }\n                },\n                \"iw\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.iw\"\n                  }\n                },\n                \"cw\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.cw\"\n                  }\n                },\n                \"sw\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.sw\"\n                  }\n                },\n                \"cref\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.cref\"\n                  }\n                },\n                \"sref\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.sref\"\n                  }\n                },\n                \"personalize\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.personalize\"\n                  }\n                },\n                \"dref\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.dref\"\n                  }\n                },\n                \"dw\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.dw\"\n                  }\n                },\n                \"draft\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.draft\"\n                      },\n                      \"then\": true,\n                      \"else\": null\n                    }\n                  }\n                },\n                \"hd\": {\n                  \"$omitEmpty\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$ref\": \"bindings.hd\"\n                      },\n                      \"then\": true,\n                      \"else\": null\n                    }\n                  }\n                },\n                \"stop\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.stop\"\n                  }\n                },\n                \"extra\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.apimart-midjourney.extra\"\n                  }\n                }\n              }\n            ]\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/tasks/{{taskId}}?language=zh\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.data.0.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.task_id\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              },\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"response.id\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              {\n                \"$ref\": \"response.data.0.status\"\n              },\n              {\n                \"$ref\": \"response.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.data.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              },\n              {\n                \"$ref\": \"response.msg\"\n              }\n            ]\n          },\n          \"images\": {\n            \"$concatArrays\": [\n              {\n                \"$flatMap\": {\n                  \"from\": {\n                    \"$ref\": \"response.data.result.images\"\n                  },\n                  \"as\": \"group\",\n                  \"in\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$ref\": \"group.url\"\n                      },\n                      \"as\": \"url\",\n                      \"in\": {\n                        \"url\": {\n                          \"$ref\": \"url\"\n                        }\n                      }\n                    }\n                  }\n                }\n              },\n              {\n                \"$flatMap\": {\n                  \"from\": {\n                    \"$ref\": \"response.data.0.result.images\"\n                  },\n                  \"as\": \"group\",\n                  \"in\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$ref\": \"group.url\"\n                      },\n                      \"as\": \"url\",\n                      \"in\": {\n                        \"url\": {\n                          \"$ref\": \"url\"\n                        }\n                      }\n                    }\n                  }\n                }\n              }\n            ]\n          },\n          \"errorPaths\": [\n            \"error.code\",\n            \"data.error.code\",\n            \"data.error.reason\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"data.error.message\",\n            \"message\",\n            \"msg\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}

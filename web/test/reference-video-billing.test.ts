@@ -33,6 +33,15 @@ describe("reference video billing labels", () => {
             referenceVideo: { count: 1, billed: true, generatedSeconds: 5, referenceSeconds: 7.2, billedSeconds: 8, estimated: false },
         });
         expect(description).toBe("本次消耗 26 积分；生成 5 秒 + 参考视频 8 秒（参考视频另计费）");
+        const withReferenceImage = modelQuoteDescription({
+            logicalModelId: "",
+            billingMode: "per_second",
+            quantity: 5,
+            amountMicrocredits: 27_000_000,
+            estimated: false,
+            referenceImage: { count: 2, unitPriceMicrocredits: 11_000_000, amountMicrocredits: 22_000_000 },
+        });
+        expect(withReferenceImage).toBe("本次消耗 27 积分；参考图片 2 张，另加 22 积分（11 积分/张）");
     });
 });
 

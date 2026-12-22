@@ -8,6 +8,7 @@ import { seedream55ImagePresets } from "./seedream-image-presets";
 import { type WorkflowVideoFieldLike, workflowImageCapabilityConfig, workflowVideoCapabilityConfig } from "./model-capabilities-workflow";
 import videoModelPresets from "../../../backend/internal/app/video_model_presets.json";
 import { resolveWorkflowVideoScreenSpec } from "./video-screen-specs";
+import { officialImageCapabilityPreset } from "./apimart-image-presets";
 
 export {
     workflowFieldChoiceValues,
@@ -322,6 +323,8 @@ const defaultImageSizes = [
 ];
 
 export function defaultImageCapabilityConfig(protocol?: ModelProtocol, model = ""): ImageCapabilityConfig {
+    const preset = officialImageCapabilityPreset(protocol, model);
+    if (preset) return preset;
     const image: ImageCapabilityConfig = {
         references: { promptMaxChars: 32000, maxImages: 16, maxImageBytes: 30 * 1024 * 1024, maskSupported: true },
         size: { parameter: "size", values: [...defaultImageSizes], default: "1:1", allowCustom: true },
@@ -467,7 +470,7 @@ export function defaultImageCapabilityConfig(protocol?: ModelProtocol, model = "
         // 该端点不接受 n，单次请求固定返回一张图片。
         image.maxOutputs = 1;
     }
-    if (protocol !== "grok-image" && model.trim().toLowerCase().startsWith("grok-imagine-image")) {
+    if (protocol !== "grok-image" && protocol !== "apimart-image" && model.trim().toLowerCase().startsWith("grok-imagine-image")) {
         image.references.maxImages = 0;
         image.references.maskSupported = false;
         image.size = {

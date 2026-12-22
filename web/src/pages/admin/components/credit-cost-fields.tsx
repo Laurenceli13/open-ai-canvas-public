@@ -18,6 +18,7 @@ export function CreditCostFields({
 }) {
     const configured = Form.useWatch(["priceTiers", index, "costConfigured"], form) === true;
     const referenceVideoCost = isVideo && referenceVideoBilling && (billingMode === "per_second" || billingMode === "token");
+    const referenceImageCost = isVideo && billingMode === "per_second";
     const fields =
         billingMode === "token"
             ? isVideo
@@ -28,7 +29,11 @@ export function CreditCostFields({
                       ["costCachedTokenPrice", "缓存命中 / 百万 Token"],
                       ["costCacheWriteTokenPrice", "缓存写入 / 百万 Token"],
                   ]
-            : [["costUnitPrice", billingMode === "per_second" ? "积分 / 秒" : "积分 / 次"], ...(referenceVideoCost ? [["costReferenceVideoUnitPrice", "带参考视频 积分 / 秒"]] : [])];
+            : [
+                  ["costUnitPrice", billingMode === "per_second" ? "积分 / 秒" : "积分 / 次"],
+                  ...(referenceVideoCost ? [["costReferenceVideoUnitPrice", "带参考视频 积分 / 秒"]] : []),
+                  ...(referenceImageCost ? [["costReferenceImageUnitPrice", "每张参考图片 积分"]] : []),
+              ];
     return (
         <section className="admin-price-tier-cost-panel" aria-label="积分成本设置">
             <header className="admin-price-tier-cost-header">
@@ -37,7 +42,13 @@ export function CreditCostFields({
                         <span>积分成本</span>
                         <span className="admin-price-tier-cost-badge">仅管理员可见</span>
                     </div>
-                    <p>{referenceVideoCost ? "按当前计费方式填写成本；挂参考视频的请求使用带参考视频成本价。不影响用户售价。" : "按当前计费方式填写成本，不影响用户售价。"}</p>
+                    <p>
+                        {referenceVideoCost
+                            ? "按当前计费方式填写成本；挂参考视频的请求使用带参考视频成本价，参考图片按张另计。不影响用户售价。"
+                            : referenceImageCost
+                              ? "按当前计费方式填写成本；参考图片按张另计。不影响用户售价。"
+                              : "按当前计费方式填写成本，不影响用户售价。"}
+                    </p>
                 </div>
                 <Form.Item className="admin-price-tier-cost-switch mb-0" name={[index, "costConfigured"]} valuePropName="checked">
                     <Switch aria-label="配置积分成本价" />

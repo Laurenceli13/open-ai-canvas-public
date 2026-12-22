@@ -45,6 +45,7 @@ func (r *Repository) UpdateChannelModelSalePrices(items []model.ChannelModel) er
 						"cache_write_token_price_microcredits":            tier.CacheWriteTokenPriceMicrocredits,
 						"reference_video_unit_price_microcredits":         tier.ReferenceVideoUnitPriceMicrocredits,
 						"reference_video_output_token_price_microcredits": tier.ReferenceVideoOutputTokenPriceMicrocredits,
+						"reference_image_unit_price_microcredits":         tier.ReferenceImageUnitPriceMicrocredits,
 						"price_version":                                   tier.PriceVersion + 1,
 					})
 				if result.Error != nil {

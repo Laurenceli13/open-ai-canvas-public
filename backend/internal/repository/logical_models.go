@@ -315,6 +315,8 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 		updates["cost_cache_write_token_price_microcredits"] = cost.CostPricing.CacheWriteTokenPriceMicrocredits
 		updates["cost_reference_video_unit_price_microcredits"] = cost.CostPricing.ReferenceVideoUnitPriceMicrocredits
 		updates["cost_reference_video_output_token_price_microcredits"] = cost.CostPricing.ReferenceVideoOutputTokenPriceMicrocredits
+		updates["cost_reference_image_unit_price_microcredits"] = cost.CostPricing.ReferenceImageUnitPriceMicrocredits
+		updates["cost_reference_image_count"] = cost.CostReferenceImageCount
 		updates["cost_billing_mode"] = cost.CostBillingMode
 		updates["cost_quantity"] = cost.CostQuantity
 		updates["cost_video_formula_tokens"] = cost.CostVideoFormulaTokens
@@ -381,6 +383,8 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 			updates["reference_video_count"] = replacement.ReferenceVideoCount
 			updates["reference_video_millis"] = replacement.ReferenceVideoMillis
 			updates["reference_video_billed"] = replacement.ReferenceVideoBilled
+			updates["reference_image_count"] = replacement.ReferenceImageCount
+			updates["reference_image_unit_price_microcredits"] = replacement.ReferenceImageUnitPriceMicrocredits
 		}
 		billingUpdated := tx.Model(&model.BillingOrder{}).
 			Where("id = ? AND task_id = ? AND status IN ?", billingOrderID, taskID, []model.BillingStatus{model.BillingStatusReserved, model.BillingStatusRunning}).

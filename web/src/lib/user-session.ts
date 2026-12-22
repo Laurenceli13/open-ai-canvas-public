@@ -316,6 +316,7 @@ export function systemChannelModelChannels(channels: PublicChannelCatalog[]): Mo
                     ...(tier.tokenPriceRules?.length ? { tokenPriceRules: tier.tokenPriceRules } : {}),
                     referenceVideoUnitPriceMicrocredits: tier.referenceVideoUnitPriceMicrocredits || 0,
                     referenceVideoOutputTokenPriceMicrocredits: tier.referenceVideoOutputTokenPriceMicrocredits || 0,
+                    referenceImageUnitPriceMicrocredits: tier.referenceImageUnitPriceMicrocredits || 0,
                 }));
 
                 return {

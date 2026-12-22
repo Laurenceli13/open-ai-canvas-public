@@ -91,6 +91,7 @@ export function batchChannelModelUpdates(items: ChannelModel[], draft: ChannelMo
                         cacheWriteTokenPrice: amount(tier.cacheWriteTokenPrice),
                         referenceVideoUnitPrice: amount(tier.referenceVideoUnitPrice),
                         referenceVideoOutputTokenPrice: amount(tier.referenceVideoOutputTokenPrice),
+                        referenceImageUnitPrice: amount(tier.referenceImageUnitPrice),
                     })),
                 };
             }

@@ -14,7 +14,7 @@ import type { DramaSegmentRequest } from "../src/services/api/drama";
 function systemConfig(input: {
     capability?: "image" | "video";
     logicalModelId?: string;
-    tiers: Array<{ selector: Record<string, string>; billingMode: "fixed_request" | "per_second" | "token" | "image_usage"; unitPriceMicrocredits: number; outputTokenPriceMicrocredits?: number }>;
+    tiers: Array<{ selector: Record<string, string>; billingMode: "fixed_request" | "per_second" | "token" | "image_usage"; unitPriceMicrocredits: number; outputTokenPriceMicrocredits?: number; referenceImageUnitPriceMicrocredits?: number }>;
 }) {
     const capability = input.capability || "video";
     const model = capability === "video" ? "agnes-video-2.5" : "image-model";
@@ -280,6 +280,20 @@ describe("model request pricing", () => {
 
         expect(matched).toHaveLength(1);
         expect(matched[0]?.unitPriceMicrocredits).toBe(30_000);
+    });
+
+    test("adds the per-reference-image fee to per-second video estimates and price labels", () => {
+        const config = systemConfig({
+            tiers: [{ selector: {}, billingMode: "per_second", unitPriceMicrocredits: 1_000_000, referenceImageUnitPriceMicrocredits: 11_000_000 }],
+        });
+        const channel = resolveModelChannel(config, config.model);
+        const requirements: ModelRequirements = {
+            ...textVideoRequirements,
+            input: { textCount: 1, imageCount: 2, videoCount: 0, audioCount: 0, characterCount: 0 },
+        };
+        expect(requestCreditCost({ channelMode: "remote", modelCosts: channel.modelCosts, model: "agnes-video-2.5", capability: "video", config, requirements, seconds: "5" })).toBe(27);
+        expect(priceTierSummaryLabel(channel.modelCosts![0]!.logicalPriceTiers!, "video")).toContain("参考图 11 积分/张");
+        expect(modelQuoteRequest(config, config.model, "video", requirements)?.intent.inputs?.image).toBe(2);
     });
 
     test("multiplies fixed image request pricing by output count", () => {

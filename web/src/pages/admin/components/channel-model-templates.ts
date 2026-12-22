@@ -171,6 +171,7 @@ export function buildPricingTemplate(id: string, selectedDimensions: string[], v
             cacheWriteTokenPrice: null,
             referenceVideoUnitPrice: null,
             referenceVideoOutputTokenPrice: null,
+            referenceImageUnitPrice: null,
             priceConfigured: false,
             enabled: false,
         },

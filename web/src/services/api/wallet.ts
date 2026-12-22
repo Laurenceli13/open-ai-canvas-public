@@ -142,6 +142,8 @@ export type ChannelModelPriceTier = {
     /** 带参考视频价格：按秒档使用每秒价，视频 Token 档使用 Token 价；模型未开启参考视频计费时不生效。 */
     referenceVideoUnitPriceMicrocredits?: number;
     referenceVideoOutputTokenPriceMicrocredits?: number;
+    /** 视频按秒档的每张参考图片固定加价；0 表示不额外收费。 */
+    referenceImageUnitPriceMicrocredits?: number;
     priceConfigured: boolean;
     enabled: boolean;
     priceVersion: number;
@@ -182,6 +184,8 @@ export type CreditCostPricing = {
     /** 带参考视频的成本价：按秒档为每秒成本，视频 Token 档为 Token 成本；模型未开启参考视频计费时不生效。 */
     referenceVideoUnitPriceMicrocredits?: number;
     referenceVideoOutputTokenPriceMicrocredits?: number;
+    /** 视频按秒档的每张参考图片固定成本；0 表示不额外计费。 */
+    referenceImageUnitPriceMicrocredits?: number;
 };
 
 export type ImagePricing = {
@@ -538,7 +542,8 @@ export type ChannelModelRepriceInput = {
                 | "cachedTokenPriceMicrocredits"
                 | "cacheWriteTokenPriceMicrocredits"
                 | "referenceVideoUnitPriceMicrocredits"
-                | "referenceVideoOutputTokenPriceMicrocredits",
+                | "referenceVideoOutputTokenPriceMicrocredits"
+                | "referenceImageUnitPriceMicrocredits",
                 number
             >
         >;

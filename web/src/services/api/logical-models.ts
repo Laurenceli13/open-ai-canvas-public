@@ -71,6 +71,7 @@ export type PublicLogicalModelPriceTier = {
     tokenPriceRules?: TokenPriceRule[];
     referenceVideoUnitPriceMicrocredits?: number;
     referenceVideoOutputTokenPriceMicrocredits?: number;
+    referenceImageUnitPriceMicrocredits?: number;
 };
 
 export type AdminLogicalRoute = {
@@ -167,6 +168,12 @@ export type LogicalModelQuote = {
         billedSeconds: number;
         estimated: boolean;
     };
+    /** 仅视频按秒档实际收取参考图片加价时返回。 */
+    referenceImage?: {
+        count: number;
+        unitPriceMicrocredits: number;
+        amountMicrocredits: number;
+    };
 };
 
 export type ModelQuoteRequest = {
@@ -243,6 +250,7 @@ export type PublicChannelModelPriceTier = {
     /** 模型开启参考视频计费时发布的带参考视频价格（已按分组换算）。 */
     referenceVideoUnitPriceMicrocredits?: number;
     referenceVideoOutputTokenPriceMicrocredits?: number;
+    referenceImageUnitPriceMicrocredits?: number;
 };
 
 export type ModelCatalogResponse = {

@@ -111,14 +111,16 @@ type ChannelModelPriceTier struct {
 	TokenPriceRules        []TokenPriceRule `json:"tokenPriceRules" gorm:"serializer:json;type:text;not null;default:'[]'"`
 	// 带参考视频的价格：模型开启 ReferenceVideoBilling 且请求挂了参考视频时替代 UnitPrice（按秒）
 	// 或 OutputTokenPrice（Token）；未开启时不使用。
-	ReferenceVideoUnitPriceMicrocredits        int64          `json:"referenceVideoUnitPriceMicrocredits" gorm:"not null;default:0"`
-	ReferenceVideoOutputTokenPriceMicrocredits int64          `json:"referenceVideoOutputTokenPriceMicrocredits" gorm:"not null;default:0"`
-	PriceConfigured                            bool           `json:"priceConfigured" gorm:"index"`
-	Enabled                                    bool           `json:"enabled" gorm:"index"`
-	PriceVersion                               int64          `json:"priceVersion"`
-	CreatedAt                                  time.Time      `json:"createdAt"`
-	UpdatedAt                                  time.Time      `json:"updatedAt"`
-	DeletedAt                                  gorm.DeletedAt `json:"-" gorm:"index"`
+	ReferenceVideoUnitPriceMicrocredits        int64 `json:"referenceVideoUnitPriceMicrocredits" gorm:"not null;default:0"`
+	ReferenceVideoOutputTokenPriceMicrocredits int64 `json:"referenceVideoOutputTokenPriceMicrocredits" gorm:"not null;default:0"`
+	// 视频按秒档的每张参考图片固定售价；不挂参考图片或为 0 时不计该项。
+	ReferenceImageUnitPriceMicrocredits int64          `json:"referenceImageUnitPriceMicrocredits" gorm:"not null;default:0"`
+	PriceConfigured                     bool           `json:"priceConfigured" gorm:"index"`
+	Enabled                             bool           `json:"enabled" gorm:"index"`
+	PriceVersion                        int64          `json:"priceVersion"`
+	CreatedAt                           time.Time      `json:"createdAt"`
+	UpdatedAt                           time.Time      `json:"updatedAt"`
+	DeletedAt                           gorm.DeletedAt `json:"-" gorm:"index"`
 }
 
 type APICallProtocol struct {
