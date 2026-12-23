@@ -1,4 +1,5 @@
 import { normalizeEcommerceReferenceGroups, type EcommerceDraft, type EcommercePlan, type EcommercePlanImage, type EcommerceReference } from "@/services/api/ecommerce";
+import { normalizeTypeOptions } from "./type-config";
 
 export function commerceLayoutReferences(draft: EcommerceDraft): EcommerceReference[] {
     if (!draft.referenceMode || draft.referenceMode === "product") return [];
@@ -11,11 +12,12 @@ export function commerceLayoutReference(draft: EcommerceDraft): EcommerceReferen
 
 export function normalizeReferenceDraft(draft: EcommerceDraft): EcommerceDraft {
     draft = normalizeEcommerceReferenceGroups(draft);
-    if (!draft.referenceMode || draft.referenceMode === "product") return draft;
+    if (!draft.referenceMode || draft.referenceMode === "product") return { ...draft, typeOptions: normalizeTypeOptions(draft) };
     const sources = commerceLayoutReferences(draft);
     if (!sources.length || sources.some((source) => !source.resourceId) || new Set(sources.map((source) => source.resourceId)).size !== sources.length) throw new Error("请在下方上传有效的借鉴图片，不能重复添加同一张图片");
     if (!draft.references.some((source) => source.role === "primary")) throw new Error("请先在上方上传自己的商品主图，借鉴图片不能代替商品图");
-    return { ...draft, layoutReferenceId: sources[0].resourceId, ...(draft.referenceMode === "detail" ? { imageType: "detail" } : {}) };
+    const imageType = draft.referenceMode === "detail" ? "detail" : draft.imageType;
+    return { ...draft, imageType, typeOptions: normalizeTypeOptions({ imageType, typeOptions: draft.typeOptions }), layoutReferenceId: sources[0].resourceId };
 }
 
 // These are reading windows, not page boundaries. The vision model finds semantic screens.

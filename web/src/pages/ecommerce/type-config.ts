@@ -109,8 +109,14 @@ export const creationOptions: Record<string, CreationOption[]> = {
     ],
     marketing: [],
 };
+export function normalizeTypeOptions(draft: Pick<EcommerceDraft, "imageType" | "typeOptions">): Record<string, string> {
+    const allowed = new Set((creationOptions[draft.imageType] || []).map((item) => item.key));
+    if (draft.imageType === "marketing") allowed.add("materialPlan");
+    return Object.fromEntries(Object.entries(draft.typeOptions || {}).filter(([key, value]) => allowed.has(key) && typeof value === "string"));
+}
 export function selectedCreationRequirements(draft: EcommerceDraft) {
-    const requirements = Object.fromEntries((creationOptions[draft.imageType] || []).filter((item) => draft.typeOptions?.[item.key]?.trim()).map((item) => [item.label, draft.typeOptions![item.key].trim()]));
+    const options = normalizeTypeOptions(draft);
+    const requirements = Object.fromEntries((creationOptions[draft.imageType] || []).filter((item) => options[item.key]?.trim()).map((item) => [item.label, options[item.key].trim()]));
     if (draft.imageType === "marketing")
         requirements["物料配置"] = marketingPlanSlots(draft)
             .map((item, index) => `${index + 1}. ${item.category} / ${item.name} / ${item.ratio}`)
@@ -127,10 +133,11 @@ export function typeValidation(draft: EcommerceDraft): string | null {
     const missing = type.required?.find((field) => !draft[field]?.trim());
     if (missing) return `${fieldLabel[missing]}是当前创作类型的真实资料，请填写后再策划`;
     const specific = creationOptions[draft.imageType] || [];
-    for (const [key, value] of Object.entries(draft.typeOptions || {})) {
+    const options = normalizeTypeOptions(draft);
+    for (const [key, value] of Object.entries(options)) {
         const option = specific.find((item) => item.key === key);
-        if ((!option && !(draft.imageType === "marketing" && key === "materialPlan")) || (option?.choices && value && !option.choices.includes(value))) return "创作类型专属参数无效，请重新选择";
+        if (option?.choices && value && !option.choices.includes(value)) return "创作类型专属参数无效，请重新选择";
     }
-    const missingOption = specific.find((item) => item.required && !draft.typeOptions?.[item.key]?.trim());
+    const missingOption = specific.find((item) => item.required && !options[item.key]?.trim());
     return missingOption ? `请填写${missingOption.label}后再策划` : null;
 }

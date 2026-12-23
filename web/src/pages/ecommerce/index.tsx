@@ -105,7 +105,7 @@ import { activeCommerceReferences, commercePlanningReferenceCount } from "./mode
 import { EcommerceOutputGallery } from "./output-gallery";
 import { inspectCommerceImageAsset } from "./quality";
 import { assertCommerceBatchHealthy, CommerceBatchPausedError, submitCommerceTaskWhenSlotAvailable } from "./generation-slot";
-import { ecommerceTypeConfig, typeValidation } from "./type-config";
+import { ecommerceTypeConfig, normalizeTypeOptions, typeValidation } from "./type-config";
 import { downloadEcommerceImage, exportEcommerceLongImage, exportEcommerceZip, type EcommerceExportItem, type EcommerceDownload } from "./export";
 import "./workspace.css";
 import "./studio.css";
@@ -209,7 +209,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
         };
     };
     const mergeCanvasModels = (current: EcommerceDraft): EcommerceDraft => {
-        const next = { ...current, creativeOptions: normalizeCreativeOptions(current) };
+        const next = { ...current, typeOptions: normalizeTypeOptions(current), creativeOptions: normalizeCreativeOptions(current) };
         next.imageModel ||= imageModels.find((model) => (modelCapabilityConfigFor(config, model).image?.references.maxImages || 0) > 0) || "";
         const currentProfile = next.imageModel ? modelCapabilityConfigFor(config, next.imageModel).image : undefined;
         if (currentProfile && !currentProfile.size.values.includes(next.ratio)) next.ratio = currentProfile.size.default;
@@ -418,7 +418,10 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
         setRecommendationId("");
         selectedDirectionRef.current = null;
         directionsInputSignatureRef.current = "";
-        setDraft((current) => ({ ...current, creativeRecommendationId: undefined, creativeDirectionId: undefined, ...patch }));
+        setDraft((current) => {
+            const next = { ...current, creativeRecommendationId: undefined, creativeDirectionId: undefined, ...patch };
+            return { ...next, typeOptions: normalizeTypeOptions(next) };
+        });
     };
     const update = <K extends keyof EcommerceDraft>(key: K, value: EcommerceDraft[K]) => updateDraft({ [key]: value });
     const textModels = useMemo(() => selectableModelsByCapability(config, "text"), [config]);
@@ -704,7 +707,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
 
     const save = useCallback(
         async (nextDraft: EcommerceDraft, nextPlan: EcommercePlan | null, owner = session, options?: { advanceRound?: boolean }) => {
-            nextDraft = { ...nextDraft, creativeOptions: normalizeCreativeOptions(nextDraft) };
+            nextDraft = { ...nextDraft, typeOptions: normalizeTypeOptions(nextDraft), creativeOptions: normalizeCreativeOptions(nextDraft) };
             const hasHistory = Boolean(nextPlan?.previousImages?.length);
             // A brand-new session may already know this server supports rounds
             // only after its first save; with no history the first save is safe
@@ -1145,7 +1148,15 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
         setDirectionsStatus("loading");
         setStage("正在提交商品分析与风格推荐任务");
         try {
-            const snapshot = { ...draft, agentModel: planningModel, directionsTaskId: undefined, creativeDirectionId: undefined, creativeRecommendationId: undefined, creativeOptions: normalizeCreativeOptions(draft) };
+            const snapshot = {
+                ...draft,
+                typeOptions: normalizeTypeOptions(draft),
+                agentModel: planningModel,
+                directionsTaskId: undefined,
+                creativeDirectionId: undefined,
+                creativeRecommendationId: undefined,
+                creativeOptions: normalizeCreativeOptions(draft),
+            };
             const isNewProject = owner !== session;
             const archived = !followup || draftDiffersFromPlan;
             const existingPlan = archived ? archiveCommercePlan(plan, owner.project ? projectDraft(owner.project) : undefined) : plan;

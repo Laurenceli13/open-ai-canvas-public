@@ -82,7 +82,7 @@ export function ReferenceModePanel({
         if (busy || lock.current) return;
         setError("");
         lastUpload.current = undefined;
-        onChange({ referenceMode: value, ...(value === "detail" ? { imageType: "detail" } : {}) });
+        onChange({ referenceMode: value, ...(value === "detail" ? { imageType: "detail", typeOptions: {} } : {}) });
     };
     const removeReference = (index: number) => {
         if (busy || lock.current) return;

@@ -1383,6 +1383,38 @@ describe("真实电商页面生命周期", () => {
         expect(input.metadata.ecommerceDraft.references).toHaveLength(1);
     });
 
+    test("从营销物料切换到逐屏详情会清理上一类型的专属参数", async () => {
+        draft = {
+            ...draft,
+            imageType: "marketing",
+            count: 1,
+            typeOptions: { materialPlan: JSON.stringify([{ id: "social-post", count: 1, ratio: "3:4" }]) },
+            layoutReferences: [{ resourceId: "owned-layout", role: "style", name: "耳机详情长图.png" }],
+        };
+        spyOn(referenceMedia, "prepareCommerceReferenceViews").mockImplementation(async (source) => ({ draft: source, views: [] }));
+        await sessions.writeEcommerceWorkspace(scope, { sessionId: crypto.randomUUID(), draft, plan: null, project: null, creationMode: "ai", autoGenerate: false });
+        await render();
+        await selectOption("参考方式", "长图详情页逐屏参考");
+        expect(sessions.peekEcommerceWorkspace(scope)?.draft).toMatchObject({ imageType: "detail", typeOptions: {} });
+        await press("保存草稿");
+        const stored = JSON.parse([...projects.values()][0].draftJson) as EcommerceDraft;
+        expect(stored.typeOptions).toEqual({});
+        await press("跳过选方向");
+        expect(errors.some((message) => message.includes("创作类型专属参数无效"))).toBe(false);
+        expect(paidSubmissions).toHaveLength(1);
+    });
+
+    test("历史残留的营销物料字段不会阻止详情图策划", async () => {
+        draft = { ...draft, imageType: "detail", typeOptions: { materialPlan: "[]" } };
+        spyOn(referenceMedia, "prepareCommerceReferenceViews").mockImplementation(async (source) => ({ draft: source, views: [] }));
+        await sessions.writeEcommerceWorkspace(scope, { sessionId: crypto.randomUUID(), draft, plan: null, project: null, creationMode: "ai", autoGenerate: false });
+        await render();
+        await press("跳过选方向");
+        expect(errors.some((message) => message.includes("创作类型专属参数无效"))).toBe(false);
+        expect(paidSubmissions).toHaveLength(1);
+        expect((paidSubmissions[0] as { metadata: { ecommerceDraft: EcommerceDraft } }).metadata.ecommerceDraft.typeOptions).toEqual({});
+    });
+
     test.each([
         ["style", "参考风格与排版", "style"],
         ["detail", "长图详情页逐屏参考", "style"],

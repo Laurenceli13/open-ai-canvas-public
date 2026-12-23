@@ -9,7 +9,7 @@ import { createEcommerceProject, getEcommerceSkillPrompt, normalizeEcommerceRefe
 import { logicalModelIDForConfig, modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import { plannerPrompt, parsePlannerOutput, assertCommercePlanCurrent, groundCommerceClaims, assertCommerceDetailRhythm } from "./planner";
 import { commerceDisplayDirective } from "./display-slots";
-import { selectedCreationRequirements, typeValidation } from "./type-config";
+import { normalizeTypeOptions, selectedCreationRequirements, typeValidation } from "./type-config";
 import { labelOf, languages, resolveAutoImageSize, styles } from "./catalog";
 import { activeCommerceReferences, commerceModelInstruction, commercePlanningReferenceCount } from "./model-context";
 import { commerceAllowsText, commerceCreativeBrief, normalizeCreativeOptions } from "./creative-controls";
@@ -64,7 +64,7 @@ export function commercePlanningSource(task: GenerationTask): EcommerceDraft {
     const input = task.inputJson ? JSON.parse(task.inputJson) : null;
     const source = input?.metadata?.ecommerceDraft;
     if (!source || !Array.isArray(source.references) || !Array.isArray(source.skus) || typeof source.productName !== "string") throw new Error("策划任务缺少提交时的参数快照，请重新策划");
-    return { ...normalizeEcommerceReferenceGroups(source), creativeOptions: normalizeCreativeOptions(source) } as EcommerceDraft;
+    return { ...normalizeEcommerceReferenceGroups(source), typeOptions: normalizeTypeOptions(source), creativeOptions: normalizeCreativeOptions(source) } as EcommerceDraft;
 }
 
 /** Shared commercial-photography bar for every generated image. */

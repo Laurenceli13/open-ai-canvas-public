@@ -4,7 +4,8 @@ import { commerceAllowsText, creativeControlFields, defaultCreativeOptions, norm
 import { assertCommerceClaimsGrounded, assertCommercePlanCurrent, commerceInputSignature, parsePlannerOutput, reviseCommerceFacts } from "../src/pages/ecommerce/planner";
 import { commerceImagePrompt, commercePlanningPayload, commercePlanningSource } from "../src/pages/ecommerce/workflow";
 import { directCommercePlan } from "../src/pages/ecommerce/direct-plan";
-import { typeValidation } from "../src/pages/ecommerce/type-config";
+import { normalizeTypeOptions, typeValidation } from "../src/pages/ecommerce/type-config";
+import { normalizeReferenceDraft } from "../src/pages/ecommerce/reference-plan";
 import type { GenerationTask } from "../src/services/api/task-center";
 
 const draft = { ...emptyEcommerceDraft(), productName: "头戴式耳机", imageType: "detail", count: 1, imageModel: "image-model", agentModel: "vision-model", references: [{ resourceId: "headphones", role: "primary" as const }] };
@@ -41,6 +42,21 @@ const planned = (): EcommercePlan => ({
 });
 
 describe("commerce creative controls reach every execution path", () => {
+    test("creation type options are isolated from stale options left by another type", () => {
+        expect(normalizeTypeOptions({ imageType: "detail", typeOptions: { materialPlan: "[]", purpose: "Banner" } })).toEqual({});
+        expect(normalizeTypeOptions({ imageType: "single", typeOptions: { materialPlan: "[]", purpose: "Banner" } })).toEqual({ purpose: "Banner" });
+        expect(normalizeTypeOptions({ imageType: "marketing", typeOptions: { materialPlan: "[]", purpose: "Banner" } })).toEqual({ materialPlan: "[]" });
+        expect(normalizeReferenceDraft({ ...draft, referenceMode: "detail", imageType: "marketing", typeOptions: { materialPlan: "[]", distribution: "主图 1 张、副图 1 张" }, layoutReferences: [{ resourceId: "layout", role: "style" }] })).toMatchObject({
+            imageType: "detail",
+            typeOptions: {},
+        });
+    });
+
+    test("stale options from an old type do not block an otherwise valid detail plan", () => {
+        expect(typeValidation({ ...draft, imageType: "detail", typeOptions: { materialPlan: "[]" } })).toBeNull();
+        expect(typeValidation({ ...draft, imageType: "single", typeOptions: { purpose: "无效选项" } })).toBe("创作类型专属参数无效，请重新选择");
+    });
+
     test("single and marketing type choices reach generation with their own purpose", () => {
         const single = { ...draft, imageType: "single", typeOptions: { purpose: "Banner" } };
         expect(typeValidation(single)).toBeNull();
