@@ -257,12 +257,19 @@ func decodeProviderResponsePayload(data []byte) (map[string]any, bool) {
 
 func providerRequestIDFromPath(path string) string {
 	parts := strings.Split(strings.Trim(strings.TrimSpace(path), "/"), "/")
+	terminal := map[string]bool{
+		"content": true, "download": true, "usage": true, "generations": true,
+		"tasks": true, "speech": true, "video_generation": true,
+	}
+	parents := map[string]bool{
+		"videos": true, "tasks": true, "audio": true, "generations": true, "video_generation": true,
+	}
 	for index := len(parts) - 1; index >= 0; index-- {
 		part := strings.TrimSpace(parts[index])
-		if part == "" || part == "content" || part == "download" {
+		if part == "" || terminal[part] {
 			continue
 		}
-		if index > 0 && (parts[index-1] == "videos" || parts[index-1] == "tasks") {
+		if index > 0 && parents[strings.TrimSpace(parts[index-1])] {
 			return part
 		}
 		break

@@ -353,8 +353,12 @@ func (r *Repository) AsyncMediaAPICallRoot(log model.ApiCallLog) (*model.ApiCall
 	query := r.db.Where("capability = ? AND request_kind = ? AND method <> ?", log.Capability, "create", "INTERNAL")
 	if log.TaskID != "" {
 		query = query.Where("task_id = ?", log.TaskID)
-	} else {
+	} else if log.ProviderRequestID != "" {
 		query = query.Where("user_id = ? AND channel_id = ? AND provider_request_id = ?", log.UserID, log.ChannelID, log.ProviderRequestID)
+	} else if log.RequestID != "" {
+		query = query.Where("user_id = ? AND channel_id = ? AND request_id = ?", log.UserID, log.ChannelID, log.RequestID)
+	} else {
+		return nil, gorm.ErrRecordNotFound
 	}
 	if err := query.Order("created_at desc").First(&root).Error; err != nil {
 		return nil, err

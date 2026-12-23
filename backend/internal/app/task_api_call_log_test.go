@@ -144,6 +144,109 @@ func TestAudioPollLogUpdatesCreateLogToCompleted(t *testing.T) {
 	}
 }
 
+func TestAdminModelTestPollLogsMergeByRequestIDWithoutTask(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:admin-test-poll-merge?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.Task{}, &model.ApiCallLog{}, &model.ModelPricing{}); err != nil {
+		t.Fatal(err)
+	}
+	startedAt := time.Now().Add(-time.Second)
+	requestID := "admin-model-test:request-1"
+	root := model.ApiCallLog{
+		ID: "admin-test-create-1", UserID: "admin-1", RequestID: requestID, ChannelID: "channel-1",
+		Capability: "audio", RequestKind: "create", ProviderStatus: "queued", Status: model.ApiCallStatusSucceeded, CreatedAt: startedAt,
+	}
+	if err := db.Create(&root).Error; err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{repo: repository.New(db)}
+	for index, status := range []string{"processing", "completed"} {
+		if err := service.LogAPICall(model.ApiCallLog{
+			ID: "admin-test-poll-" + status, UserID: "admin-1", RequestID: requestID, ChannelID: "channel-1",
+			Capability: "audio", RequestKind: "poll", ProviderStatus: status, Status: model.ApiCallStatusSucceeded,
+			StatusCode: http.StatusOK, CreatedAt: startedAt.Add(time.Duration(index+1) * time.Second),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stored model.ApiCallLog
+	if err := db.First(&stored, "id = ?", root.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.PollCount != 2 || stored.ProviderStatus != "completed" || stored.Status != model.ApiCallStatusSucceeded || stored.TaskID != "" {
+		t.Fatalf("admin test create log was not merged by request ID: %#v", stored)
+	}
+	var pollCount int64
+	if err := db.Model(&model.ApiCallLog{}).Where("request_id = ? AND request_kind = ?", requestID, "poll").Count(&pollCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if pollCount != 0 {
+		t.Fatalf("admin test poll log count = %d, want merged into create log", pollCount)
+	}
+}
+
+func TestAdminModelTestProviderRequestsMergePollByRequestID(t *testing.T) {
+	service, db := newMediaRecoveryTestService(t)
+	metadata := providerAnalyticsContext{
+		Service: service, UserID: "admin-1", RequestID: "admin-model-test:provider-1", ChannelID: "channel-1",
+		Capability: "audio", Operation: "admin_model_test", Model: "muse-audio",
+	}
+	createCtx := context.WithValue(context.Background(), providerAnalyticsKey{}, metadata)
+	createRequest, err := http.NewRequestWithContext(createCtx, http.MethodPost, "https://upstream.example/v1/audio/generations", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordProviderRequest(createRequest, time.Now(), http.StatusAccepted, []byte(`{"id":"audio-upstream-1","status":"queued"}`), nil)
+
+	metadata.RequestKind = "poll"
+	pollCtx := context.WithValue(context.Background(), providerAnalyticsKey{}, metadata)
+	pollRequest, err := http.NewRequestWithContext(pollCtx, http.MethodGet, "https://upstream.example/v1/audio/audio-upstream-1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordProviderRequest(pollRequest, time.Now(), http.StatusOK, []byte(`{"id":"audio-upstream-1","status":"completed"}`), nil)
+
+	var logs []model.ApiCallLog
+	if err := db.Order("created_at asc").Find(&logs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 1 {
+		t.Fatalf("api call log count = %d, want one merged root: %#v", len(logs), logs)
+	}
+	root := logs[0]
+	if root.RequestID != metadata.RequestID || root.ProviderRequestID != "audio-upstream-1" || root.PollCount != 1 || root.ProviderStatus != "completed" || root.Status != model.ApiCallStatusSucceeded || root.TaskID != "" {
+		t.Fatalf("merged admin test log = %#v", root)
+	}
+}
+
+func TestProviderRequestIDFromPathSupportsAudioAndMiniMaxPolls(t *testing.T) {
+	for _, test := range []struct {
+		path string
+		want string
+	}{
+		{path: "/v1/audio/audio-task-1", want: "audio-task-1"},
+		{path: "/v1/audio/audio-task-1/content", want: "audio-task-1"},
+		{path: "/v1/audio/tasks/audio-task-2", want: "audio-task-2"},
+		{path: "/v1/audio/generations/audio-task-3", want: "audio-task-3"},
+		{path: "/api/minimax/v2/query/video_generation/video-task-1", want: "video-task-1"},
+		{path: "/api/minimax/v2/query/video_generation/video-task-1/usage", want: "video-task-1"},
+		{path: "/api/minimax/v2/video_generation/video-task-2/content", want: "video-task-2"},
+		{path: "/v1/videos/video-task-3", want: "video-task-3"},
+		{path: "/v1/tasks/task-1", want: "task-1"},
+		{path: "/v1/audio/generations", want: ""},
+		{path: "/v1/audio/tasks", want: ""},
+		{path: "/v1/audio/speech", want: ""},
+		{path: "/api/minimax/v2/video_generation", want: ""},
+		{path: "/v1/videos", want: ""},
+	} {
+		if got := providerRequestIDFromPath(test.path); got != test.want {
+			t.Errorf("providerRequestIDFromPath(%q) = %q, want %q", test.path, got, test.want)
+		}
+	}
+}
+
 func TestEnsureFailedProviderAttemptLoggedFillsPreflightGapOnce(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:provider-preflight-log?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {

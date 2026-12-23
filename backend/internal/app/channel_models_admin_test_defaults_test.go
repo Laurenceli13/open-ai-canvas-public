@@ -50,6 +50,13 @@ func TestAdminChannelModelSendsDeclaredVideoDefaults(t *testing.T) {
 	if len(requests) != 1 || requests[0]["ratio"] != "9:16" || requests[0]["resolution"] != "480p" || requests[0]["duration"] != float64(8) {
 		t.Fatalf("upstream requests: %v", requests)
 	}
+	var logged model.ApiCallLog
+	if err := db.Where("user_id = ? AND request_id LIKE ?", admin.ID, "admin-model-test:%").First(&logged).Error; err != nil {
+		t.Fatal(err)
+	}
+	if logged.TaskID != "" || logged.Status != model.ApiCallStatusSucceeded || logged.ProviderStatus != "succeeded" {
+		t.Fatalf("admin model test log = %#v", logged)
+	}
 }
 
 func TestAdminChannelModelUsesDoubaoPromptOnlyTestRequest(t *testing.T) {

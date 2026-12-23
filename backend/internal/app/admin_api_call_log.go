@@ -88,7 +88,7 @@ func (s *Service) mergeAsyncMediaAPICallLog(log model.ApiCallLog) (bool, error) 
 	if (log.Capability != "video" && log.Capability != "image" && log.Capability != "audio") || log.RequestKind != "poll" {
 		return false, nil
 	}
-	if log.TaskID == "" && log.ProviderRequestID == "" {
+	if log.TaskID == "" && log.ProviderRequestID == "" && log.RequestID == "" {
 		return false, nil
 	}
 	root, err := s.repo.AsyncMediaAPICallRoot(log)

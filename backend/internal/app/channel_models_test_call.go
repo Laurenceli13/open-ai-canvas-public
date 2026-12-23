@@ -101,7 +101,7 @@ func (s *Service) TestAdminChannelModel(ctx context.Context, actor *model.User, 
 	testCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	testCtx = context.WithValue(testCtx, providerAnalyticsKey{}, providerAnalyticsContext{
-		Service: s, Billing: s.taskBilling(), UserID: actor.ID, ChannelID: channel.ID, Capability: capability,
+		Service: s, Billing: s.taskBilling(), UserID: actor.ID, RequestID: "admin-model-test:" + newID(), ChannelID: channel.ID, Capability: capability,
 		Operation: "admin_model_test", Model: modelKey, VideoSeconds: videoSeconds, ProxyURL: channel.ProxyURL,
 	})
 	testCtx = withProtocolRegistry(testCtx, release.Registry)
