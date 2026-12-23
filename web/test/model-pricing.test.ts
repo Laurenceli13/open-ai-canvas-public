@@ -310,8 +310,8 @@ describe("model request pricing", () => {
             model: "MiniMax-H3",
             protocol: "metaso-h3",
             tiers: [
-                { selector: { vquality: "768p", videoSecondsBand: "le15" }, billingMode: "per_second", unitPriceMicrocredits: 5_600_002, referenceImageUnitPriceMicrocredits: 2_399_216 },
-                { selector: { vquality: "768p", videoSecondsBand: "gt15" }, billingMode: "per_second", unitPriceMicrocredits: 11_200_003, referenceImageUnitPriceMicrocredits: 4_798_432 },
+                { selector: { vquality: "768p", videoSecondsBand: "le15" }, billingMode: "per_second", unitPriceMicrocredits: 10_200_000, referenceImageUnitPriceMicrocredits: 4_370_000 },
+                { selector: { vquality: "768p", videoSecondsBand: "gt15" }, billingMode: "per_second", unitPriceMicrocredits: 20_400_000, referenceImageUnitPriceMicrocredits: 8_740_000 },
             ],
         });
         const channel = resolveModelChannel(config, config.model);
@@ -326,7 +326,7 @@ describe("model request pricing", () => {
         expect(matched[0]?.selector.videoSecondsBand).toBe("gt15");
         expect(priceTierSummaryLabel(channel.modelCosts![0]!.logicalPriceTiers!, "video")).toContain("参考图");
         expect(priceTierSummaryLabel(channel.modelCosts![0]!.logicalPriceTiers!, "video")).not.toContain("免费");
-        expect(requestCreditCost({ channelMode: "remote", modelCosts: channel.modelCosts, model: "MiniMax-H3", capability: "video", config, requirements, seconds: "16" })).toBeCloseTo(16 * 11.200003 + 7 * 4.798432, 6);
+        expect(requestCreditCost({ channelMode: "remote", modelCosts: channel.modelCosts, model: "MiniMax-H3", capability: "video", config, requirements, seconds: "16" })).toBeCloseTo(16 * 20.4 + 7 * 8.74, 6);
         expect(modelQuoteRequest(config, config.model, "video", requirements)?.intent.options.videoSeconds).toBe(16);
     });
 
