@@ -98,6 +98,19 @@ func parseOpenPoseCostumeGalleryItems(payload []byte, source GitHubAssetSource, 
 			}
 			angle := firstNonEmpty(variant.Label.ZH, variant.Label.EN, variant.Angle)
 			item := openPoseCostumeGalleryItem(source, feed, record, kind, baseID, recordID, title, category, series, keywords, angle, tags, thumbURL, fullURL, len(record.Variants) > 1)
+			primary := feed.Name
+			switch kind {
+			case "pose":
+				primary = "人物姿势"
+			case "costume":
+				primary = "写实服装"
+				if strings.Contains(strings.ToLower(sourceURL), "anime") {
+					primary = "动画服装"
+				}
+			case "character":
+				primary = "人物形象"
+			}
+			item.PrimaryCategory, item.SecondaryCategory = normalizeOfficialAssetTaxonomy(primary, firstNonEmpty(category, series))
 			if _, duplicate := seen[item.ExternalID]; duplicate {
 				continue
 			}

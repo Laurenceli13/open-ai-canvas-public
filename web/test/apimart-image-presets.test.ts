@@ -17,7 +17,7 @@ test("APIMart image presets follow the official per-model contracts", () => {
         ["kling-v4-image", 10, ["2K", "4K", "8K"], 9, false],
         ["seedream-5-0-flash", 10, ["1K", "1.5K", "2K"], 1, false],
         ["seedream-5-0-lite", 15, ["2K", "3K", "4K"], 15, false],
-        ["seedream-5-5", 10, ["1K", "1.5K", "2K", "4K"], 1, false],
+        ["seedream-5-5", 10, ["auto", "1K", "1.5K", "2K", "4K"], 1, false],
     ] as const;
 
     for (const [model, maxImages, resolutions, maxOutputs, quality] of expected) {

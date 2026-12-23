@@ -4,7 +4,7 @@
  * 3MB 量级的目录不打进主 JS，首页灵感大厅进入可视区域附近后按需拉取；
  * 浏览器 HTTP 缓存之外再做一层内存缓存，同一次会话只请求一遍。
  */
-import { catalogIdOf, curatedInspirations, type CreationInspiration, type InspirationSourceId } from "@/lib/inspirations/catalog";
+import { catalogIdOf, curatedInspirations, inspirationSources, type CreationInspiration, type InspirationSourceId } from "@/lib/inspirations/catalog";
 import { getPublicInspirationFeed, type InspirationFeed } from "@/services/api/inspiration-feed";
 
 /** manifest.json 里每个来源带的分类码译名表。 */
@@ -48,8 +48,18 @@ function readEntries(payload: unknown, file: string): CreationInspiration[] {
     return entries as CreationInspiration[];
 }
 
-/** 后端定时同步的上新条目只来自这两个来源；其他 sourceId 一律忽略。 */
-const FEED_SOURCES = new Set<InspirationSourceId>(["seedance", "youmind"]);
+/** 后端定时同步的上新来源；其他 sourceId 一律忽略。 */
+const FEED_SOURCES = new Set<InspirationSourceId>([
+    "seedance",
+    "youmind",
+    "gpt-image-2-prompts",
+    "awesome-gpt-image",
+    "awesome-gpt4o-image-prompts",
+    "xianyu-awesome-gptimage2",
+    "davidwu-gpt-image2-prompts",
+    "banana-prompt-quicker",
+    "freestylefly-gpt-image-2",
+]);
 
 /** 上新是静态目录之外的补充：拿不到就只展示静态目录，不影响灵感大厅本身。 */
 function loadFeed(): Promise<InspirationFeed | null> {
@@ -104,6 +114,7 @@ async function buildCatalog(): Promise<InspirationCatalog> {
     ]);
 
     const entriesBySource = new Map<InspirationSourceId, CreationInspiration[]>();
+    for (const sourceId of Object.keys(inspirationSources) as InspirationSourceId[]) entriesBySource.set(sourceId, []);
     CATALOG_SOURCES.forEach((source, index) => entriesBySource.set(source.key, [...packs[index]]));
     entriesBySource.set("original", curatedInspirations);
     // 静态目录的分类名优先，上游新增的分类码再用上新接口带回的名称。

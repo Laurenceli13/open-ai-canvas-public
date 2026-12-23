@@ -824,6 +824,7 @@ export function CanvasNodePromptPanel({
                         <CanvasVideoSettingsPopover
                             config={config}
                             operation={resolvedRequirements.videoOperation}
+                            inputImageCount={activeReferences.filter((reference) => reference.kind === "image").length}
                             getPopupContainer={expanded ? expandedPromptPopupContainer : undefined}
                             buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_.lucide]:!size-3"
                             onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))}

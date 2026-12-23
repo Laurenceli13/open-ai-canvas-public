@@ -27,15 +27,22 @@ import (
 // Status 只在管理端使用（draft/published/unpublished/all）；
 // 用户端查询固定只看 published，由 service 层传入 publishedOnly=true。
 type OfficialAssetPageFilter struct {
-	MediaType string
-	Category  string
-	Tag       string
-	Query     string
-	Status    string
+	MediaType         string
+	Category          string
+	PrimaryCategory   string
+	SecondaryCategory string
+	Tag               string
+	Query             string
+	Status            string
 }
 
+const (
+	officialAssetPrimaryCategoryExpr   = "COALESCE(NULLIF(primary_category, ''), '其他素材')"
+	officialAssetSecondaryCategoryExpr = "COALESCE(NULLIF(secondary_category, ''), '其他')"
+)
+
 // officialAssetFilteredQuery 给官方素材查询叠加过滤条件。
-// 关键词命中 title / description / tags_json；标签用带引号的 LIKE，
+// 关键词命中标题、介绍、标签、来源与两级分类；标签用带引号的 LIKE，
 // 避免 "cat" 命中 "category" 这类子串误伤；通配符先转义。
 func officialAssetFilteredQuery(query *gorm.DB, filter OfficialAssetPageFilter, publishedOnly bool) *gorm.DB {
 	if publishedOnly {
@@ -52,13 +59,22 @@ func officialAssetFilteredQuery(query *gorm.DB, filter OfficialAssetPageFilter, 
 	if value := strings.TrimSpace(filter.Category); value != "" {
 		query = query.Where("category = ?", value)
 	}
+	if value := strings.TrimSpace(filter.PrimaryCategory); value != "" {
+		query = query.Where(officialAssetPrimaryCategoryExpr+" = ?", value)
+	}
+	if value := strings.TrimSpace(filter.SecondaryCategory); value != "" {
+		query = query.Where(officialAssetSecondaryCategoryExpr+" = ?", value)
+	}
 	if value := strings.TrimSpace(filter.Tag); value != "" {
 		pattern := `%"` + escapeLikeValue(value) + `"%`
 		query = query.Where("tags_json LIKE ? ESCAPE '\\'", pattern)
 	}
 	if value := strings.ToLower(strings.TrimSpace(filter.Query)); value != "" {
 		pattern := "%" + value + "%"
-		query = query.Where("LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(tags_json) LIKE ?", pattern, pattern, pattern)
+		query = query.Where(
+			"LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(tags_json) LIKE ? OR LOWER(source_name) LIKE ? OR LOWER("+officialAssetPrimaryCategoryExpr+") LIKE ? OR LOWER("+officialAssetSecondaryCategoryExpr+") LIKE ?",
+			pattern, pattern, pattern, pattern, pattern, pattern,
+		)
 	}
 	return query
 }
@@ -82,21 +98,35 @@ func (r *Repository) OfficialAssetsPage(page int, pageSize int, filter OfficialA
 	return assets, total, err
 }
 
-// OfficialAssetFacets 返回官方素材的媒体类型与分类计数，
-// 与分页查询用同一过滤口径（publishedOnly 决定是否只统计已发布）。
-func (r *Repository) OfficialAssetFacets(publishedOnly bool) ([]UserAssetFacetRow, []UserAssetFacetRow, error) {
+// OfficialAssetFacets 返回媒体类型、宽泛分类与两级素材分类计数。
+// 一级计数忽略当前两级分类选择；二级计数会跟随已选一级分类，便于前端只展示对应子项。
+func (r *Repository) OfficialAssetFacets(publishedOnly bool, filter OfficialAssetPageFilter) ([]UserAssetFacetRow, []UserAssetFacetRow, []UserAssetFacetRow, []UserAssetFacetRow, error) {
+	baseFilter := filter
+	baseFilter.PrimaryCategory = ""
+	baseFilter.SecondaryCategory = ""
 	base := func() *gorm.DB {
-		return officialAssetFilteredQuery(r.db.Model(&model.OfficialAsset{}), OfficialAssetPageFilter{}, publishedOnly)
+		return officialAssetFilteredQuery(r.db.Model(&model.OfficialAsset{}), baseFilter, publishedOnly)
 	}
 	var mediaTypeRows []UserAssetFacetRow
 	if err := base().Select("media_type AS key, COUNT(*) AS count").Group("media_type").Scan(&mediaTypeRows).Error; err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	var categoryRows []UserAssetFacetRow
 	if err := base().Select("category AS key, COUNT(*) AS count").Group("category").Scan(&categoryRows).Error; err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
-	return mediaTypeRows, categoryRows, nil
+	var primaryRows []UserAssetFacetRow
+	if err := base().Select(officialAssetPrimaryCategoryExpr + " AS key, COUNT(*) AS count").Group(officialAssetPrimaryCategoryExpr).Scan(&primaryRows).Error; err != nil {
+		return nil, nil, nil, nil, err
+	}
+	secondaryFilter := baseFilter
+	secondaryFilter.PrimaryCategory = strings.TrimSpace(filter.PrimaryCategory)
+	secondaryQuery := officialAssetFilteredQuery(r.db.Model(&model.OfficialAsset{}), secondaryFilter, publishedOnly)
+	var secondaryRows []UserAssetFacetRow
+	if err := secondaryQuery.Select(officialAssetSecondaryCategoryExpr + " AS key, COUNT(*) AS count").Group(officialAssetSecondaryCategoryExpr).Scan(&secondaryRows).Error; err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return mediaTypeRows, categoryRows, primaryRows, secondaryRows, nil
 }
 
 // OfficialAssetByID 按 ID 取一行官方素材，不做可见性过滤

@@ -10,6 +10,7 @@ import { CanvasSettingsPopover, type CanvasSettingsPlacement } from "./canvas-se
 type VideoPopoverProps = {
     config: AiConfig;
     operation?: string;
+    inputImageCount?: number;
     onConfigChange: (key: keyof AiConfig, value: string) => void;
     buttonClassName?: string;
     placement?: CanvasSettingsPlacement;
@@ -17,7 +18,7 @@ type VideoPopoverProps = {
     autoAdjustOverflow?: boolean;
 };
 
-export function CanvasVideoSettingsPopover({ config, operation, onConfigChange, ...popover }: VideoPopoverProps) {
+export function CanvasVideoSettingsPopover({ config, operation, inputImageCount, onConfigChange, ...popover }: VideoPopoverProps) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
     const modelProfile = modelCapabilityConfigFor(config, config.model).video;
@@ -29,7 +30,7 @@ export function CanvasVideoSettingsPopover({ config, operation, onConfigChange, 
     parts.push(videoSecondsLabel(selected?.seconds || config.videoSeconds));
     return (
         <CanvasSettingsPopover {...popover} label={t("canvasC.videoSettings.label")} summary={parts.join(" · ")}>
-            <VideoSettingsPanel config={config} operation={operation} onConfigChange={onConfigChange} theme={theme} className="space-y-3" />
+            <VideoSettingsPanel config={config} operation={operation} inputImageCount={inputImageCount} onConfigChange={onConfigChange} theme={theme} className="space-y-3" />
         </CanvasSettingsPopover>
     );
 }

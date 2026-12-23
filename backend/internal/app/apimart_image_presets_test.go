@@ -25,7 +25,7 @@ func TestAPIMartImagePresetsMatchOfficialModels(t *testing.T) {
 		{model: "kling-v4-image", ratios: 9, resolutions: []string{"2K", "4K", "8K"}, maxOutputs: 9, maxImages: 10},
 		{model: "seedream-5-0-flash", ratios: 11, resolutions: []string{"1K", "1.5K", "2K"}, maxOutputs: 1, maxImages: 10},
 		{model: "seedream-5-0-lite", ratios: 11, resolutions: []string{"2K", "3K", "4K"}, maxOutputs: 15, maxImages: 15},
-		{model: "seedream-5-5", ratios: 11, resolutions: []string{"1K", "1.5K", "2K", "4K"}, maxOutputs: 1, maxImages: 10},
+		{model: "seedream-5-5", ratios: 11, resolutions: []string{"auto", "1K", "1.5K", "2K", "4K"}, maxOutputs: 1, maxImages: 10},
 	}
 	adapter := imageParameterTestAdapter(t, "apimart-image", "apimart-image")
 	registry, err := protocol.NewRegistry(adapter)
@@ -61,6 +61,13 @@ func TestAPIMartImagePresetsMatchOfficialModels(t *testing.T) {
 			if test.model == "grok-imagine-image-2.0" {
 				if field := imageParameterByName(normalized.Image.Parameters, "quality"); field == nil || field.Enabled == nil || !*field.Enabled {
 					t.Fatalf("grok quality parameter = %#v", field)
+				}
+			}
+			if test.model == "gemini-nano-banana-3" {
+				for _, name := range []string{"mediaResolution", "generationType"} {
+					if field := imageParameterByName(normalized.Image.Parameters, name); field == nil || !field.Pricing {
+						t.Fatalf("Gemini Nano Banana 3 %s pricing parameter = %#v", name, field)
+					}
 				}
 			}
 			if test.model == "seedream-5-5" {

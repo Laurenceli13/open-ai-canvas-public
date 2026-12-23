@@ -162,7 +162,7 @@
         "default": "auto",
         "allowCustom": false
       },
-      "resolution": {"supported": true, "values": ["1K", "1.5K", "2K", "4K"], "default": "2K"},
+      "resolution": {"supported": true, "values": ["auto", "1K", "1.5K", "2K", "4K"], "default": "2K"},
       "quality": {"supported": false, "values": [], "default": "auto"},
       "transparentBackground": {"supported": false, "default": false},
       "responseFormat": {"supported": false},

@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,8 +86,8 @@ func setupOfficialAssetTestEnv(t *testing.T) *officialAssetTestEnv {
 	publishedAt := now.Add(-time.Hour)
 	assets := []model.OfficialAsset{
 		{ID: "oa-draft", ResourceID: "res-image", Title: "草稿图", MediaType: model.OfficialAssetMediaTypeImage, Category: model.AssetCategoryMaterial, TagsJSON: imageTags, Status: model.OfficialAssetStatusDraft, SortOrder: 1, CreatedBy: "admin-user", CreatedAt: now, UpdatedAt: now},
-		{ID: "oa-published-image", ResourceID: "res-image", Title: "已发布图片", Description: "红枸杞鲜果", MediaType: model.OfficialAssetMediaTypeImage, Category: model.AssetCategoryMaterial, TagsJSON: imageTags, SourceName: "出彩团队", LicenseNote: "官方出品", UsageNote: "可商用", Status: model.OfficialAssetStatusPublished, SortOrder: 2, CreatedBy: "admin-user", CreatedAt: now, UpdatedAt: now, PublishedAt: &publishedAt},
-		{ID: "oa-published-video", ResourceID: "res-video", Title: "已发布视频", MediaType: model.OfficialAssetMediaTypeVideo, Category: model.AssetCategoryEnvironment, TagsJSON: `[]`, Status: model.OfficialAssetStatusPublished, SortOrder: 3, CreatedBy: "admin-user", CreatedAt: now, UpdatedAt: now, PublishedAt: &publishedAt},
+		{ID: "oa-published-image", ResourceID: "res-image", Title: "已发布图片", Description: "红枸杞鲜果", MediaType: model.OfficialAssetMediaTypeImage, Category: model.AssetCategoryMaterial, PrimaryCategory: "写实服装", SecondaryCategory: "春装", TagsJSON: imageTags, SourceName: "出彩团队", LicenseNote: "官方出品", UsageNote: "可商用", Status: model.OfficialAssetStatusPublished, SortOrder: 2, CreatedBy: "admin-user", CreatedAt: now, UpdatedAt: now, PublishedAt: &publishedAt},
+		{ID: "oa-published-video", ResourceID: "res-video", Title: "已发布视频", MediaType: model.OfficialAssetMediaTypeVideo, Category: model.AssetCategoryEnvironment, PrimaryCategory: "人物姿势", SecondaryCategory: "站姿", TagsJSON: `[]`, Status: model.OfficialAssetStatusPublished, SortOrder: 3, CreatedBy: "admin-user", CreatedAt: now, UpdatedAt: now, PublishedAt: &publishedAt},
 		{ID: "oa-unpublished", ResourceID: "res-image", Title: "已下架图片", MediaType: model.OfficialAssetMediaTypeImage, Category: model.AssetCategoryMaterial, TagsJSON: `[]`, Status: model.OfficialAssetStatusUnpublished, SortOrder: 4, CreatedBy: "admin-user", CreatedAt: now, UpdatedAt: now, PublishedAt: &publishedAt},
 		// 被引用过的草稿：API 流程里到不了这个状态（草稿不可导入），
 		// 这里直接写库，验证删除守卫本身。
@@ -223,11 +224,15 @@ func TestOfficialAssetsUserVisibility(t *testing.T) {
 	}
 	var page struct {
 		Items []struct {
-			ID        string `json:"id"`
-			MediaType string `json:"mediaType"`
-			Status    string `json:"status"`
+			ID                string `json:"id"`
+			MediaType         string `json:"mediaType"`
+			Status            string `json:"status"`
+			PrimaryCategory   string `json:"primaryCategory"`
+			SecondaryCategory string `json:"secondaryCategory"`
 		} `json:"items"`
-		Total int64 `json:"total"`
+		PrimaryCategoryCounts   map[string]int64 `json:"primaryCategoryCounts"`
+		SecondaryCategoryCounts map[string]int64 `json:"secondaryCategoryCounts"`
+		Total                   int64            `json:"total"`
 	}
 	if err := json.Unmarshal(envelope.Data, &page); err != nil {
 		t.Fatalf("decode page: %v", err)
@@ -235,10 +240,40 @@ func TestOfficialAssetsUserVisibility(t *testing.T) {
 	if page.Total != 2 {
 		t.Fatalf("list total: want 2 published only, got %d", page.Total)
 	}
+	if page.PrimaryCategoryCounts["写实服装"] != 1 || page.PrimaryCategoryCounts["人物姿势"] != 1 {
+		t.Fatalf("primary category counts = %#v", page.PrimaryCategoryCounts)
+	}
 	for _, item := range page.Items {
 		if item.Status != string(model.OfficialAssetStatusPublished) {
 			t.Fatalf("list item %s: want published only, got status %q", item.ID, item.Status)
 		}
+	}
+	status, envelope = env.call(t, http.MethodGet, "/api/official-assets?primaryCategory=%E5%86%99%E5%AE%9E%E6%9C%8D%E8%A3%85&secondaryCategory=%E6%98%A5%E8%A3%85", nil, env.userCookie)
+	if status != http.StatusOK {
+		t.Fatalf("taxonomy filter: want 200, got %d (%s)", status, envelope.Msg)
+	}
+	page.Items = nil
+	page.PrimaryCategoryCounts = nil
+	page.SecondaryCategoryCounts = nil
+	page.Total = 0
+	if err := json.Unmarshal(envelope.Data, &page); err != nil {
+		t.Fatalf("decode taxonomy page: %v", err)
+	}
+	if page.Total != 1 || page.Items[0].ID != "oa-published-image" || page.Items[0].PrimaryCategory != "写实服装" || page.Items[0].SecondaryCategory != "春装" {
+		t.Fatalf("taxonomy filter result = %#v", page)
+	}
+	if len(page.SecondaryCategoryCounts) != 1 || page.SecondaryCategoryCounts["春装"] != 1 {
+		t.Fatalf("secondary counts should follow primary filter: %#v", page.SecondaryCategoryCounts)
+	}
+	status, envelope = env.call(t, http.MethodGet, "/api/official-assets?q=%E6%98%A5%E8%A3%85", nil, env.userCookie)
+	if status != http.StatusOK {
+		t.Fatalf("taxonomy keyword search: want 200, got %d (%s)", status, envelope.Msg)
+	}
+	if err := json.Unmarshal(envelope.Data, &page); err != nil {
+		t.Fatalf("decode taxonomy keyword page: %v", err)
+	}
+	if page.Total != 1 || page.Items[0].ID != "oa-published-image" {
+		t.Fatalf("taxonomy keyword search result = %#v", page)
 	}
 
 	// 草稿与已下架对普通用户一律按不存在处理（404，不泄露存在性）。
@@ -275,6 +310,30 @@ func TestOfficialAssetsUserVisibility(t *testing.T) {
 	}
 	if page.Total != 1 || page.Items[0].ID != "oa-published-image" {
 		t.Fatalf("tag filter: want only oa-published-image, got total=%d", page.Total)
+	}
+
+	now := time.Now().UTC()
+	legacy := model.OfficialAsset{
+		ID: "oa-published-legacy", ResourceID: "res-image", Title: "旧素材", MediaType: model.OfficialAssetMediaTypeImage,
+		Category: model.AssetCategoryMaterial, TagsJSON: `[]`, Status: model.OfficialAssetStatusPublished,
+		SortOrder: 7, CreatedBy: "admin-user", CreatedAt: now, UpdatedAt: now, PublishedAt: &now,
+	}
+	if err := env.db.Create(&legacy).Error; err != nil {
+		t.Fatalf("seed legacy taxonomy asset: %v", err)
+	}
+	status, envelope = env.call(t, http.MethodGet, "/api/official-assets?q=%E5%85%B6%E4%BB%96%E7%B4%A0%E6%9D%90", nil, env.userCookie)
+	if status != http.StatusOK {
+		t.Fatalf("legacy taxonomy keyword search: want 200, got %d", status)
+	}
+	page.Items = nil
+	page.PrimaryCategoryCounts = nil
+	page.SecondaryCategoryCounts = nil
+	page.Total = 0
+	if err := json.Unmarshal(envelope.Data, &page); err != nil {
+		t.Fatalf("decode legacy taxonomy search page: %v", err)
+	}
+	if page.Total != 1 || page.Items[0].ID != legacy.ID || page.Items[0].PrimaryCategory != "其他素材" || page.Items[0].SecondaryCategory != "其他" {
+		t.Fatalf("legacy taxonomy keyword search = %#v", page)
 	}
 }
 
@@ -469,14 +528,17 @@ func TestOfficialAssetAdminLifecycle(t *testing.T) {
 	// 新建默认 draft。
 	status, envelope := env.call(t, http.MethodPost, "/api/admin/official-assets", map[string]any{
 		"resourceId": "res-image", "title": "新官方图", "mediaType": "image",
-		"category": "material", "tags": []string{"新品"}, "sortOrder": 10,
+		"category": "material", "primaryCategory": "动画服装", "secondaryCategory": "夏装",
+		"tags": []string{"新品"}, "sortOrder": 10,
 	}, env.adminCookie)
 	if status != http.StatusOK {
 		t.Fatalf("admin create: want 200, got %d (%s)", status, envelope.Msg)
 	}
 	var created struct {
-		ID     string `json:"id"`
-		Status string `json:"status"`
+		ID                string `json:"id"`
+		Status            string `json:"status"`
+		PrimaryCategory   string `json:"primaryCategory"`
+		SecondaryCategory string `json:"secondaryCategory"`
 	}
 	if err := json.Unmarshal(envelope.Data, &created); err != nil {
 		t.Fatalf("decode created asset: %v", err)
@@ -484,7 +546,24 @@ func TestOfficialAssetAdminLifecycle(t *testing.T) {
 	if created.Status != string(model.OfficialAssetStatusDraft) {
 		t.Fatalf("new official asset: want draft, got %q", created.Status)
 	}
+	if created.PrimaryCategory != "动画服装" || created.SecondaryCategory != "夏装" {
+		t.Fatalf("created taxonomy = %#v", created)
+	}
 	id := created.ID
+	status, envelope = env.call(t, http.MethodPatch, "/api/admin/official-assets/"+id, map[string]any{"primaryCategory": "二次元角色素材"}, env.adminCookie)
+	if status != http.StatusOK {
+		t.Fatalf("admin update primary category: want 200, got %d (%s)", status, envelope.Msg)
+	}
+	var updated struct {
+		PrimaryCategory   string `json:"primaryCategory"`
+		SecondaryCategory string `json:"secondaryCategory"`
+	}
+	if err := json.Unmarshal(envelope.Data, &updated); err != nil {
+		t.Fatalf("decode updated taxonomy: %v", err)
+	}
+	if updated.PrimaryCategory != "二次元角色素材" || updated.SecondaryCategory != "其他" {
+		t.Fatalf("primary change should reset stale secondary category: %#v", updated)
+	}
 
 	// 普通用户看不到新建的草稿。
 	status, _ = env.call(t, http.MethodGet, "/api/official-assets/"+id, nil, env.userCookie)
@@ -564,6 +643,8 @@ func TestOfficialAssetAdminCreateValidation(t *testing.T) {
 		{"empty title", map[string]any{"resourceId": "res-image", "title": "  ", "mediaType": "image"}},
 		{"missing resource", map[string]any{"resourceId": "res-missing", "title": "x", "mediaType": "image"}},
 		{"kind mismatch", map[string]any{"resourceId": "res-video", "title": "x", "mediaType": "image"}},
+		{"primary category too long", map[string]any{"resourceId": "res-image", "title": "x", "mediaType": "image", "primaryCategory": strings.Repeat("类", 81)}},
+		{"secondary category too long", map[string]any{"resourceId": "res-image", "title": "x", "mediaType": "image", "secondaryCategory": strings.Repeat("类", 121)}},
 	} {
 		status, _ := env.call(t, http.MethodPost, "/api/admin/official-assets", tc.body, env.adminCookie)
 		if status != http.StatusBadRequest {

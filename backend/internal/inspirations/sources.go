@@ -84,6 +84,13 @@ func defaultSources() []source {
 	return []source{
 		{id: "youmind", name: "YouMind", load: loadYoumind},
 		{id: "seedance", name: "awesome-seedance", load: loadSeedance},
+		{id: "gpt-image-2-prompts", name: "GPT Image 2 Prompts", load: loadGPTImage2Prompts},
+		{id: "awesome-gpt-image", name: "Awesome GPT Image", load: loadAwesomeGPTImage},
+		{id: "awesome-gpt4o-image-prompts", name: "Awesome GPT4o Image Prompts", load: loadAwesomeGPT4oPrompts},
+		{id: "xianyu-awesome-gptimage2", name: "Xianyu Awesome GPT Image 2", load: loadXianyuGPTImage2},
+		{id: "davidwu-gpt-image2-prompts", name: "David Wu GPT Image 2 Prompts", load: loadDavidWuGPTImage2Prompts},
+		{id: "banana-prompt-quicker", name: "Banana Prompt Quicker", load: loadBananaPromptQuicker},
+		{id: "freestylefly-gpt-image-2", name: "Freestylefly GPT Image 2", load: loadFreestyleflyGPTImage2},
 	}
 }
 

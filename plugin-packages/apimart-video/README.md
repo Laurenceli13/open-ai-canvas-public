@@ -6,4 +6,4 @@ APIMart 异步视频协议，支持云端视频生成和任务查询。
 
 协议同时兼容 APIMart 的 Seedance 2.5 / 2.6 Flash、Kling 2.6 / 3.0 Turbo、HappyWan、Wan 3.0、Grok Imagine 1.5 官方与 Ext 等模型族：按模型映射 `image_with_roles`、`first_frame_image`、`mode`、`audio`、`generate_audio`、`generation_type`、`omni_reference_task_type` 等字段，并解析 `data.result.videos[].url[]` 嵌套结果。Seedance 2.5 另支持 APIMart 样片创建与成片渲染。
 
-首尾帧模式的画幅约束、Kling 2.6 音频/尾帧互斥，以及暂未开放的 `extend`、4K HDR 和 HappyWan Prime 参考视频边界见接口文档。
+首尾帧模式的画幅约束、Kling 2.6 音频/尾帧互斥、HappyWan Prime 参考视频计费，以及 Grok Ext 的 1080p 素材限制见接口文档。

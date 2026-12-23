@@ -13,7 +13,6 @@ import { AssetLibraryCard } from "@/components/assets/asset-library-card";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { PaginationBar } from "@/components/layout/workspace-page";
 import { cn } from "@/lib/utils";
-import { assetCategoryLabel } from "@/lib/asset-category";
 import { translate } from "@/i18n";
 import type { ExternalAssetPickerReference } from "@/lib/plugins/plugin-types";
 import { flushAssetStorePersistence, useAssetStore, type Asset } from "@/stores/use-asset-store";
@@ -85,7 +84,7 @@ export function officialAssetToPickerItem(asset: OfficialAsset): AssetLibraryPic
         imageStorageKey: asset.remote ? undefined : asset.coverStorageKey,
         imageUrl: asset.externalThumbnailUrl || asset.externalUrl,
         description: asset.description,
-        searchText: asset.tags.join(" "),
+        searchText: [asset.primaryCategory, asset.secondaryCategory, asset.sourceName, ...asset.tags].filter(Boolean).join(" "),
         officialAsset: asset,
     };
 }
@@ -251,6 +250,8 @@ export function AssetLibraryPickerModal({
     const [remoteKeyword, setRemoteKeyword] = useState("");
     const [officialPage, setOfficialPage] = useState(1);
     const [officialPageSize, setOfficialPageSize] = useState(40);
+    const [officialPrimaryCategory, setOfficialPrimaryCategory] = useState("all");
+    const [officialSecondaryCategory, setOfficialSecondaryCategory] = useState("all");
     const [importedPickerItems, setImportedPickerItems] = useState<AssetLibraryPickerItem[]>([]);
     const [importedOfficialIds, setImportedOfficialIds] = useState<Set<string>>(new Set());
     const [importingOfficialId, setImportingOfficialId] = useState("");
@@ -264,9 +265,9 @@ export function AssetLibraryPickerModal({
         return () => window.clearTimeout(timer);
     }, [keyword]);
     useEffect(() => setRemotePage(1), [category, mediaKind, remoteKeyword, open]);
-    useEffect(() => setOfficialPage(1), [category, mediaKind, remoteKeyword, open]);
+    useEffect(() => setOfficialPage(1), [category, mediaKind, officialPrimaryCategory, officialSecondaryCategory, remoteKeyword, open]);
     const officialQuery = useQuery({
-        queryKey: ["official-assets-picker", userId, officialPage, officialPageSize, category, officialMediaKind, remoteKeyword],
+        queryKey: ["official-assets-picker", userId, officialPage, officialPageSize, officialMediaKind, officialPrimaryCategory, officialSecondaryCategory, remoteKeyword],
         queryFn: ({ signal }) =>
             fetchOfficialAssets(
                 {
@@ -274,7 +275,8 @@ export function AssetLibraryPickerModal({
                     pageSize: officialPageSize,
                     q: remoteKeyword || undefined,
                     mediaType: officialMediaKind,
-                    category: category === "all" || category === "archived" ? undefined : (category as "character" | "environment" | "prop" | "material" | "other"),
+                    primaryCategory: officialPrimaryCategory === "all" ? undefined : officialPrimaryCategory,
+                    secondaryCategory: officialSecondaryCategory === "all" ? undefined : officialSecondaryCategory,
                 },
                 signal,
             ),
@@ -385,16 +387,16 @@ export function AssetLibraryPickerModal({
     const archivedItems = useMemo(() => sourceItems.filter((item) => item.archived), [sourceItems]);
     const mediaKindOptions = useMemo(() => (remoteKind ? [] : Array.from(new Set(mediaKinds))), [mediaKinds, remoteKind]);
     const sourceFolders = source === "plugin" ? folders : [];
-    const showCategories = source === "local" || !sourceFolders.length;
+    const showCategories = source !== "official" && (source === "local" || !sourceFolders.length);
     const normalCategories = useMemo(
         () =>
             useRemoteItems
                 ? Object.keys(categoryLabels).filter((value) => value !== "archived" && !value.startsWith("external:"))
-                : source === "official"
-                  ? ["all", ...Object.keys(officialQuery.data?.categoryCounts || {})]
-                  : ["all", ...Array.from(new Set(activeSourceItems.map((item) => item.category || "other"))).filter((value) => value !== "all")],
-        [activeSourceItems, categoryLabels, officialQuery.data, source, useRemoteItems],
+                : ["all", ...Array.from(new Set(activeSourceItems.map((item) => item.category || "other"))).filter((value) => value !== "all")],
+        [activeSourceItems, categoryLabels, source, useRemoteItems],
     );
+    const officialPrimaryCategories = useMemo(() => ["all", ...Object.keys(officialQuery.data?.primaryCategoryCounts || {}).filter((value) => value !== "all")], [officialQuery.data]);
+    const officialSecondaryCategories = useMemo(() => ["all", ...Object.keys(officialQuery.data?.secondaryCategoryCounts || {}).filter((value) => value !== "all")], [officialQuery.data]);
     const archivedCount = archivedItems.length;
     const isRecycleBin = category === "archived";
 
@@ -416,6 +418,8 @@ export function AssetLibraryPickerModal({
 
         setFolderId(initialFolderId);
         setCategory(initialCategory);
+        setOfficialPrimaryCategory("all");
+        setOfficialSecondaryCategory("all");
         setMediaKind("all");
         setSource("local");
         setKeyword("");
@@ -429,11 +433,23 @@ export function AssetLibraryPickerModal({
     }, [initialCategory, initialFolderId, open]);
 
     useEffect(() => {
-        if (category === "all" || category === "archived" || normalCategories.includes(category)) return;
+        if (source === "official" || category === "all" || category === "archived" || normalCategories.includes(category)) return;
         // 远端分页还在加载时分类列表是临时的，不能据此把用户刚点的分类改回"全部"。
         if (remoteEnabled && (remoteQuery.isFetching || !remoteQuery.isSuccess)) return;
         setCategory("all");
-    }, [normalCategories, category, remoteEnabled, remoteQuery.isFetching, remoteQuery.isSuccess]);
+    }, [normalCategories, category, remoteEnabled, remoteQuery.isFetching, remoteQuery.isSuccess, source]);
+
+    useEffect(() => {
+        if (source !== "official" || officialPrimaryCategory === "all" || officialPrimaryCategories.includes(officialPrimaryCategory)) return;
+        if (officialQuery.isFetching || !officialQuery.isSuccess) return;
+        setOfficialPrimaryCategory("all");
+    }, [officialPrimaryCategories, officialPrimaryCategory, officialQuery.isFetching, officialQuery.isSuccess, source]);
+
+    useEffect(() => {
+        if (source !== "official" || officialSecondaryCategory === "all" || officialSecondaryCategories.includes(officialSecondaryCategory)) return;
+        if (officialQuery.isFetching || !officialQuery.isSuccess) return;
+        setOfficialSecondaryCategory("all");
+    }, [officialQuery.isFetching, officialQuery.isSuccess, officialSecondaryCategories, officialSecondaryCategory, source]);
 
     useEffect(() => {
         if (source === "official" && !officialAvailable) {
@@ -454,6 +470,8 @@ export function AssetLibraryPickerModal({
         if (nextSource === "official" && !officialAvailable) return;
         setSource(nextSource);
         setCategory("all");
+        setOfficialPrimaryCategory("all");
+        setOfficialSecondaryCategory("all");
         setFolderId("all");
         setError("");
     };
@@ -621,13 +639,11 @@ export function AssetLibraryPickerModal({
     // 远端模式下列表是分页的，按当前页数会把"角色 4"之类的数字算错；未叠加类型筛选时用服务端分类计数。
     const remoteCategoryCounts = useRemoteItems && !projectId && mediaKind === "all" && !remoteKind ? remoteQuery.data?.categoryCounts : undefined;
     const countFor = (value: string) => {
-        if (source === "official") {
-            const counts = officialQuery.data?.categoryCounts || {};
-            return value === "all" ? (officialQuery.data?.total ?? 0) : counts[value] || 0;
-        }
         if (remoteCategoryCounts) return value === "all" ? Object.values(remoteCategoryCounts).reduce((sum, count) => sum + count, 0) : remoteCategoryCounts[value] || 0;
         return value === "all" ? activeSourceItems.length : activeSourceItems.filter((item) => item.category === value).length;
     };
+    const officialPrimaryCount = (value: string) => (value === "all" ? Object.values(officialQuery.data?.primaryCategoryCounts ?? {}).reduce((sum, count) => sum + count, 0) : (officialQuery.data?.primaryCategoryCounts?.[value] ?? 0));
+    const officialSecondaryCount = (value: string) => (value === "all" ? Object.values(officialQuery.data?.secondaryCategoryCounts ?? {}).reduce((sum, count) => sum + count, 0) : (officialQuery.data?.secondaryCategoryCounts?.[value] ?? 0));
     const activeUpload = isRecycleBin || source === "official" ? undefined : source === "plugin" ? upload?.external : upload;
     const uploading = uploadingCount > 0;
     const refreshing = useRemoteItems && remoteQuery.isFetching;
@@ -637,7 +653,7 @@ export function AssetLibraryPickerModal({
     const trayItems = selectedIds.map((id) => itemById.get(id)).filter((item): item is AssetLibraryPickerItem => Boolean(item));
     const totalCount = effectivePagination ? effectivePagination.total : visibleItems.length;
     const localSourceCount = remoteEnabled && !remoteQuery.isError ? (remoteQuery.isPlaceholderData || !remoteQuery.data ? "…" : remoteQuery.data.total) : filterPickerItems(localItems, category, folderId, keyword, remoteKind || mediaKind).length;
-    const officialSourceCount = officialQuery.isPlaceholderData || !officialQuery.data ? "…" : officialQuery.data.total;
+    const officialSourceCount = officialQuery.isPlaceholderData || !officialQuery.data ? "…" : Object.values(officialQuery.data.primaryCategoryCounts ?? {}).reduce((sum, count) => sum + count, 0);
     const footerHint = source === "local" && remoteEnabled && remoteQuery.isError ? t("library.picker.remoteUnavailable") : footerNote;
     // 已按分类筛选时卡片上的分类都一样，只在混合列表里显示。
     const showCardCategory = category === "all" || isRecycleBin;
@@ -748,7 +764,39 @@ export function AssetLibraryPickerModal({
                                 {renderPickerFolders(sourceFolders, activeSourceItems, folderId, setFolderId)}
                             </>
                         ) : null}
-                        {showCategories ? (
+                        {source === "official" ? (
+                            <>
+                                <span className="asset-picker-nav-label">一级分类</span>
+                                {officialPrimaryCategories.map((value) => (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        className={cn("assets-filter-item", officialPrimaryCategory === value && "is-active")}
+                                        aria-pressed={officialPrimaryCategory === value}
+                                        onClick={() => {
+                                            setOfficialPrimaryCategory(value);
+                                            setOfficialSecondaryCategory("all");
+                                        }}
+                                    >
+                                        <span className="assets-filter-item-label">{value === "all" ? "全部图库" : value}</span>
+                                        <span className="assets-filter-count">{officialPrimaryCount(value)}</span>
+                                    </button>
+                                ))}
+                                <span className="asset-picker-nav-label">二级分类</span>
+                                {officialSecondaryCategories.map((value) => (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        className={cn("assets-filter-item", officialSecondaryCategory === value && "is-active")}
+                                        aria-pressed={officialSecondaryCategory === value}
+                                        onClick={() => setOfficialSecondaryCategory(value)}
+                                    >
+                                        <span className="assets-filter-item-label">{value === "all" ? "全部分类" : value}</span>
+                                        <span className="assets-filter-count">{officialSecondaryCount(value)}</span>
+                                    </button>
+                                ))}
+                            </>
+                        ) : showCategories ? (
                             <>
                                 <span className="asset-picker-nav-label">{t("library.picker.category")}</span>
                                 {normalCategories.map((value) => (
@@ -1021,7 +1069,7 @@ function OfficialPickerCard({ item, importing, onImport, projectId }: { item: Of
             <div className="asset-picker-card-copy">
                 <strong>{item.title}</strong>
                 <span>
-                    {assetCategoryLabel(item.category)}
+                    {item.primaryCategory} · {item.secondaryCategory}
                     {item.sourceName ? ` · ${item.sourceName}` : ""}
                 </span>
                 {item.licenseNote || item.usageNote ? (

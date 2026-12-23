@@ -169,6 +169,8 @@ description: 信封、错误码与 OpenAPI
 
 用户浏览和详情使用 `/api/official-assets`，画布通过 `/api/official-assets/:id/reference` 获取引用；管理员管理使用 `/api/admin/official-assets`，发布、下架为对应资源的 PATCH 操作。推荐提交、详情和审核由官方素材推荐路由提供，保留登录及管理员鉴权。角色引用不自动创建个人素材副本。
 
+官方素材支持 `primaryCategory`、`secondaryCategory` 两级分类筛选；列表响应同时返回 `primaryCategoryCounts`、`secondaryCategoryCounts`，其中二级计数会随已选一级分类收窄。同步素材按“统一素材一级分类 → 上游细分分类”写入两级分类，Open Pose 的写实服装与动漫服装会分别归入对应一级分类；管理员新建或编辑时也可手动维护，留空分别回退为“其他素材”和“其他”。
+
 ## 系统更新来源
 
 以下接口仅管理员可用，使用登录 Cookie 和统一业务信封，由 Backend 通过已认证 Unix Socket 调用宿主机 Host Updater。

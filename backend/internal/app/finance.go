@@ -577,7 +577,7 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 	switch logicalModel.BillingMode {
 	case imagebilling.Mode:
 		intent := ModelRequestIntentFromTaskInput(input, task.Type, task.Operation)
-		imageInputs, imageOutputs, imageErr := imageBillingReservation(intent)
+		imageInputs, imageOutputs, imageErr := imageBillingReservation(intent, channelModel.ProviderModelKey, channelModel.ModelKey)
 		if imageErr != nil {
 			return nil, imageErr
 		}
@@ -631,7 +631,7 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 	}
 	if logicalModel.BillingMode == imagebilling.Mode {
 		order.ImagePricing = logicalModel.ImagePricing
-		order.ImageInputImages, order.ImageMaxOutputImages, err = imageBillingReservation(ModelRequestIntentFromTaskInput(input, task.Type, task.Operation))
+		order.ImageInputImages, order.ImageMaxOutputImages, err = imageBillingReservation(ModelRequestIntentFromTaskInput(input, task.Type, task.Operation), channelModel.ProviderModelKey, channelModel.ModelKey)
 		if err != nil {
 			return nil, err
 		}
@@ -645,7 +645,7 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 	}
 	snapshotCreditCost(order, costTier, requestedBillingQuantity(capability, config), tokenEstimate)
 	if order.CostBillingMode == imagebilling.Mode && order.BillingMode != imagebilling.Mode {
-		order.ImageInputImages, order.ImageMaxOutputImages, err = imageBillingReservation(intent)
+		order.ImageInputImages, order.ImageMaxOutputImages, err = imageBillingReservation(intent, channelModel.ProviderModelKey, channelModel.ModelKey)
 		if err != nil {
 			return nil, err
 		}
@@ -812,7 +812,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 	if tier.BillingMode == imagebilling.Mode {
 		imagePricing, err = imagePricingSnapshot(tier.ImagePricing, pricing)
 		if err == nil {
-			imageInputs, imageOutputs, err = imageBillingReservation(intents[0])
+			imageInputs, imageOutputs, err = imageBillingReservation(intents[0], item.ProviderModelKey, item.ModelKey)
 		}
 		if err == nil {
 			amount, err = imagebilling.Reserve(imagePricing, imageInputs, imageOutputs, multiplierBPS)
@@ -878,7 +878,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 		if len(intents) == 0 {
 			return nil, BadAuthRequest("图片用量成本缺少实际请求规格")
 		}
-		order.ImageInputImages, order.ImageMaxOutputImages, err = imageBillingReservation(intents[0])
+		order.ImageInputImages, order.ImageMaxOutputImages, err = imageBillingReservation(intents[0], item.ProviderModelKey, item.ModelKey)
 		if err != nil {
 			return nil, err
 		}

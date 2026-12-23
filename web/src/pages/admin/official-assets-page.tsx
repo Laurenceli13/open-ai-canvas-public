@@ -160,6 +160,8 @@ type OfficialAssetFormValues = {
     description?: string;
     mediaType: OfficialAssetMediaType;
     category: string;
+    primaryCategory?: string;
+    secondaryCategory?: string;
     tagsText?: string;
     sourceName?: string;
     sourceUrl?: string;
@@ -179,6 +181,10 @@ export default function AdminOfficialAssetsPage() {
     const [debouncedSearch, setDebouncedSearch] = useState("");
     const [mediaType, setMediaType] = useState<OfficialAssetMediaType | "all">("all");
     const [category, setCategory] = useState("all");
+    const [primaryCategory, setPrimaryCategory] = useState("all");
+    const [secondaryCategory, setSecondaryCategory] = useState("all");
+    const [primaryCategoryOptions, setPrimaryCategoryOptions] = useState<string[]>([]);
+    const [secondaryCategoryOptions, setSecondaryCategoryOptions] = useState<string[]>([]);
     const [status, setStatus] = useState<OfficialAssetStatus | "all">("all");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
@@ -211,10 +217,22 @@ export default function AdminOfficialAssetsPage() {
                 q: debouncedSearch || undefined,
                 mediaType,
                 category: category === "all" ? undefined : normalizeAssetCategory(category),
+                primaryCategory: primaryCategory === "all" ? undefined : primaryCategory,
+                secondaryCategory: secondaryCategory === "all" ? undefined : secondaryCategory,
                 status,
             });
             setItems(result.items);
             setTotal(result.total);
+            setPrimaryCategoryOptions(
+                Object.keys(result.primaryCategoryCounts ?? {})
+                    .filter((value) => value !== "all")
+                    .sort((left, right) => left.localeCompare(right, "zh-Hans-CN")),
+            );
+            setSecondaryCategoryOptions(
+                Object.keys(result.secondaryCategoryCounts ?? {})
+                    .filter((value) => value !== "all")
+                    .sort((left, right) => left.localeCompare(right, "zh-Hans-CN")),
+            );
         } catch (error) {
             message.error(error instanceof Error ? error.message : "读取官方素材失败");
         } finally {
@@ -225,15 +243,17 @@ export default function AdminOfficialAssetsPage() {
     useEffect(() => {
         void reload();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [page, pageSize, debouncedSearch, mediaType, category, status]);
+    }, [page, pageSize, debouncedSearch, mediaType, category, primaryCategory, secondaryCategory, status]);
 
-    const hasFilters = Boolean(debouncedSearch || mediaType !== "all" || category !== "all" || status !== "all");
+    const hasFilters = Boolean(debouncedSearch || mediaType !== "all" || category !== "all" || primaryCategory !== "all" || secondaryCategory !== "all" || status !== "all");
 
     const resetFilters = () => {
         setSearch("");
         setDebouncedSearch("");
         setMediaType("all");
         setCategory("all");
+        setPrimaryCategory("all");
+        setSecondaryCategory("all");
         setStatus("all");
         setPage(1);
     };
@@ -342,6 +362,8 @@ export default function AdminOfficialAssetsPage() {
             description: "",
             mediaType: "image",
             category: "material",
+            primaryCategory: "",
+            secondaryCategory: "",
             tagsText: "",
             sourceName: "",
             sourceUrl: "",
@@ -361,6 +383,8 @@ export default function AdminOfficialAssetsPage() {
             description: record.description,
             mediaType: record.mediaType,
             category: record.category,
+            primaryCategory: record.primaryCategory,
+            secondaryCategory: record.secondaryCategory,
             tagsText: record.tags.join("，"),
             sourceName: record.sourceName,
             sourceUrl: record.sourceUrl,
@@ -413,6 +437,8 @@ export default function AdminOfficialAssetsPage() {
             description: values.description?.trim() || "",
             mediaType: values.mediaType,
             category: normalizeAssetCategory(values.category),
+            primaryCategory: values.primaryCategory?.trim() || "",
+            secondaryCategory: values.secondaryCategory?.trim() || "",
             tags: parseTagsText(values.tagsText || ""),
             sourceName: values.sourceName?.trim() || "",
             sourceUrl: values.sourceUrl?.trim() || "",
@@ -553,11 +579,17 @@ export default function AdminOfficialAssetsPage() {
             render: (_, record) => <AdminFieldTag>{MEDIA_TYPE_LABELS[record.mediaType]}</AdminFieldTag>,
         },
         {
-            title: "分类",
+            title: "素材分类",
             key: "category",
-            width: 96,
-            align: "center",
-            render: (_, record) => <AdminFieldTag>{assetCategoryLabel(record.category)}</AdminFieldTag>,
+            width: 168,
+            render: (_, record) => (
+                <div className="grid gap-1">
+                    <AdminFieldTag>{record.primaryCategory || "其他素材"}</AdminFieldTag>
+                    <span className="text-xs text-[var(--admin-text-muted)]" title={record.secondaryCategory}>
+                        {record.secondaryCategory || "其他"} · {assetCategoryLabel(record.category)}
+                    </span>
+                </div>
+            ),
         },
         {
             title: "排序",
@@ -654,6 +686,7 @@ export default function AdminOfficialAssetsPage() {
                         placeholder="搜索标题、介绍或标签"
                         onChange={(event) => {
                             setSearch(event.target.value);
+                            setSecondaryCategory("all");
                             setPage(1);
                         }}
                     />
@@ -666,6 +699,7 @@ export default function AdminOfficialAssetsPage() {
                             value={mediaType}
                             onChange={(value) => {
                                 setMediaType(value as OfficialAssetMediaType | "all");
+                                setSecondaryCategory("all");
                                 setPage(1);
                             }}
                             options={[
@@ -680,9 +714,31 @@ export default function AdminOfficialAssetsPage() {
                             value={category}
                             onChange={(value) => {
                                 setCategory(String(value));
+                                setSecondaryCategory("all");
                                 setPage(1);
                             }}
                             options={[{ value: "all", label: "全部分类" }, ...ASSET_CATEGORY_OPTIONS]}
+                        />
+                        <Select
+                            aria-label="筛选一级分类"
+                            className="w-36"
+                            value={primaryCategory}
+                            onChange={(value) => {
+                                setPrimaryCategory(String(value));
+                                setSecondaryCategory("all");
+                                setPage(1);
+                            }}
+                            options={[{ value: "all", label: "全部一级分类" }, ...primaryCategoryOptions.map((value) => ({ value, label: value }))]}
+                        />
+                        <Select
+                            aria-label="筛选二级分类"
+                            className="w-36"
+                            value={secondaryCategory}
+                            onChange={(value) => {
+                                setSecondaryCategory(String(value));
+                                setPage(1);
+                            }}
+                            options={[{ value: "all", label: "全部二级分类" }, ...secondaryCategoryOptions.map((value) => ({ value, label: value }))]}
                         />
                         <Select
                             aria-label="筛选状态"
@@ -690,6 +746,7 @@ export default function AdminOfficialAssetsPage() {
                             value={status}
                             onChange={(value) => {
                                 setStatus(value as OfficialAssetStatus | "all");
+                                setSecondaryCategory("all");
                                 setPage(1);
                             }}
                             options={[
@@ -783,6 +840,14 @@ export default function AdminOfficialAssetsPage() {
                             <InputNumber min={0} className="w-full" />
                         </Form.Item>
                     </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <Form.Item label="一级分类" name="primaryCategory" tooltip="用于用户端图库筛选，例如“写实服装”“人物姿势”；留空显示为“其他素材”">
+                            <Input placeholder="例如：写实服装" maxLength={80} showCount />
+                        </Form.Item>
+                        <Form.Item label="二级分类" name="secondaryCategory" tooltip="一级分类下的细分类型，例如“春装”“站姿”“短发”；留空显示为“其他”">
+                            <Input placeholder="例如：春装" maxLength={120} showCount />
+                        </Form.Item>
+                    </div>
                     <Form.Item label="标签" name="tagsText" tooltip="多个标签用逗号分隔；最多 20 个，单个最多 40 字">
                         <Input placeholder="例如：夜景，城市，空镜" />
                     </Form.Item>
@@ -818,6 +883,8 @@ export default function AdminOfficialAssetsPage() {
                             <div className="flex flex-wrap items-center gap-2">
                                 <AdminStatusBadge label={STATUS_META[preview.status].label} tone={STATUS_META[preview.status].tone} />
                                 <AdminFieldTag>{MEDIA_TYPE_LABELS[preview.mediaType]}</AdminFieldTag>
+                                <AdminFieldTag>{preview.primaryCategory}</AdminFieldTag>
+                                <AdminFieldTag>{preview.secondaryCategory}</AdminFieldTag>
                                 <AdminFieldTag>{assetCategoryLabel(preview.category)}</AdminFieldTag>
                             </div>
                             <AdminRecordFacts

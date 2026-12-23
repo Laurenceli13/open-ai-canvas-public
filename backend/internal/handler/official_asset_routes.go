@@ -134,10 +134,12 @@ func listOfficialAssetsHandler(svc *service.Service) gin.HandlerFunc {
 			return
 		}
 		filter := service.OfficialAssetPageFilter{
-			MediaType: c.Query("mediaType"),
-			Category:  c.Query("category"),
-			Tag:       c.Query("tag"),
-			Query:     c.Query("q"),
+			MediaType:         c.Query("mediaType"),
+			Category:          c.Query("category"),
+			PrimaryCategory:   c.Query("primaryCategory"),
+			SecondaryCategory: c.Query("secondaryCategory"),
+			Tag:               c.Query("tag"),
+			Query:             c.Query("q"),
 		}
 		result, err := svc.OfficialAssetsPage(user.ID, page, pageSize, filter)
 		if err != nil {
@@ -241,11 +243,13 @@ func listAdminOfficialAssetsHandler(svc *service.Service) gin.HandlerFunc {
 			return
 		}
 		filter := service.OfficialAssetPageFilter{
-			MediaType: c.Query("mediaType"),
-			Category:  c.Query("category"),
-			Tag:       c.Query("tag"),
-			Query:     c.Query("q"),
-			Status:    c.Query("status"),
+			MediaType:         c.Query("mediaType"),
+			Category:          c.Query("category"),
+			PrimaryCategory:   c.Query("primaryCategory"),
+			SecondaryCategory: c.Query("secondaryCategory"),
+			Tag:               c.Query("tag"),
+			Query:             c.Query("q"),
+			Status:            c.Query("status"),
 		}
 		result, err := svc.AdminOfficialAssetsPage(user, page, pageSize, filter)
 		if err != nil {

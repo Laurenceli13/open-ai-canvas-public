@@ -104,9 +104,41 @@ func TestImageBillingSeedream55InputAndLayerReservation(t *testing.T) {
 	if _, _, err := imageBillingReservation(ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": 2}, Options: map[string]any{"layerDecomposition": true}}); err == nil {
 		t.Fatal("multiple layer inputs accepted")
 	}
+	if _, outputs, err := imageBillingReservation(ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": 1}, Options: map[string]any{"layerDecomposition": true}}, "seedream-5-5"); err != nil || outputs != 30 {
+		t.Fatalf("Seedream 5.5 layer reservation = %d, %v; want 30", outputs, err)
+	}
+	if _, outputs, err := imageBillingReservation(ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": 1}, Options: map[string]any{"layerDecomposition": true}}, "seedream-5-0-flash"); err != nil || outputs != 17 {
+		t.Fatalf("Seedream 5.0 Flash layer reservation = %d, %v; want 17", outputs, err)
+	}
+	if _, _, err := imageBillingReservation(ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": 1}, Options: map[string]any{"layerDecomposition": true, "maxImages": 18}}, "seedream-5-0-flash"); err == nil {
+		t.Fatal("Seedream 5.0 Flash accepted more than 17 layer outputs")
+	}
 	encoded, err := json.Marshal(quoteFromOrder("", &model.BillingOrder{BillingMode: "image_usage", ImageInputImages: 1, ImageMaxOutputImages: 10}, tokenBillingEstimate{}))
 	if err != nil || len(encoded) == 0 {
 		t.Fatal(err)
+	}
+}
+
+func TestImageBillingSeedreamFlashLayerReservationThroughOrder(t *testing.T) {
+	s, db := imageBillingService(t)
+	if err := db.Create(&model.ChannelModel{ID: "seedream-flash-model", ChannelID: "image-channel", ModelKey: "seedream-5-0-flash", ProviderModelKey: "seedream-5-0-flash", Capability: "image", Protocol: "apimart-image", Enabled: true, PriceConfigured: true, PriceCurrency: "credits"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	tier := model.ChannelModelPriceTier{
+		ID: "seedream-flash-tier", ChannelModelID: "seedream-flash-model", SelectorKey: "{}", SelectorJSON: "{}",
+		ProviderModelKey: "seedream-5-0-flash", BillingMode: "image_usage", PriceConfigured: true, Enabled: true, PriceVersion: 1,
+		ImagePricing: &model.ImagePricing{OutputTiers: []model.ImagePriceTier{{UnitPriceMicrocredits: 16_000_000}}},
+	}
+	if err := db.Create(&tier).Error; err != nil {
+		t.Fatal(err)
+	}
+	intent := ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": 1}, Options: map[string]any{"layerDecomposition": true}}
+	order, err := s.newBillingOrderWithPriceTier("image-user", "", "flash-layer", "image-channel", "seedream-5-0-flash", "image", "test", 1, tokenBillingEstimate{}, tier.ID, intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order.ImageMaxOutputImages != 17 {
+		t.Fatalf("Seedream 5.0 Flash order preauthorized %d outputs, want 17", order.ImageMaxOutputImages)
 	}
 }
 
@@ -131,6 +163,56 @@ func TestImageBillingKlingSeriesReservation(t *testing.T) {
 		Options:    map[string]any{"series": true, "seriesMaxImages": 5},
 	}); err == nil {
 		t.Fatal("series with too many outputs accepted")
+	}
+}
+
+func TestImageBillingGeminiBanana3MultiOutputReservation(t *testing.T) {
+	tests := []struct {
+		name      string
+		model     string
+		options   map[string]any
+		inputs    int
+		wantCount int64
+	}{
+		{
+			name:      "official SVG",
+			model:     "gemini-nano-banana-3",
+			options:   map[string]any{"outputFormat": "svg"},
+			inputs:    1,
+			wantCount: 2,
+		},
+		{
+			name:      "ext SVG",
+			model:     "nano-banana-3-ext",
+			options:   map[string]any{"generationType": "svg_layering"},
+			inputs:    1,
+			wantCount: 2,
+		},
+		{
+			name:      "official layer decomposition",
+			model:     "gemini-nano-banana-3",
+			options:   map[string]any{"layerDecomposition": true},
+			inputs:    1,
+			wantCount: 7,
+		},
+		{
+			name:      "official batch upscale",
+			model:     "gemini-nano-banana-3",
+			options:   map[string]any{"generationType": "upscale"},
+			inputs:    3,
+			wantCount: 3,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, outputs, err := imageBillingReservation(
+				ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": test.inputs}, Options: test.options},
+				test.model,
+			)
+			if err != nil || outputs != test.wantCount {
+				t.Fatalf("reservation outputs=%d err=%v, want %d", outputs, err, test.wantCount)
+			}
+		})
 	}
 }
 

@@ -31,6 +31,9 @@ func TestParseGitHubGalleryItemsPose(t *testing.T) {
 	if !strings.Contains(item.Description, "人物动作与镜头姿势") {
 		t.Fatalf("description = %q", item.Description)
 	}
+	if item.PrimaryCategory != "人物姿势" || item.SecondaryCategory != "站姿" {
+		t.Fatalf("taxonomy = %q / %q", item.PrimaryCategory, item.SecondaryCategory)
+	}
 }
 
 func TestParseGitHubGalleryItemsStandardRecord(t *testing.T) {
@@ -50,6 +53,9 @@ func TestParseGitHubGalleryItemsStandardRecord(t *testing.T) {
 	item := items[0]
 	if !strings.Contains(item.Title, "城市夜景") || item.ExternalURL != "https://cdn.example/covers/a-1.jpg" || item.Category != model.AssetCategoryMaterial {
 		t.Fatalf("item = %#v", item)
+	}
+	if item.PrimaryCategory != "通用素材" || item.SecondaryCategory != "其他" {
+		t.Fatalf("taxonomy = %q / %q", item.PrimaryCategory, item.SecondaryCategory)
 	}
 }
 
@@ -143,6 +149,12 @@ func TestParseOpenPoseCostumeGalleryItems(t *testing.T) {
 				"variants": [{"id": "SPR-0001", "label": {"zh": "正面"}, "thumbnail": "https://ai-costume-gallery.pages.dev/thumbs/SPR-0001.webp", "original": "https://ai-costume-gallery.pages.dev/png/SPR-0001.png"}]
 			},
 			{
+				"id": "ANM-0001", "kind": "costume", "code": "ANM-0001",
+				"title": {"zh": "动漫连衣裙"}, "category": {"zh": "夏装"}, "series": {"zh": "动漫服饰参考"},
+				"source": "https://ai-costume-anime-gallery.pages.dev/",
+				"variants": [{"id": "ANM-0001", "label": {"zh": "正面"}, "thumbnail": "https://ai-costume-anime-gallery.pages.dev/thumbs/ANM-0001.webp", "original": "https://ai-costume-anime-gallery.pages.dev/png/ANM-0001.png"}]
+			},
+			{
 				"id": "character-1", "kind": "character", "code": "C001",
 				"title": {"zh": "短发人脸"}, "category": {"zh": "人脸"}, "series": {"zh": "短发"},
 				"keywords": {"zh": "虚构人物 短发"}, "tags": [{"zh": "动漫"}],
@@ -178,6 +190,9 @@ func TestParseOpenPoseCostumeGalleryItems(t *testing.T) {
 	if poseItems[0].ExternalURL != "https://ai-pose-gallery.pages.dev/img/pose-1-front.png" || poseItems[0].ExternalThumbnailURL != "https://ai-pose-gallery.pages.dev/thumbs/pose-1-front.jpg" {
 		t.Fatalf("pose urls = %#v", poseItems[0])
 	}
+	if poseItems[0].PrimaryCategory != "人物姿势" || poseItems[0].SecondaryCategory != "站姿" {
+		t.Fatalf("pose taxonomy = %q / %q", poseItems[0].PrimaryCategory, poseItems[0].SecondaryCategory)
+	}
 
 	costumeFeed := openPoseFeed
 	costumeFeed.ID, costumeFeed.Name, costumeFeed.Kind = "open-pose-costume", "Open Pose · 服装", githubGalleryKindCostume
@@ -185,8 +200,14 @@ func TestParseOpenPoseCostumeGalleryItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(costumeItems) != 1 || costumeItems[0].Category != model.AssetCategoryMaterial || !strings.Contains(costumeItems[0].Description, "服装") {
+	if len(costumeItems) != 2 || costumeItems[0].Category != model.AssetCategoryMaterial || !strings.Contains(costumeItems[0].Description, "服装") {
 		t.Fatalf("costume items = %#v", costumeItems)
+	}
+	if costumeItems[0].PrimaryCategory != "写实服装" || costumeItems[0].SecondaryCategory != "春装" {
+		t.Fatalf("costume taxonomy = %q / %q", costumeItems[0].PrimaryCategory, costumeItems[0].SecondaryCategory)
+	}
+	if costumeItems[1].PrimaryCategory != "动画服装" || costumeItems[1].SecondaryCategory != "夏装" {
+		t.Fatalf("anime costume taxonomy = %q / %q", costumeItems[1].PrimaryCategory, costumeItems[1].SecondaryCategory)
 	}
 
 	characterFeed := openPoseFeed
@@ -197,6 +218,9 @@ func TestParseOpenPoseCostumeGalleryItems(t *testing.T) {
 	}
 	if len(characterItems) != 1 || characterItems[0].Category != model.AssetCategoryCharacter || !strings.Contains(characterItems[0].Description, "虚构人物") {
 		t.Fatalf("character items = %#v", characterItems)
+	}
+	if characterItems[0].PrimaryCategory != "人物形象" || characterItems[0].SecondaryCategory != "人脸" {
+		t.Fatalf("character taxonomy = %q / %q", characterItems[0].PrimaryCategory, characterItems[0].SecondaryCategory)
 	}
 	for _, item := range append(append(poseItems, costumeItems...), characterItems...) {
 		if strings.Contains(item.ExternalURL, "custom.png") {
@@ -212,6 +236,8 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 		feed      GitHubAssetFeed
 		payload   string
 		category  model.AssetCategory
+		primary   string
+		secondary string
 		titlePart string
 		urlPart   string
 	}{
@@ -220,6 +246,8 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			feed:      GitHubAssetFeed{ID: "real-costume", Name: "写实服装", Kind: githubGalleryKindCostume, DataURL: "https://example.com/costume.json", AssetBaseURL: "https://costume.example"},
 			payload:   `[{"id":"SPR-0001","分类":"春装","关键词":["象牙白","荷叶边"],"英文关键词":"ivory frill","缩略图":"thumbs/SPR-0001.webp","预览图":"img/SPR-0001.webp","原图":"png/SPR-0001.png"}]`,
 			category:  model.AssetCategoryMaterial,
+			primary:   "写实服装",
+			secondary: "春装",
 			titlePart: "春装",
 			urlPart:   "https://costume.example/img/SPR-0001.webp",
 		},
@@ -228,6 +256,8 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			feed:      GitHubAssetFeed{ID: "portrait", Name: "人物脸型", Kind: githubGalleryKindPortrait, DataURL: "https://example.com/portrait.json"},
 			payload:   `[{"id":"face-1","模式":"face","类型":"正面脸图","发长":"短发","发型":"","缩略图":"https://portrait.example/thumb.jpg","原图":"https://portrait.example/full.png"}]`,
 			category:  model.AssetCategoryCharacter,
+			primary:   "人物脸型",
+			secondary: "正面脸图 · 短发",
 			titlePart: "正面脸图",
 			urlPart:   "https://portrait.example/full.png",
 		},
@@ -236,6 +266,8 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			feed:      GitHubAssetFeed{ID: "depth", Name: "姿势深度图", Kind: githubGalleryKindDepth, DataURL: "https://example.com/depth.json"},
 			payload:   `[{"id":"depth-1","体系":"全身单人","姿势编号":"P001","分类":"站姿","姿势名称":"自然站姿","角度":"正面","缩略图":"https://depth.example/thumb.jpg","原图":"https://depth.example/full.png"}]`,
 			category:  model.AssetCategoryCharacter,
+			primary:   "姿势深度图",
+			secondary: "站姿",
 			titlePart: "深度图",
 			urlPart:   "https://depth.example/full.png",
 		},
@@ -244,6 +276,8 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			feed:      GitHubAssetFeed{ID: "anime", Name: "二次元角色素材", Kind: githubGalleryKindAnime, DataURL: "https://example.com/anime.json"},
 			payload:   `[{"id":"H001","模式":"hair","类型":"发型与眼睛","分类":"发型","名称":"长发","发色":"brown","标签":"long hair","缩略图":"https://anime.example/thumb.webp","原图":"https://anime.example/full.jpg"}]`,
 			category:  model.AssetCategoryCharacter,
+			primary:   "二次元角色素材",
+			secondary: "发型",
 			titlePart: "长发",
 			urlPart:   "https://anime.example/full.jpg",
 		},
@@ -260,6 +294,9 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			item := items[0]
 			if item.Category != test.category || !strings.Contains(item.Title, test.titlePart) || item.ExternalURL != test.urlPart {
 				t.Fatalf("item = %#v", item)
+			}
+			if item.PrimaryCategory != test.primary || item.SecondaryCategory != test.secondary {
+				t.Fatalf("taxonomy = %q / %q", item.PrimaryCategory, item.SecondaryCategory)
 			}
 			if !strings.Contains(item.ExternalID, githubAssetFeedKey(test.feed)) {
 				t.Fatalf("external ID missing feed key: %s", item.ExternalID)

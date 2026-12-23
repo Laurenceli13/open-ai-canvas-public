@@ -128,6 +128,11 @@ func TestAPIMartImageRejectsInvalidModelParameters(t *testing.T) {
 	cases := []GenerationRequest{
 		{Capability: CapabilityImage, Model: "gemini-nano-banana-2.1-ext", Prompt: "x", AspectRatio: "1:8", Resolution: "2K"},
 		{Capability: CapabilityImage, Model: "gemini-nano-banana-3", Prompt: "x", AspectRatio: "1:1", Resolution: "8K", ImageCount: 2},
+		{Capability: CapabilityImage, Model: "gemini-nano-banana-3", Prompt: "x", AspectRatio: "1:1", Resolution: "2K", ImageCount: 2, ProviderOptions: map[string]map[string]any{"apimart-image": {"output_format": "svg"}}},
+		{Capability: CapabilityImage, Model: "gemini-nano-banana-3", Prompt: "x", AspectRatio: "1:1", Resolution: "2K", ImageCount: 2, ProviderOptions: map[string]map[string]any{"apimart-image": {"generation_type": "upscale"}}},
+		{Capability: CapabilityImage, Model: "gemini-nano-banana-3", Prompt: "x", AspectRatio: "1:1", Resolution: "2K", ImageCount: 2, ProviderOptions: map[string]map[string]any{"apimart-image": {"layer_decomposition": true}}},
+		{Capability: CapabilityImage, Model: "gemini-nano-banana-3", Prompt: "x", AspectRatio: "1:1", Resolution: "2K", ProviderOptions: map[string]map[string]any{"apimart-image": {"google_search": true}}},
+		{Capability: CapabilityImage, Model: "gemini-nano-banana-3", Prompt: "x", AspectRatio: "1:1", Resolution: "2K", ProviderOptions: map[string]map[string]any{"apimart-image": {"google_image_search": true}}},
 		{Capability: CapabilityImage, Model: "seedream-5-0-lite", Prompt: "x", AspectRatio: "1:1", Resolution: "2K", ImageCount: 10, Images: make([]MediaReference, 6)},
 		{Capability: CapabilityImage, Model: "kling-v4-image", Prompt: "x", AspectRatio: "1:1", Resolution: "2K", ImageCount: 2, ProviderOptions: map[string]map[string]any{"apimart-image": {"series": true}}},
 		{Capability: CapabilityImage, Model: "seedream-5-5", Prompt: "x", AspectRatio: "1:1", Resolution: "4K", Images: []MediaReference{{URL: "https://cdn.example/source.png"}}, ProviderOptions: map[string]map[string]any{"apimart-image": {"layer_decomposition": true}}},
@@ -136,6 +141,35 @@ func TestAPIMartImageRejectsInvalidModelParameters(t *testing.T) {
 		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err == nil {
 			t.Fatalf("invalid request accepted: %#v", request)
 		}
+	}
+}
+
+func TestAPIMartGeminiBanana3SingleOutputModes(t *testing.T) {
+	adapter := officialPackageAdapter(t, "apimart-image.yingce-plugin", "apimart-image")
+	for _, test := range []struct {
+		name       string
+		model      string
+		options    map[string]any
+		withImages bool
+	}{
+		{name: "svg", model: "gemini-nano-banana-3", options: map[string]any{"output_format": "svg"}},
+		{name: "upscale", model: "gemini-nano-banana-3", options: map[string]any{"generation_type": "upscale"}, withImages: true},
+		{name: "svg layering", model: "nano-banana-3-ext", options: map[string]any{"generation_type": "svg_layering"}},
+		{name: "layer decomposition", model: "gemini-nano-banana-3", options: map[string]any{"layer_decomposition": true}, withImages: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := GenerationRequest{
+				Capability: CapabilityImage, Model: test.model, Prompt: "x",
+				AspectRatio: "1:1", Resolution: "2K", ImageCount: 1,
+				ProviderOptions: map[string]map[string]any{"apimart-image": test.options},
+			}
+			if test.withImages {
+				request.Images = []MediaReference{{URL: "https://cdn.example/source.png"}}
+			}
+			if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: request}); err != nil {
+				t.Fatalf("single-output mode rejected: %v", err)
+			}
+		})
 	}
 }
 

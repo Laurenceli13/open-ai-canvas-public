@@ -91,6 +91,8 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
     const hydrated = useUserStore((state) => state.hydrated);
     const [category, setCategory] = useState<AssetCategory>("material");
     const [source, setSource] = useState<"personal" | "official">("personal");
+    const [officialPrimaryCategory, setOfficialPrimaryCategory] = useState("all");
+    const [officialSecondaryCategory, setOfficialSecondaryCategory] = useState("all");
     const [kind, setKind] = useState("all");
     const [input, setInput] = useState("");
     const [search, setSearch] = useState("");
@@ -109,7 +111,7 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
         enabled: Boolean(userId) && hydrated,
     });
     const officialQuery = useInfiniteQuery({
-        queryKey: ["canvas-workspace-official-assets", userId, category, kind, search],
+        queryKey: ["canvas-workspace-official-assets", userId, kind, officialPrimaryCategory, officialSecondaryCategory, search],
         initialPageParam: 1,
         queryFn: ({ signal, pageParam }) =>
             fetchOfficialAssets(
@@ -118,7 +120,8 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
                     pageSize: 40,
                     q: search || undefined,
                     mediaType: kind === "image" || kind === "video" ? kind : "all",
-                    category,
+                    primaryCategory: officialPrimaryCategory === "all" ? undefined : officialPrimaryCategory,
+                    secondaryCategory: officialSecondaryCategory === "all" ? undefined : officialSecondaryCategory,
                 },
                 signal,
             ),
@@ -127,6 +130,8 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
     });
     const assets = query.data?.pages.flatMap((page) => page.assets) ?? [];
     const officialAssets = officialQuery.data?.pages.flatMap((page) => page.items) ?? [];
+    const officialPrimaryOptions = ["all", ...Object.keys(officialQuery.data?.pages[0]?.primaryCategoryCounts ?? {}).filter((value) => value !== "all")];
+    const officialSecondaryOptions = ["all", ...Object.keys(officialQuery.data?.pages[0]?.secondaryCategoryCounts ?? {}).filter((value) => value !== "all")];
     const insert = async (asset: Asset) => {
         if (inserting) return;
         setInserting(asset.id);
@@ -160,20 +165,60 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
                 <span className="text-muted-foreground">{displayedTotal}</span>
             </header>
             <div className="sidebar-subtabs border-b border-border p-2" role="tablist" aria-label="资产来源">
-                <button type="button" className={source === "personal" ? "active" : ""} aria-selected={source === "personal"} role="tab" onClick={() => setSource("personal")}>
+                <button
+                    type="button"
+                    className={source === "personal" ? "active" : ""}
+                    aria-selected={source === "personal"}
+                    role="tab"
+                    onClick={() => {
+                        setSource("personal");
+                        setOfficialPrimaryCategory("all");
+                        setOfficialSecondaryCategory("all");
+                    }}
+                >
                     个人资产
                 </button>
-                <button type="button" className={source === "official" ? "active" : ""} aria-selected={source === "official"} role="tab" onClick={() => setSource("official")}>
+                <button
+                    type="button"
+                    className={source === "official" ? "active" : ""}
+                    aria-selected={source === "official"}
+                    role="tab"
+                    onClick={() => {
+                        setSource("official");
+                        setOfficialPrimaryCategory("all");
+                        setOfficialSecondaryCategory("all");
+                    }}
+                >
                     官方素材
                 </button>
             </div>
-            <div className="sidebar-subtabs border-b border-border p-2">
-                {categories.map((id) => (
-                    <button key={id} type="button" className={category === id ? "active" : ""} aria-pressed={category === id} onClick={() => setCategory(id)}>
-                        {ASSET_CATEGORY_LABELS[id]}
-                    </button>
-                ))}
-            </div>
+            {source === "personal" ? (
+                <div className="sidebar-subtabs border-b border-border p-2">
+                    {categories.map((id) => (
+                        <button key={id} type="button" className={category === id ? "active" : ""} aria-pressed={category === id} onClick={() => setCategory(id)}>
+                            {ASSET_CATEGORY_LABELS[id]}
+                        </button>
+                    ))}
+                </div>
+            ) : (
+                <div className="grid grid-cols-2 gap-2 border-b border-border p-3">
+                    <Select
+                        aria-label="官方素材一级分类"
+                        value={officialPrimaryCategory}
+                        onChange={(value) => {
+                            setOfficialPrimaryCategory(String(value));
+                            setOfficialSecondaryCategory("all");
+                        }}
+                        options={officialPrimaryOptions.map((value) => ({ value, label: value === "all" ? "全部图库" : value }))}
+                    />
+                    <Select
+                        aria-label="官方素材二级分类"
+                        value={officialSecondaryCategory}
+                        onChange={(value) => setOfficialSecondaryCategory(String(value))}
+                        options={officialSecondaryOptions.map((value) => ({ value, label: value === "all" ? "全部分类" : value }))}
+                    />
+                </div>
+            )}
             <div className="space-y-2 border-b border-border p-3">
                 <div className="flex items-center justify-between gap-2">
                     <Select
@@ -227,7 +272,9 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
                                           <span className="block truncate text-sm" title={asset.title}>
                                               {asset.title}
                                           </span>
-                                          <span className="block truncate text-xs text-muted-foreground">{{ video: "视频", audio: "音频", entity: "角色卡", image: "图片" }[asset.mediaType]} · 官方素材</span>
+                                          <span className="block truncate text-xs text-muted-foreground">
+                                              {{ video: "视频", audio: "音频", entity: "角色卡", image: "图片" }[asset.mediaType]} · {asset.primaryCategory} · {asset.secondaryCategory}
+                                          </span>
                                       </span>
                                   </button>
                                   <Button

@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"yingce/backend/internal/model"
+)
 
 func TestImageResolutionFromSizeSupportsSeedream15k(t *testing.T) {
 	cases := map[string]string{
@@ -51,5 +55,48 @@ func TestMatchSKUSelectorMatchesSeedream15kFallback(t *testing.T) {
 	}
 	if matched, _ := matchSKUSelector(map[string]string{"imageResolution": "4k"}, map[string]string{"imageResolution": "1.5k"}); matched {
 		t.Fatal("4k selector must not fall back to 1.5k")
+	}
+}
+
+func TestMatchSKUSelectorMatchesSeedreamLayer15kAt1kPrice(t *testing.T) {
+	requested := map[string]string{"layerDecomposition": "true", "layerSize": "1.5K"}
+	if matched, _ := matchSKUSelector(map[string]string{"layerDecomposition": "true", "layerSize": "1K"}, requested); !matched {
+		t.Fatal("1.5K layer size should reuse the 1K price tier")
+	}
+	if matched, _ := matchSKUSelector(map[string]string{"layerDecomposition": "true", "layerSize": "2K"}, requested); matched {
+		t.Fatal("1.5K layer size must not fall back to the 2K price tier")
+	}
+
+	channelModel := model.ChannelModel{PriceTiers: []model.ChannelModelPriceTier{
+		{ID: "layer-1k", SelectorJSON: `{"layerDecomposition":"true","layerSize":"1K"}`, Enabled: true, PriceConfigured: true},
+		{ID: "layer-2k", SelectorJSON: `{"layerDecomposition":"true","layerSize":"2K"}`, Enabled: true, PriceConfigured: true},
+	}}
+	intent := ModelRequestIntent{Capability: "image", Options: map[string]any{"layerDecomposition": true, "layerSize": "1.5K"}}
+	if tier := channelModelPriceTierForIntent(channelModel, intent); tier == nil || tier.ID != "layer-1k" {
+		t.Fatalf("1.5K layer price tier = %#v, want layer-1k", tier)
+	}
+	if !channelModelHasCompatiblePriceTier(channelModel, intent) {
+		t.Fatal("1.5K layer decomposition should be selectable when a 1K tier exists")
+	}
+
+	channelModel.PriceTiers = append(channelModel.PriceTiers, model.ChannelModelPriceTier{
+		ID: "layer-15k", SelectorJSON: `{"layerDecomposition":"true","layerSize":"1.5K"}`, Enabled: true, PriceConfigured: true,
+	})
+	if tier := channelModelPriceTierForIntent(channelModel, intent); tier == nil || tier.ID != "layer-15k" {
+		t.Fatalf("exact 1.5K layer tier = %#v, want layer-15k", tier)
+	}
+}
+
+func TestVideoPriceSelectorDefaultsToTextToVideo(t *testing.T) {
+	selector := skuSelectorForIntent(ModelRequestIntent{
+		Capability: "video",
+		Inputs:     map[string]int{},
+		Options:    map[string]any{"vquality": "1080p", "videoSeconds": 5},
+	})
+	if selector["operation"] != "text_to_video" {
+		t.Fatalf("video operation selector = %q, want text_to_video", selector["operation"])
+	}
+	if matched, _ := matchSKUSelector(map[string]string{"operation": "text_to_video", "vquality": "1080p"}, selector); !matched {
+		t.Fatalf("default text-to-video selector did not match: %#v", selector)
 	}
 }

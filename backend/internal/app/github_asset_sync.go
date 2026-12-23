@@ -27,14 +27,16 @@ const (
 	defaultOpenPoseCostumeAssetBaseURL = "https://omilic.com"
 	githubGalleryFormatOpenPoseCostume = "open-pose-costume"
 
-	githubGalleryKindGeneric       = "generic"
-	githubGalleryKindCostume       = "costume"
-	githubGalleryKindPose          = "pose"
-	githubGalleryKindPortrait      = "portrait"
-	githubGalleryKindDepth         = "depth"
-	githubGalleryKindAnime         = "anime"
-	maxGitHubAssetFeeds            = 24
-	maxGitHubAssetExternalIDLength = 240
+	githubGalleryKindGeneric          = "generic"
+	githubGalleryKindCostume          = "costume"
+	githubGalleryKindPose             = "pose"
+	githubGalleryKindPortrait         = "portrait"
+	githubGalleryKindDepth            = "depth"
+	githubGalleryKindAnime            = "anime"
+	maxGitHubAssetFeeds               = 24
+	maxGitHubAssetExternalIDLength    = 240
+	maxOfficialPrimaryCategoryRunes   = 80
+	maxOfficialSecondaryCategoryRunes = 120
 )
 
 type GitHubAssetFeed struct {
@@ -153,8 +155,22 @@ type githubGalleryItem struct {
 	Description          string
 	Tags                 []string
 	Category             model.AssetCategory
+	PrimaryCategory      string
+	SecondaryCategory    string
 	ExternalURL          string
 	ExternalThumbnailURL string
+}
+
+func normalizeOfficialAssetTaxonomy(primary, secondary string) (string, string) {
+	primary = clipRunes(strings.TrimSpace(primary), maxOfficialPrimaryCategoryRunes)
+	secondary = clipRunes(strings.TrimSpace(secondary), maxOfficialSecondaryCategoryRunes)
+	if primary == "" {
+		primary = "其他素材"
+	}
+	if secondary == "" {
+		secondary = "其他"
+	}
+	return primary, secondary
 }
 
 func defaultGitHubAssetSource() GitHubAssetSource {
@@ -501,6 +517,8 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 				"description":            item.Description,
 				"media_type":             model.OfficialAssetMediaTypeImage,
 				"category":               item.Category,
+				"primary_category":       item.PrimaryCategory,
+				"secondary_category":     item.SecondaryCategory,
 				"tags_json":              mustOfficialTags(item.Tags),
 				"source_name":            sourceName,
 				"source_url":             sourceURL,
@@ -532,7 +550,8 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 			asset := &model.OfficialAsset{
 				ID: newID(), ExternalID: item.ExternalID, ExternalURL: item.ExternalURL, ExternalThumbnailURL: item.ExternalThumbnailURL,
 				Title: item.Title, Description: item.Description, MediaType: model.OfficialAssetMediaTypeImage,
-				Category: item.Category, TagsJSON: mustOfficialTags(item.Tags), SourceName: sourceName,
+				Category: item.Category, PrimaryCategory: item.PrimaryCategory, SecondaryCategory: item.SecondaryCategory,
+				TagsJSON: mustOfficialTags(item.Tags), SourceName: sourceName,
 				SourceURL: sourceURL, LicenseNote: licenseNote, UsageNote: usageNote,
 				Status: model.OfficialAssetStatusPublished, SortOrder: item.SortOrder,
 				CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now, PublishedAt: &now,
@@ -656,9 +675,11 @@ func githubGalleryItemForRecord(source GitHubAssetSource, feed GitHubAssetFeed, 
 	keywords = model.NormalizeOfficialAssetTags(keywords)
 
 	var item githubGalleryItem
+	secondary := ""
 	switch kind {
 	case githubGalleryKindCostume:
 		category := firstNonEmpty(record.CategoryZH, record.Category)
+		secondary = category
 		title := githubGalleryTitle(feed.Name, id, category, strings.Join(limitStrings(keywords, 3), " / "))
 		description := strings.TrimSpace(record.Prompt)
 		if description == "" {
@@ -675,6 +696,7 @@ func githubGalleryItemForRecord(source GitHubAssetSource, feed GitHubAssetFeed, 
 			ExternalURL:          firstNonEmpty(preview, original, thumb),
 		}
 	case githubGalleryKindPose:
+		secondary = firstNonEmpty(record.Category, record.System)
 		title := githubGalleryTitle(feed.Name, id, record.Number, record.Name, record.Angle)
 		description := "请以参考图作为人物动作与镜头姿势参考，复现“" + strings.TrimSpace(record.Name) + "”；保持参考人物的身份、五官、发型、服装和外观一致，不复制白模材质。"
 		if record.System != "" || record.Category != "" || record.Angle != "" {
@@ -688,6 +710,7 @@ func githubGalleryItemForRecord(source GitHubAssetSource, feed GitHubAssetFeed, 
 			ExternalURL:          firstNonEmpty(original, thumb),
 		}
 	case githubGalleryKindDepth:
+		secondary = firstNonEmpty(record.Category, record.System)
 		title := githubGalleryTitle(feed.Name, id, firstNonEmpty(record.Number, record.Name), record.Angle)
 		description := "请以灰度深度图作为人物姿态、肢体遮挡、透视和空间远近的参考；白色表示更近、黑色表示更远。参考其空间关系，不要把灰度图直接当作最终画面材质。"
 		if record.Name != "" || record.Category != "" || record.Angle != "" {
@@ -701,6 +724,7 @@ func githubGalleryItemForRecord(source GitHubAssetSource, feed GitHubAssetFeed, 
 			ExternalURL:          firstNonEmpty(original, thumb),
 		}
 	case githubGalleryKindPortrait:
+		secondary = strings.Join(nonEmptyJoin(record.Type, record.HairLength), " · ")
 		title := githubGalleryTitle(feed.Name, id, record.Type, record.HairLength, record.HairStyle, record.HairColor)
 		description := "请参考这张虚构人物的脸型、五官比例、发型和整体造型；不要用于冒充真实人物，也不要声称参考图中的人物为真实人物。"
 		if record.Type != "" || record.HairLength != "" || record.HairStyle != "" {
@@ -714,6 +738,7 @@ func githubGalleryItemForRecord(source GitHubAssetSource, feed GitHubAssetFeed, 
 			ExternalURL:          firstNonEmpty(original, thumb),
 		}
 	case githubGalleryKindAnime:
+		secondary = firstNonEmpty(record.Category, record.Type, record.Mode)
 		name := firstNonEmpty(record.ItemName, record.Title, record.Name)
 		title := githubGalleryTitle(feed.Name, id, record.Type, name, record.HairColor)
 		description := strings.TrimSpace(record.Prompt)
@@ -731,6 +756,7 @@ func githubGalleryItemForRecord(source GitHubAssetSource, feed GitHubAssetFeed, 
 			ExternalURL:          firstNonEmpty(original, image, lineArt, thumb),
 		}
 	default:
+		secondary = firstNonEmpty(record.CategoryZH, record.Category, record.Type, record.Name)
 		title := firstNonEmpty(record.Title, record.ItemName, record.Name)
 		if title == "" {
 			title = "素材 " + id
@@ -743,6 +769,7 @@ func githubGalleryItemForRecord(source GitHubAssetSource, feed GitHubAssetFeed, 
 			ExternalURL:          firstNonEmpty(preview, original, image, cover, thumb),
 		}
 	}
+	item.PrimaryCategory, item.SecondaryCategory = normalizeOfficialAssetTaxonomy(feed.Name, secondary)
 	return item, item.ExternalURL != "" || item.ExternalThumbnailURL != ""
 }
 

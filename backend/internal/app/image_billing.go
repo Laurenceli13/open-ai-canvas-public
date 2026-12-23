@@ -19,7 +19,14 @@ import (
 	"yingce/backend/internal/protocol"
 )
 
-func imageBillingReservation(intent ModelRequestIntent) (int64, int64, error) {
+const (
+	defaultLayerDecompositionOutputs = int64(30)
+	seedreamFlashLayerMaxOutputs     = int64(17)
+	geminiBanana3LayerMaxOutputs     = int64(7)
+	geminiBanana3SVGOutputs          = int64(2)
+)
+
+func imageBillingReservation(intent ModelRequestIntent, modelKeys ...string) (int64, int64, error) {
 	if intent.Capability != "image" || intent.Inputs["mask"] > 0 {
 		return 0, 0, BadAuthRequest("图片用量计费需要图片请求，暂不支持蒙版输入计费")
 	}
@@ -70,19 +77,83 @@ func imageBillingReservation(intent ModelRequestIntent) (int64, int64, error) {
 		if inputs != 1 {
 			return 0, 0, BadAuthRequest("图层拆分必须输入一张图片")
 		}
-		outputs = 30
+		outputs = defaultLayerDecompositionOutputs
+		maxOutputs := int64(100)
+		if seedreamFlashLayerDecompositionModel(modelKeys...) {
+			outputs = seedreamFlashLayerMaxOutputs
+			maxOutputs = seedreamFlashLayerMaxOutputs
+		}
+		if geminiBanana3StandardModel(modelKeys...) {
+			outputs = geminiBanana3LayerMaxOutputs
+			maxOutputs = geminiBanana3LayerMaxOutputs
+		}
 		if value, exists := intent.Options["maxImages"]; exists {
 			count, err := strconv.ParseInt(fmt.Sprint(value), 10, 64)
-			if err != nil || count < 2 || count > 100 {
+			if err != nil || count < 2 || count > maxOutputs {
+				if maxOutputs == seedreamFlashLayerMaxOutputs {
+					return 0, 0, BadAuthRequest("Seedream 5.0 Flash 图层拆分最多输出 17 张")
+				}
+				if maxOutputs == geminiBanana3LayerMaxOutputs {
+					return 0, 0, BadAuthRequest("Gemini Nano Banana 3 图层拆分最多输出 7 张")
+				}
 				return 0, 0, BadAuthRequest("图层拆分最多输出张数须为 2 到 100")
 			}
 			outputs = count
 		}
 	}
+	if geminiBanana3SVGModel(modelKeys...) && imageSVGOutput(intent.Options) {
+		outputs = geminiBanana3SVGOutputs
+	}
+	if geminiBanana3SVGModel(modelKeys...) && imageUpscaleOutput(intent.Options) {
+		if inputs < 1 {
+			return 0, 0, BadAuthRequest("Gemini Nano Banana 3 批量放大至少需要一张输入图片")
+		}
+		outputs = inputs
+	}
 	if inputs < 0 || inputs > 128 || outputs < 1 || outputs > 128 {
 		return 0, 0, BadAuthRequest("图片用量超出计费范围")
 	}
 	return inputs, outputs, nil
+}
+
+func seedreamFlashLayerDecompositionModel(modelKeys ...string) bool {
+	for _, modelKey := range modelKeys {
+		normalized := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(modelKey)), "models/")
+		if normalized == "seedream-5-0-flash" {
+			return true
+		}
+	}
+	return false
+}
+
+func geminiBanana3StandardModel(modelKeys ...string) bool {
+	for _, modelKey := range modelKeys {
+		normalized := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(modelKey)), "models/")
+		if normalized == "gemini-nano-banana-3" {
+			return true
+		}
+	}
+	return false
+}
+
+func geminiBanana3SVGModel(modelKeys ...string) bool {
+	for _, modelKey := range modelKeys {
+		normalized := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(modelKey)), "models/")
+		switch normalized {
+		case "gemini-nano-banana-3", "gemini-nano-banana-3-ext", "nano-banana-3-ext":
+			return true
+		}
+	}
+	return false
+}
+
+func imageSVGOutput(options map[string]any) bool {
+	return strings.EqualFold(strings.TrimSpace(fmt.Sprint(options["outputFormat"])), "svg") ||
+		strings.EqualFold(strings.TrimSpace(fmt.Sprint(options["generationType"])), "svg_layering")
+}
+
+func imageUpscaleOutput(options map[string]any) bool {
+	return strings.EqualFold(strings.TrimSpace(fmt.Sprint(options["generationType"])), "upscale")
 }
 
 func imagePricingSnapshot(p *model.ImagePricing, pricing groupPricing) (*model.ImagePricing, error) {

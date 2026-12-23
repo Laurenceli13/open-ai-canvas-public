@@ -38,6 +38,10 @@
 
 Seedream 5.5 的 4K 精确像素映射为：`1:1 → 2880x2880`、`4:3 → 3264x2448`、`3:4 → 2448x3264`、`16:9 → 3840x2160`、`9:16 → 2160x3840`、`3:2 → 3504x2336`、`2:3 → 2336x3504`、`2:1 → 3840x1920`、`1:2 → 1920x3840`、`21:9 → 3808x1632`。所有尺寸均在官方 8,294,400 像素上限内；图层拆分仅支持 `1K`、`1.5K`、`2K` 或 `auto`。
 
+`gemini-nano-banana-3` 的参考图按 `media_resolution` 计费：`low` / `medium` / `high` / `ultra_high` 分别按每张 70 / 280 / 1120 / 2240 输入 Token 计算。SVG 任务固定返回矢量文件与 PNG 预览两张结果，并作为一个两图任务预留和结算；upscale 只按输出图计费，不额外计参考图输入费。
+
+Gemini Nano Banana 3 的 SVG、upscale 与图层拆分模式每次只允许 1 张输出；联网搜索按实际查询次数另行计费，待接入实扣用量后再开放，当前提交 `google_search` 或 `google_image_search` 会被明确拒绝。
+
 ## 响应与错误
 
 创建任务兼容 `data.id`、`data.task_id`、`data[0].task_id`；轮询状态读取 `data.status`。完成后的图片从 `data.result.images[].url[]` 展平为统一图片列表，临时 URL 会由宿主立即下载并持久化。错误读取 `error.code`、`data.error.code` 与 `data.error.reason`，失败消息保留上游原因。
@@ -52,7 +56,7 @@ Seedream 5.5 的 4K 精确像素映射为：`1:1 → 2880x2880`、`4:3 → 3264x
   "apiVersion": "yingce.plugin/v2",
   "id": "apimart-image",
   "name": "APIMart Image",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "author": "APIMart / 影策",
   "description": "APIMart 异步图片生成协议，覆盖 Gemini Nano Banana、Grok Imagine、Kling V4 Image 与 Seedream 5.0/5.5 的参数映射。",
   "permissions": [
@@ -229,6 +233,7 @@ Seedream 5.5 的 4K 精确像素映射为：`1:1 → 2880x2880`、`4:3 → 3264x
               "ultra_high"
             ],
             "default": "high",
+            "pricing": true,
             "binding": "providerOptions.apimart-image.media_resolution",
             "models": [
               "gemini-nano-banana-3",
@@ -246,6 +251,7 @@ Seedream 5.5 的 4K 精确像素映射为：`1:1 → 2880x2880`、`4:3 → 3264x
               "svg_layering"
             ],
             "default": "generate",
+            "pricing": true,
             "binding": "providerOptions.apimart-image.generation_type",
             "models": [
               "gemini-nano-banana-3",
@@ -1763,6 +1769,91 @@ Seedream 5.5 的 4K 精确像素映射为：`1:1 → 2880x2880`、`4:3 → 3264x
               ]
             },
             "message": "Gemini Nano Banana 3 的 SVG 分层模式只支持 1K 或 2K"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$ref": "bindings.isBanana3Family"
+                  }
+                },
+                {
+                  "$not": {
+                    "$or": [
+                      {
+                        "$eq": [
+                          {
+                            "$ref": "bindings.outputFormat"
+                          },
+                          "svg"
+                        ]
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$ref": "bindings.generationType"
+                          },
+                          "upscale"
+                        ]
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$ref": "bindings.generationType"
+                          },
+                          "svg_layering"
+                        ]
+                      },
+                      {
+                        "$ref": "bindings.layerDecomposition"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$lte": [
+                    {
+                      "$ref": "bindings.requestedCount"
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "Gemini Nano Banana 3 的 SVG、upscale 与图层拆分模式每次只能生成 1 张"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$ref": "bindings.isBanana3Standard"
+                  }
+                },
+                {
+                  "$and": [
+                    {
+                      "$ne": [
+                        {
+                          "$ref": "request.providerOptions.apimart-image.google_search"
+                        },
+                        true
+                      ]
+                    },
+                    {
+                      "$ne": [
+                        {
+                          "$ref": "request.providerOptions.apimart-image.google_image_search"
+                        },
+                        true
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "Gemini Nano Banana 3 的联网搜索按实际查询次数计费，当前暂未开放"
           },
           {
             "assert": {

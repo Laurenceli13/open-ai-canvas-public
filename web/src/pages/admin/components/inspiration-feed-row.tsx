@@ -10,15 +10,32 @@ import { invalidateInspirationCatalog } from "@/services/inspiration-catalog";
 import { AdminStatusBadge } from "./admin-ui";
 
 const QUERY_KEY = ["admin", "inspiration-feed"] as const;
-const SOURCE_NAMES: Record<string, string> = { youmind: "YouMind", seedance: "awesome-seedance" };
+const SOURCE_NAMES: Record<string, string> = {
+    youmind: "YouMind",
+    seedance: "awesome-seedance",
+    "gpt-image-2-prompts": "GPT Image 2 Prompts",
+    "awesome-gpt-image": "Awesome GPT Image",
+    "awesome-gpt4o-image-prompts": "Awesome GPT4o Image Prompts",
+    "xianyu-awesome-gptimage2": "Xianyu Awesome GPT Image 2",
+    "davidwu-gpt-image2-prompts": "David Wu GPT Image 2",
+    "banana-prompt-quicker": "Banana Prompt Quicker",
+    "freestylefly-gpt-image-2": "Freestylefly GPT Image 2",
+};
 const SOURCE_LINKS = [
     { label: "YouMind · nano-banana-pro", href: "https://github.com/YouMind-OpenLab/awesome-nano-banana-pro-prompts" },
     { label: "YouMind · gpt-image-2", href: "https://github.com/YouMind-OpenLab/awesome-gpt-image-2" },
     { label: "LearnPrompt · awesome-seedance", href: "https://github.com/LearnPrompt/awesome-seedance" },
+    { label: "GPT Image 2 Prompts", href: "https://github.com/tigerowo/awesome-gpt-image-2-prompts" },
+    { label: "Awesome GPT Image", href: "https://github.com/ZeroLu/awesome-gpt-image" },
+    { label: "Awesome GPT4o Image Prompts", href: "https://github.com/ImgEdify/Awesome-GPT4o-Image-Prompts" },
+    { label: "Xianyu Awesome GPT Image 2", href: "https://github.com/xianyu110/awesome-gptimage2" },
+    { label: "David Wu GPT Image 2", href: "https://github.com/davidwuw0811-boop/awesome-gpt-image2-prompts" },
+    { label: "Banana Prompt Quicker", href: "https://glidea.github.io/banana-prompt-quicker/" },
+    { label: "Freestylefly GPT Image 2", href: "https://github.com/freestylefly/awesome-gpt-image-2" },
 ];
 
 /**
- * 灵感上新：后端定时从上游同步中文提示词，补在灵感大厅的内置目录之后。
+ * 灵感上新：后端定时从公开上游同步提示词，补在灵感大厅的内置目录之后。
  * 开关与同步走独立接口，不进「功能开放」的整包保存。
  */
 export function InspirationFeedRow() {
@@ -73,7 +90,7 @@ export function InspirationFeedRow() {
                         <strong>灵感上新</strong>
                         <span className="afp-location">创作首页 · 灵感</span>
                     </div>
-                    <p>每 {status?.intervalHours ?? 6} 小时从固定 GitHub 来源同步正文为中文的新提示词，补充到灵感大厅；英文条目仍随版本更新。</p>
+                    <p>每 {status?.intervalHours ?? 6} 小时从固定公开来源同步提示词，补充到灵感大厅；原有 YouMind / Seedance 继续只收录中文正文，新接入的原画布来源保留上游原文与作者署名。</p>
                     <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[var(--fs-label)]">
                         {SOURCE_LINKS.map((source) => (
                             <a key={source.href} href={source.href} target="_blank" rel="noreferrer" className="text-foreground/55 underline-offset-2 hover:text-foreground hover:underline">

@@ -1,6 +1,18 @@
 import type { CreationMode } from "@/lib/creation-mode";
 
-export type InspirationSourceId = "original" | "chatgpt-prompts" | "seedance" | "haohaoxue" | "youmind";
+export type InspirationSourceId =
+    | "original"
+    | "chatgpt-prompts"
+    | "seedance"
+    | "haohaoxue"
+    | "youmind"
+    | "gpt-image-2-prompts"
+    | "awesome-gpt-image"
+    | "awesome-gpt4o-image-prompts"
+    | "xianyu-awesome-gptimage2"
+    | "davidwu-gpt-image2-prompts"
+    | "banana-prompt-quicker"
+    | "freestylefly-gpt-image-2";
 
 export type InspirationSourceInfo = {
     /** 卡片来源行上的短标签。 */
@@ -45,6 +57,55 @@ export const inspirationSources: Record<InspirationSourceId, InspirationSourceIn
         repository: "https://github.com/YouMind-OpenLab/awesome-nano-banana-pro-prompts",
         license: "CC BY 4.0",
         notice: "图片提示词与配图来自 YouMind OpenLab 的 awesome-nano-banana-pro-prompts 与 awesome-gpt-image-2 两个姊妹库（Nano Banana Pro / GPT Image 2 中文提示词），部分提示词经中文翻译改编，按 CC BY 4.0 署名使用。作者署名取条目内置的 author 字段。配图为原提示词的生成示例，不代表本平台生成结果。",
+    },
+    "gpt-image-2-prompts": {
+        label: "GPT Image 2 Prompts · 社区案例",
+        name: "GPT Image 2 Prompts",
+        repository: "https://github.com/tigerowo/awesome-gpt-image-2-prompts",
+        license: "上游公开提示词 · 权利归原作者",
+        notice: "提示词、案例索引与示例图来自 tigerowo/awesome-gpt-image-2-prompts，按上游公开元数据同步；作者署名与原帖链接保留在条目中，使用或再分发请核对原作者授权。",
+    },
+    "awesome-gpt-image": {
+        label: "Awesome GPT Image · 社区案例",
+        name: "awesome-gpt-image",
+        repository: "https://github.com/ZeroLu/awesome-gpt-image",
+        license: "上游公开提示词 · 权利归原作者",
+        notice: "提示词与示例图来自 ZeroLu/awesome-gpt-image，优先采用中文版条目；作者署名与原帖链接保留在条目中，使用或再分发请核对原作者授权。",
+    },
+    "awesome-gpt4o-image-prompts": {
+        label: "Awesome GPT4o Image Prompts · MIT",
+        name: "Awesome GPT4o Image Prompts",
+        repository: "https://github.com/ImgEdify/Awesome-GPT4o-Image-Prompts",
+        license: "MIT",
+        notice: "提示词与示例图来自 ImgEdify/Awesome-GPT4o-Image-Prompts，仓库声明 MIT 许可；图片和提示词原作者署名保留在条目中。",
+    },
+    "xianyu-awesome-gptimage2": {
+        label: "Xianyu Awesome GPT Image 2 · 中文案例",
+        name: "Xianyu Awesome GPT Image 2",
+        repository: "https://github.com/xianyu110/awesome-gptimage2",
+        license: "上游公开提示词 · 权利归原作者",
+        notice: "提示词、示例图与最新 X 案例来自 xianyu110/awesome-gptimage2；作者署名与原帖链接保留在条目中，使用或再分发请核对原作者授权。",
+    },
+    "davidwu-gpt-image2-prompts": {
+        label: "David Wu GPT Image 2 · 社区案例",
+        name: "David Wu GPT Image 2",
+        repository: "https://github.com/davidwuw0811-boop/awesome-gpt-image2-prompts",
+        license: "上游公开提示词 · 权利归原作者",
+        notice: "提示词、分类与示例图来自 davidwuw0811-boop/awesome-gpt-image2-prompts；作者署名与原始来源字段保留在条目中。",
+    },
+    "banana-prompt-quicker": {
+        label: "Banana Prompt Quicker · 中文提示词",
+        name: "Banana Prompt Quicker",
+        repository: "https://glidea.github.io/banana-prompt-quicker/",
+        license: "上游公开提示词 · 权利归原作者",
+        notice: "提示词与示例图来自 glidea/banana-prompt-quicker 公开数据，按分类与子分类整理；作者署名保留在条目中。",
+    },
+    "freestylefly-gpt-image-2": {
+        label: "Freestylefly GPT Image 2 · 社区案例",
+        name: "Freestylefly GPT Image 2",
+        repository: "https://github.com/freestylefly/awesome-gpt-image-2",
+        license: "上游公开提示词 · 权利归原作者",
+        notice: "提示词与示例图来自 freestylefly/awesome-gpt-image-2，按上游分类、风格与场景整理；来源账号与原帖链接保留在条目中。",
     },
 };
 

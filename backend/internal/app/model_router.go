@@ -334,9 +334,11 @@ func channelModelHasCompatiblePriceTier(channelModel model.ChannelModel, intent 
 			if expected == "" || expected == "*" {
 				continue
 			}
-			if actual, provided := requested[key]; provided && actual != expected {
-				compatible = false
-				break
+			if actual, provided := requested[key]; provided {
+				if matched, _ := skuSelectorValueMatches(key, expected, actual); !matched {
+					compatible = false
+					break
+				}
 			}
 		}
 		if compatible {
@@ -353,6 +355,9 @@ func skuSelectorForIntent(intent ModelRequestIntent) map[string]string {
 	}
 	switch normalizeCapability(intent.Capability) {
 	case "video":
+		if selector["operation"] == "" {
+			selector["operation"] = "text_to_video"
+		}
 		// 价格档按实际参考素材归类。供应商执行仍可使用 reference_to_video、extend
 		// 等细分操作；计价时视频参考优先归为视频生视频，其余图片参考无论数量
 		// 都归为图生视频。
@@ -516,16 +521,35 @@ func matchSKUSelector(tier map[string]string, requested map[string]string) (bool
 		if expected == "" || expected == "*" {
 			continue
 		}
-		if requested[key] != expected {
-			// 1.5K 请求在只配置了 1K / 2K 价格档时按相邻档命中，保证旧定价继续可用。
-			if (key == "quality" || key == "resolution" || key == "imageResolution") && strings.ToLower(strings.TrimSpace(requested[key])) == "1.5k" && (expected == "2k" || expected == "1k") {
-				continue
-			}
+		matched, valueScore := skuSelectorValueMatches(key, expected, requested[key])
+		if !matched {
 			return false, 0
 		}
-		score++
+		score += valueScore
 	}
 	return true, score
+}
+
+func skuSelectorValueMatches(key, expected, actual string) (bool, int) {
+	expected = strings.TrimSpace(expected)
+	actual = strings.TrimSpace(actual)
+	if actual == expected {
+		return true, 1
+	}
+	resolutionKey := key == "quality" || key == "resolution" || key == "imageResolution" || key == "layerSize"
+	if resolutionKey && strings.EqualFold(actual, expected) {
+		return true, 1
+	}
+	// Seedream 图层拆分的 1.5K 按 1K 计价；精确 1.5K 档存在时仍优先命中。
+	if key == "layerSize" && strings.EqualFold(actual, "1.5k") && strings.EqualFold(expected, "1k") {
+		return true, 0
+	}
+	// 1.5K 请求在只配置了 1K / 2K 价格档时按相邻档命中，保证旧定价继续可用。
+	if (key == "quality" || key == "resolution" || key == "imageResolution") &&
+		strings.EqualFold(actual, "1.5k") && (strings.EqualFold(expected, "1k") || strings.EqualFold(expected, "2k")) {
+		return true, 0
+	}
+	return false, 0
 }
 
 func (s *Service) logicalRouteBlocked(route cachedLogicalRoute) bool {

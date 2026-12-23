@@ -511,18 +511,53 @@ func TestOfficialAPIMartSeedance25RejectsUnsupportedExtend(t *testing.T) {
 	}
 }
 
-func TestOfficialAPIMartHappyWanPrimeRejectsReferenceVideo(t *testing.T) {
+func TestOfficialAPIMartHappyWanPrimeAcceptsReferenceVideo(t *testing.T) {
+	body := apimartVideoBody(t, GenerationRequest{
+		Capability:    CapabilityVideo,
+		Model:         "happywan-prime",
+		Prompt:        "Use reference video",
+		Operation:     "reference_to_video",
+		Duration:      5,
+		AspectRatio:   "adaptive",
+		Resolution:    "1080P",
+		GenerateAudio: true,
+		Videos:        []MediaReference{{URL: "https://cdn.example/source.mp4"}},
+	})
+	if body["generation_type"] != "reference" || body["omni_reference_task_type"] != "reference" {
+		t.Fatalf("HappyWan Prime reference video body = %#v", body)
+	}
+	if got := apimartStringValues(t, body["video_urls"]); !slices.Equal(got, []string{"https://cdn.example/source.mp4"}) {
+		t.Fatalf("HappyWan Prime video_urls = %#v", got)
+	}
+}
+
+func TestOfficialAPIMartGrokExtRestricts1080WithReferenceMedia(t *testing.T) {
 	adapter := apimartVideoAdapter(t)
 	_, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
-		Capability: CapabilityVideo,
-		Model:      "happywan-prime",
-		Prompt:     "Use reference video",
-		Operation:  "reference_to_video",
-		Duration:   5,
-		Videos:     []MediaReference{{URL: "https://cdn.example/source.mp4"}},
+		Capability:  CapabilityVideo,
+		Model:       "grok-imagine-1.5-video-apimart",
+		Prompt:      "Use a reference",
+		Operation:   "reference_to_video",
+		Duration:    5,
+		AspectRatio: "16:9",
+		Resolution:  "1080p",
+		Images:      []MediaReference{{URL: "https://cdn.example/ref.png", Role: "reference_image"}},
 	}})
-	if err == nil || !strings.Contains(err.Error(), "暂不开放参考视频") {
-		t.Fatalf("HappyWan Prime reference video error = %v", err)
+	if err == nil || !strings.Contains(err.Error(), "1080p 仅支持文生视频或单张首帧") {
+		t.Fatalf("Grok Ext 1080p reference error = %v", err)
+	}
+
+	body := apimartVideoBody(t, GenerationRequest{
+		Capability:  CapabilityVideo,
+		Model:       "grok-imagine-1.5-video-apimart",
+		Prompt:      "Text to video",
+		Operation:   "text_to_video",
+		Duration:    5,
+		AspectRatio: "16:9",
+		Resolution:  "1080p",
+	})
+	if body["resolution"] != "1080p" {
+		t.Fatalf("Grok Ext 1080p text body = %#v", body)
 	}
 }
 
@@ -586,5 +621,27 @@ func TestOfficialAPIMartNestedVideoResultParsing(t *testing.T) {
 	}
 	if completed.Status != StatusSucceeded || completed.Result == nil || len(completed.Result.Videos) != 1 || completed.Result.Videos[0].URL != "https://cdn.example/out.mp4" {
 		t.Fatalf("poll result = %#v", completed)
+	}
+}
+
+func TestOfficialAPIMartPollMapsUsageAndCost(t *testing.T) {
+	adapter := apimartVideoAdapter(t)
+	completed, err := adapter.ParsePoll(context.Background(), PollContext{TaskID: "task-usage"}, []byte(`{
+		"code": 200,
+		"data": {
+			"status": "completed",
+			"progress": 100,
+			"result": {"videos": [{"url": ["https://cdn.example/out.mp4"]}]},
+			"usage": {"completion_tokens": 12345, "total_tokens": 13000},
+			"cost": 0.42,
+			"credits_cost": 7
+		}
+	}`))
+	if err != nil || completed.Result == nil {
+		t.Fatalf("poll result = %#v, err = %v", completed, err)
+	}
+	usage := completed.Result.Usage
+	if usage["completion_tokens"] != float64(12345) || usage["total_tokens"] != float64(13000) || usage["cost"] != 0.42 || usage["credits_cost"] != float64(7) {
+		t.Fatalf("usage = %#v", usage)
 	}
 }

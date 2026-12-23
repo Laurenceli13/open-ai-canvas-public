@@ -22,6 +22,7 @@ const sizeOptions = [
 
 type VideoSettingsPanelProps = {
     operation?: string;
+    inputImageCount?: number;
     config: AiConfig;
     onConfigChange: (key: "vquality" | "size" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoArkPrivateAssetUpload", value: string) => void;
     theme: CanvasTheme;
@@ -38,7 +39,7 @@ export function VideoSettingsPanel(props: VideoSettingsPanelProps) {
     );
 }
 
-function VideoSettingsControls({ config, operation, onConfigChange, theme, showTitle = true, className = "w-[292px] space-y-3" }: VideoSettingsPanelProps) {
+function VideoSettingsControls({ config, operation, inputImageCount, onConfigChange, theme, showTitle = true, className = "w-[292px] space-y-3" }: VideoSettingsPanelProps) {
     const modelProfile = modelCapabilityConfigFor(config, config.model).video!;
     const operationProfile = operation ? videoProfileForOperation(modelProfile, operation) : modelProfile;
     const draft = config.videoDraftMode ? operationProfile.draft : undefined;
@@ -52,12 +53,25 @@ function VideoSettingsControls({ config, operation, onConfigChange, theme, showT
     }
 
     return (
-        <VideoProfileControls profile={profile} config={config} protocol={resolveModelRequestConfig(config, config.model).interfaceType} priceTiers={priceTiers} theme={theme} onConfigChange={onConfigChange} showTitle={showTitle} className={className} />
+        <VideoProfileControls
+            profile={profile}
+            operation={operation}
+            inputImageCount={inputImageCount}
+            config={config}
+            protocol={resolveModelRequestConfig(config, config.model).interfaceType}
+            priceTiers={priceTiers}
+            theme={theme}
+            onConfigChange={onConfigChange}
+            showTitle={showTitle}
+            className={className}
+        />
     );
 }
 
 export function VideoProfileControls({
     profile,
+    operation,
+    inputImageCount,
     config,
     protocol,
     priceTiers = [],
@@ -89,7 +103,7 @@ export function VideoProfileControls({
                                 <OptionPill
                                     key={item.value}
                                     selected={isVideoResolutionMatch(resolution, item.value)}
-                                    disabled={!hasPriceTierForVideoSelection(priceTiers, item.value, Number(seconds))}
+                                    disabled={!hasPriceTierForVideoSelection(priceTiers, item.value, Number(seconds), operation, inputImageCount)}
                                     theme={theme}
                                     onClick={() => onConfigChange("vquality", item.value)}
                                 >
@@ -132,7 +146,7 @@ export function VideoProfileControls({
                             profile={profile}
                             value={Number(seconds)}
                             theme={theme}
-                            disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value)}
+                            disabled={(value) => !hasPriceTierForVideoSelection(priceTiers, resolution, value, operation, inputImageCount)}
                             onChange={(value) => onConfigChange("videoSeconds", String(value))}
                         />
                     </SettingGroup>
@@ -375,11 +389,16 @@ function modelPriceTiers(config: AiConfig) {
     return cost?.logicalPriceTiers || [];
 }
 
-function hasPriceTierForVideoSelection(tiers: ReturnType<typeof modelPriceTiers>, resolution: string, seconds: number) {
+function hasPriceTierForVideoSelection(tiers: ReturnType<typeof modelPriceTiers>, resolution: string, seconds: number, operation?: string, inputImageCount?: number) {
     if (!tiers.length) return true;
     const normalizedResolution = normalizeTierResolution(resolution);
+    const normalizedOperation = operation?.trim().toLowerCase();
     return tiers.some((tier) => {
         const selector = tier.selector || {};
+        const tierOperation = selector.operation?.trim().toLowerCase();
+        if (tierOperation && tierOperation !== "*" && normalizedOperation && tierOperation !== normalizedOperation) return false;
+        const tierImageCount = selector.imageCount ? Number(selector.imageCount) : 0;
+        if (tierImageCount && inputImageCount !== undefined && tierImageCount !== inputImageCount) return false;
         const tierResolution = selector.vquality || tier.resolution;
         const tierSeconds = selector.videoSeconds ? Number(selector.videoSeconds) : tier.videoSeconds;
         return (tierResolution === "*" || !tierResolution || normalizeTierResolution(tierResolution) === normalizedResolution) && (!tierSeconds || tierSeconds === seconds);

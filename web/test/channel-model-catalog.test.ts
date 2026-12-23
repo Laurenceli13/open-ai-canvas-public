@@ -349,6 +349,49 @@ describe("public channel model catalog", () => {
         expect(panelHtml).not.toContain("1280");
     });
 
+    test("disables a resolution when the current operation has no matching price tier", () => {
+        const config = configForCatalog([omniCatalog], { videoSeconds: "5", size: "16:9", vquality: "480p" });
+        const cost = config.channels[0]!.modelCosts![0]!;
+        cost.capabilityConfig!.video!.resolutions = ["480p", "1080p"];
+        cost.capabilityConfig!.video!.defaultResolution = "480p";
+        cost.logicalPriceTiers = [
+            { id: "480", resolution: "480p", videoSeconds: 0, billingMode: "per_second", unitPriceMicrocredits: 12_000_000, inputTokenPriceMicrocredits: 0, outputTokenPriceMicrocredits: 0, cachedTokenPriceMicrocredits: 0, selector: { vquality: "480p" } },
+            {
+                id: "1080-text",
+                resolution: "1080p",
+                videoSeconds: 0,
+                billingMode: "per_second",
+                unitPriceMicrocredits: 39_000_000,
+                inputTokenPriceMicrocredits: 0,
+                outputTokenPriceMicrocredits: 0,
+                cachedTokenPriceMicrocredits: 0,
+                selector: { operation: "text_to_video", vquality: "1080p" },
+            },
+            {
+                id: "1080-image",
+                resolution: "1080p",
+                videoSeconds: 0,
+                billingMode: "per_second",
+                unitPriceMicrocredits: 39_000_000,
+                inputTokenPriceMicrocredits: 0,
+                outputTokenPriceMicrocredits: 0,
+                cachedTokenPriceMicrocredits: 0,
+                selector: { operation: "image_to_video", vquality: "1080p", imageCount: "1" },
+            },
+        ];
+        const button = (html: string) => html.match(/<button[^>]*>1080P<\/button>/)?.[0] || "";
+
+        const textHtml = renderToStaticMarkup(React.createElement(VideoSettingsPanel, { config, operation: "text_to_video", onConfigChange: () => undefined, theme: canvasThemes.dark }));
+        const referenceHtml = renderToStaticMarkup(React.createElement(VideoSettingsPanel, { config, operation: "reference_to_video", onConfigChange: () => undefined, theme: canvasThemes.dark }));
+        const firstFrameHtml = renderToStaticMarkup(React.createElement(VideoSettingsPanel, { config, operation: "image_to_video", inputImageCount: 1, onConfigChange: () => undefined, theme: canvasThemes.dark }));
+        const twoFramesHtml = renderToStaticMarkup(React.createElement(VideoSettingsPanel, { config, operation: "image_to_video", inputImageCount: 2, onConfigChange: () => undefined, theme: canvasThemes.dark }));
+
+        expect(/\sdisabled(?:\s|>|=)/.test(button(textHtml))).toBe(false);
+        expect(/\sdisabled(?:\s|>|=)/.test(button(referenceHtml))).toBe(true);
+        expect(/\sdisabled(?:\s|>|=)/.test(button(firstFrameHtml))).toBe(false);
+        expect(/\sdisabled(?:\s|>|=)/.test(button(twoFramesHtml))).toBe(true);
+    });
+
     test("shows the public display name in channel model settings instead of only the internal ID", () => {
         const config = configForCatalog([omniCatalog]);
 

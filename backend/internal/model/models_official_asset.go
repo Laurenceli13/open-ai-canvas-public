@@ -100,6 +100,10 @@ type OfficialAsset struct {
 	Description          string        `json:"description" gorm:"type:text"`
 	MediaType            string        `json:"mediaType" gorm:"index;size:24"`
 	Category             AssetCategory `json:"category" gorm:"index;size:32"`
+	// PrimaryCategory / SecondaryCategory 保存上游图库的一级、二级分类，
+	// 用于用户端按原始素材体系筛选；旧的手动素材留空时展示为“其他素材 / 其他”。
+	PrimaryCategory   string `json:"primaryCategory" gorm:"index;size:80"`
+	SecondaryCategory string `json:"secondaryCategory" gorm:"index;size:120"`
 	// TagsJSON 存 JSON 数组（如 `["a","b"]`），对外以 tags: string[] 呈现。
 	// 编解码用本文件的 EncodeOfficialAssetTags / DecodeOfficialAssetTags，
 	// 不要在 repository 里手写 LIKE 拼接。

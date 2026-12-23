@@ -38,13 +38,15 @@
 
 Seedance 2.5 使用 `draft_task_id` 渲染成片时，只发送模型、任务 ID 和可调整的输出参数（`resolution`、`output_format`、`return_last_frame`、`watermark`）；不会重发提示词、时长、画幅、参考素材、种子、音频或任务类型等草稿继承字段。
 
-当前未开放 Seedance 2.5、HappyWan、HappyWan Prime 的 `extend` 生成模式；HappyWan Prime 暂不接受参考视频，待参考视频加价规则与现有计费字段完全对齐后再开放。
+当前未开放 Seedance 2.5、HappyWan、HappyWan Prime 的 `extend` 生成模式。HappyWan Prime 已开放参考视频，并按各分辨率独立的输入视频秒价计费。
+
+Grok Imagine 1.5 Ext（渠道模型 `grok-imagine-1.5-video-apimart`）的 `1080p` 仅支持文生视频或单张首帧；带参考图或尾帧时只能选择 `480p` / `720p`。
 
 ## 异步任务
 
 创建响应中的 `data.0.task_id`、`data.task_id` 或 `data.id` 作为任务 ID。轮询状态读取 `data.status`，成功视频优先读取 `data.result.videos[].url[]`，同时兼容旧的 `data.result`、`data.video_url` 和 `data.output_url`。
 
-插件把媒体地址标记为临时结果，宿主会在任务完成前下载并持久化，避免依赖上游短期 URL。
+插件把媒体地址标记为临时结果，宿主会在任务完成前下载并持久化，避免依赖上游短期 URL。轮询结果同时映射 `data.usage`，以及 `data.cost` / `data.credits_cost` 到统一用量，供 Token 结算与费用核对使用。
 
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
 ## Manifest 完整接口定义
@@ -56,7 +58,7 @@ Seedance 2.5 使用 `draft_task_id` 渲染成片时，只发送模型、任务 I
   "apiVersion": "yingce.plugin/v2",
   "id": "apimart-video",
   "name": "APIMart Video",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "APIMart / LinkfoAI",
   "description": "APIMart 异步视频生成与任务查询协议，覆盖 Seedance、Kling、HappyWan、Wan3、Grok 等模型族的参数映射。",
   "permissions": [
@@ -318,27 +320,69 @@ Seedance 2.5 使用 `draft_task_id` 渲染成片时，只发送模型、任务 I
               "$or": [
                 {
                   "$not": {
-                    "$eq": [
+                    "$and": [
                       {
-                        "$ref": "bindings.model"
+                        "$in": [
+                          {
+                            "$ref": "bindings.model"
+                          },
+                          [
+                            "grok-imagine-1.5-video-apimart",
+                            "grok-imagine-1.5-video-ext"
+                          ]
+                        ]
                       },
-                      "happywan-prime"
+                      {
+                        "$in": [
+                          {
+                            "$lower": {
+                              "$trim": {
+                                "$ref": "request.resolution"
+                              }
+                            }
+                          },
+                          [
+                            "1080p",
+                            "1080"
+                          ]
+                        ]
+                      }
                     ]
                   }
                 },
                 {
                   "$eq": [
                     {
-                      "$len": {
-                        "$ref": "request.videos"
-                      }
+                      "$ref": "bindings.operation"
                     },
-                    0
+                    "text_to_video"
+                  ]
+                },
+                {
+                  "$and": [
+                    {
+                      "$eq": [
+                        {
+                          "$ref": "bindings.operation"
+                        },
+                        "image_to_video"
+                      ]
+                    },
+                    {
+                      "$eq": [
+                        {
+                          "$len": {
+                            "$ref": "request.images"
+                          }
+                        },
+                        1
+                      ]
+                    }
                   ]
                 }
               ]
             },
-            "message": "HappyWan Prime 暂不开放参考视频"
+            "message": "Grok Imagine 1.5 Ext 的 1080p 仅支持文生视频或单张首帧，参考图/尾帧请选择 480p/720p"
           }
         ],
         "requestBindings": [
@@ -1520,6 +1564,31 @@ Seedance 2.5 使用 `draft_task_id` 渲染成片时，只发送模型、任务 I
           },
           "progress": {
             "$ref": "response.data.progress"
+          },
+          "usage": {
+            "$merge": [
+              {
+                "$coalesce": [
+                  {
+                    "$ref": "response.data.usage"
+                  },
+                  {
+                    "$ref": "response.usage"
+                  },
+                  {}
+                ]
+              },
+              {
+                "$omitEmpty": {
+                  "cost": {
+                    "$ref": "response.data.cost"
+                  },
+                  "credits_cost": {
+                    "$ref": "response.data.credits_cost"
+                  }
+                }
+              }
+            ]
           },
           "errorPaths": [
             "error.code"

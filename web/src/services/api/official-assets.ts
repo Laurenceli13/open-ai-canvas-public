@@ -40,6 +40,8 @@ export type OfficialAsset = {
     description: string;
     mediaType: OfficialAssetMediaType;
     category: AssetCategory;
+    primaryCategory: string;
+    secondaryCategory: string;
     tags: string[];
     sourceName: string;
     sourceUrl: string;
@@ -64,6 +66,8 @@ export type OfficialAssetPage = {
     items: OfficialAsset[];
     kindCounts: Record<string, number>;
     categoryCounts: Record<string, number>;
+    primaryCategoryCounts: Record<string, number>;
+    secondaryCategoryCounts: Record<string, number>;
     page: number;
     pageSize: number;
     total: number;
@@ -77,6 +81,8 @@ export type OfficialAssetListParams = {
     q?: string;
     mediaType?: OfficialAssetMediaType | "all";
     category?: AssetCategory | "all";
+    primaryCategory?: string;
+    secondaryCategory?: string;
     tag?: string;
 };
 
@@ -203,6 +209,8 @@ export type CreateOfficialAssetBody = {
     description?: string;
     mediaType: OfficialAssetMediaType;
     category?: AssetCategory;
+    primaryCategory?: string;
+    secondaryCategory?: string;
     tags?: string[];
     sourceName?: string;
     sourceUrl?: string;
@@ -217,6 +225,8 @@ export type UpdateOfficialAssetBody = {
     description?: string;
     mediaType?: OfficialAssetMediaType;
     category?: AssetCategory;
+    primaryCategory?: string;
+    secondaryCategory?: string;
     /** 传了即覆盖（含 [] 清空）；不传表示不动。后端用原始 JSON 区分两者。 */
     tags?: string[];
     sourceName?: string;
@@ -239,6 +249,8 @@ export async function fetchOfficialAssets(params: OfficialAssetListParams, signa
             q: params.q,
             mediaType: params.mediaType === "all" ? undefined : params.mediaType,
             category: params.category === "all" ? undefined : params.category,
+            primaryCategory: params.primaryCategory,
+            secondaryCategory: params.secondaryCategory,
             tag: params.tag,
         }),
         signal,
@@ -278,6 +290,8 @@ export async function fetchAdminOfficialAssets(params: AdminOfficialAssetListPar
             q: params.q,
             mediaType: params.mediaType === "all" ? undefined : params.mediaType,
             category: params.category === "all" ? undefined : params.category,
+            primaryCategory: params.primaryCategory,
+            secondaryCategory: params.secondaryCategory,
             tag: params.tag,
             status: params.status === "all" ? undefined : params.status,
         }),

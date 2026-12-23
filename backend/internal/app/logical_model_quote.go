@@ -217,7 +217,7 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 	amount := int64(0)
 	switch routed.LogicalModel.BillingMode {
 	case imagebilling.Mode:
-		imageInputs, imageOutputs, imageErr := imageBillingReservation(resolvedIntent)
+		imageInputs, imageOutputs, imageErr := imageBillingReservation(resolvedIntent, routed.ChannelModel.ProviderModelKey, routed.ChannelModel.ModelKey)
 		if imageErr != nil {
 			return nil, imageErr
 		}
@@ -263,7 +263,7 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 		Estimated:          routed.LogicalModel.BillingMode == "token",
 	}
 	if routed.LogicalModel.BillingMode == imagebilling.Mode {
-		imageInputs, imageOutputs, imageErr := imageBillingReservation(resolvedIntent)
+		imageInputs, imageOutputs, imageErr := imageBillingReservation(resolvedIntent, routed.ChannelModel.ProviderModelKey, routed.ChannelModel.ModelKey)
 		if imageErr != nil {
 			return nil, imageErr
 		}

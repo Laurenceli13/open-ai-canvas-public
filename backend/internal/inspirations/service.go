@@ -1,9 +1,9 @@
 // Package inspirations 维护灵感大厅的「上新」：定时从上游提示词库同步新条目，补在随版本发布的静态目录之后。
 //
 // 数据边界：
-//   - 只同步托管在 GitHub、按 CC BY 4.0 发布的 YouMind 提示词库与 awesome-seedance；
-//     其余来源和人工译审过的条目随独立灵感内容包发布。
-//   - 只收录正文已是中文的条目。英文正文要人工翻译后随静态目录发布，这里不做机器翻译。
+//   - 同步 YouMind、awesome-seedance，以及原画布沿用的公开提示词库来源；
+//     其余人工译审过的条目随独立灵感内容包发布。
+//   - 新来源保留上游原文与来源链接，不伪装成人工翻译；旧有 YouMind / Seedance 仍只收录中文正文。
 //   - 封面直接引用上游地址，不下载到本站；上游删掉的条目继续保留，管理员关闭上新即整体下线。
 //   - 前端按条目 ID 与静态目录去重，静态目录已有的条目以静态目录为准。
 package inspirations
@@ -40,7 +40,8 @@ const (
 	lockTTL      = 15 * time.Minute
 	feedCacheTTL = 5 * time.Minute
 	// maxFeedEntries 是公开接口一次返回的条目上限，按收录时间保留最新的。
-	maxFeedEntries = 3000
+	// 接入原画布的多组提示词库后，总条目会超过三千，留出余量避免整组来源被截掉。
+	maxFeedEntries = 5000
 
 	TriggerSchedule = "schedule"
 	TriggerManual   = "manual"

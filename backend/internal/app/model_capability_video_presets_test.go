@@ -34,6 +34,7 @@ func TestAPIMartNewVideoModelPresets(t *testing.T) {
 		watermark         bool
 		draftFinal        []string
 	}{
+		{"grok-imagine-1.5-video-apimart", 1, 15, 6, nil, "480p", []string{"480p", "720p", "1080p"}, "16:9", 14, 0, 0, 0, false, false, nil},
 		{"grok-imagine-video-1.5", 1, 15, 8, nil, "480p", []string{"480p", "720p", "1080p"}, "16:9", 14, 0, 0, 0, false, false, nil},
 		{"seedance-2-5-flash", 4, 30, 5, nil, "720p", []string{"480p", "720p"}, "adaptive", 10, 5, 5, 209715200, true, true, nil},
 		{"seedance-2-6-flash", 4, 30, 5, nil, "720p", []string{"480p", "720p", "1080p"}, "adaptive", 10, 5, 5, 209715200, true, true, nil},
@@ -41,7 +42,7 @@ func TestAPIMartNewVideoModelPresets(t *testing.T) {
 		{"kling-3.0-turbo", 3, 15, 5, nil, "720p", []string{"720p", "1080p"}, "16:9", 1, 0, 0, 0, false, true, nil},
 		{"kling-v2-6", 0, 0, 5, []int{5, 10}, "720p", []string{"720p", "1080p"}, "16:9", 2, 0, 0, 0, true, true, nil},
 		{"happywan", 2, 45, 5, nil, "1080P", []string{"480P", "720P", "1080P"}, "adaptive", 50, 10, 10, 209715200, true, true, nil},
-		{"happywan-prime", 2, 45, 5, nil, "1080P", []string{"480P", "720P", "1080P", "4K"}, "adaptive", 50, 0, 10, 0, true, true, nil},
+		{"happywan-prime", 2, 45, 5, nil, "1080P", []string{"480P", "720P", "1080P", "4K"}, "adaptive", 50, 10, 10, 209715200, true, true, nil},
 		{"wan3.0-video", 2, 30, 5, nil, "1080P", []string{"480P", "720P", "1080P"}, "adaptive", 10, 5, 5, 104857600, true, true, nil},
 		{"wan3.0-video-prime", 2, 30, 5, nil, "1080P", []string{"480P", "720P", "1080P"}, "adaptive", 10, 5, 5, 104857600, true, true, nil},
 	}

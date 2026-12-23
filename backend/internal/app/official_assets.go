@@ -36,22 +36,26 @@ const PluginOfficialAssetLibrary = "official-asset-library"
 // OfficialAssetPageFilter 是官方素材分页查询的过滤条件。
 // Status 只在管理端使用；用户端固定只看已发布。
 type OfficialAssetPageFilter struct {
-	MediaType string
-	Category  string
-	Tag       string
-	Query     string
-	Status    string
+	MediaType         string
+	Category          string
+	PrimaryCategory   string
+	SecondaryCategory string
+	Tag               string
+	Query             string
+	Status            string
 }
 
 // OfficialAssetPage 是官方素材分页结果。
 type OfficialAssetPage struct {
-	Items          []OfficialAssetDetail `json:"items"`
-	KindCounts     map[string]int64      `json:"kindCounts"`
-	CategoryCounts map[string]int64      `json:"categoryCounts"`
-	Page           int                   `json:"page"`
-	PageSize       int                   `json:"pageSize"`
-	Total          int64                 `json:"total"`
-	HasMore        bool                  `json:"hasMore"`
+	Items                   []OfficialAssetDetail `json:"items"`
+	KindCounts              map[string]int64      `json:"kindCounts"`
+	CategoryCounts          map[string]int64      `json:"categoryCounts"`
+	PrimaryCategoryCounts   map[string]int64      `json:"primaryCategoryCounts"`
+	SecondaryCategoryCounts map[string]int64      `json:"secondaryCategoryCounts"`
+	Page                    int                   `json:"page"`
+	PageSize                int                   `json:"pageSize"`
+	Total                   int64                 `json:"total"`
+	HasMore                 bool                  `json:"hasMore"`
 }
 
 // OfficialAssetDetail 是官方素材的对外展示结构。
@@ -68,6 +72,8 @@ type OfficialAssetDetail struct {
 	Description          string                    `json:"description"`
 	MediaType            string                    `json:"mediaType"`
 	Category             model.AssetCategory       `json:"category"`
+	PrimaryCategory      string                    `json:"primaryCategory"`
+	SecondaryCategory    string                    `json:"secondaryCategory"`
 	Tags                 []string                  `json:"tags"`
 	SourceName           string                    `json:"sourceName"`
 	SourceURL            string                    `json:"sourceUrl"`
@@ -89,35 +95,39 @@ type OfficialAssetDetail struct {
 // 新建默认 draft；文件本身不经此接口上传，管理员先走现有上传流程
 // 拿到 Resource ID 再调此接口。
 type CreateOfficialAssetRequest struct {
-	ResourceID  string   `json:"resourceId"`
-	Title       string   `json:"title"`
-	Description string   `json:"description"`
-	MediaType   string   `json:"mediaType"`
-	Category    string   `json:"category"`
-	Tags        []string `json:"tags"`
-	SourceName  string   `json:"sourceName"`
-	SourceURL   string   `json:"sourceUrl"`
-	LicenseNote string   `json:"licenseNote"`
-	UsageNote   string   `json:"usageNote"`
-	SortOrder   int      `json:"sortOrder"`
+	ResourceID        string   `json:"resourceId"`
+	Title             string   `json:"title"`
+	Description       string   `json:"description"`
+	MediaType         string   `json:"mediaType"`
+	Category          string   `json:"category"`
+	PrimaryCategory   string   `json:"primaryCategory"`
+	SecondaryCategory string   `json:"secondaryCategory"`
+	Tags              []string `json:"tags"`
+	SourceName        string   `json:"sourceName"`
+	SourceURL         string   `json:"sourceUrl"`
+	LicenseNote       string   `json:"licenseNote"`
+	UsageNote         string   `json:"usageNote"`
+	SortOrder         int      `json:"sortOrder"`
 }
 
 // UpdateOfficialAssetRequest 是管理员编辑官方素材的入参。
 // 指针字段表示“只改传了的字段”；Status 不走这个接口改，
 // 只接受 publish / unpublish 两个专用接口。
 type UpdateOfficialAssetRequest struct {
-	ResourceID  *string  `json:"resourceId,omitempty"`
-	Title       *string  `json:"title,omitempty"`
-	Description *string  `json:"description,omitempty"`
-	MediaType   *string  `json:"mediaType,omitempty"`
-	Category    *string  `json:"category,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	TagsSet     bool     `json:"-"`
-	SourceName  *string  `json:"sourceName,omitempty"`
-	SourceURL   *string  `json:"sourceUrl,omitempty"`
-	LicenseNote *string  `json:"licenseNote,omitempty"`
-	UsageNote   *string  `json:"usageNote,omitempty"`
-	SortOrder   *int     `json:"sortOrder,omitempty"`
+	ResourceID        *string  `json:"resourceId,omitempty"`
+	Title             *string  `json:"title,omitempty"`
+	Description       *string  `json:"description,omitempty"`
+	MediaType         *string  `json:"mediaType,omitempty"`
+	Category          *string  `json:"category,omitempty"`
+	PrimaryCategory   *string  `json:"primaryCategory,omitempty"`
+	SecondaryCategory *string  `json:"secondaryCategory,omitempty"`
+	Tags              []string `json:"tags,omitempty"`
+	TagsSet           bool     `json:"-"`
+	SourceName        *string  `json:"sourceName,omitempty"`
+	SourceURL         *string  `json:"sourceUrl,omitempty"`
+	LicenseNote       *string  `json:"licenseNote,omitempty"`
+	UsageNote         *string  `json:"usageNote,omitempty"`
+	SortOrder         *int     `json:"sortOrder,omitempty"`
 }
 
 // OfficialAssetImportResult 是导入接口的返回：导入后得到的 Asset
@@ -181,11 +191,13 @@ func officialAssetDetail(asset model.OfficialAsset, resource *model.Resource, im
 		ExternalURL: asset.ExternalURL, ExternalThumbnailURL: asset.ExternalThumbnailURL,
 		Remote: asset.ExternalURL != "", Title: asset.Title,
 		Description: asset.Description, MediaType: asset.MediaType, Category: asset.Category,
+		PrimaryCategory: asset.PrimaryCategory, SecondaryCategory: asset.SecondaryCategory,
 		Tags: tags, SourceName: asset.SourceName, SourceURL: asset.SourceURL,
 		LicenseNote: asset.LicenseNote, UsageNote: asset.UsageNote, Status: asset.Status,
 		SortOrder: asset.SortOrder, CoverStorageKey: "",
 		PublishedAt: asset.PublishedAt, UpdatedAt: asset.UpdatedAt, Imported: imported,
 	}
+	detail.PrimaryCategory, detail.SecondaryCategory = normalizeOfficialAssetTaxonomy(detail.PrimaryCategory, detail.SecondaryCategory)
 	if asset.ResourceID != "" {
 		detail.CoverStorageKey = "resource:" + asset.ResourceID
 	}
@@ -252,15 +264,30 @@ func validateOfficialAssetCategory(value string, mediaType string) model.AssetCa
 	return model.NormalizeAssetCategory(model.AssetCategory(strings.TrimSpace(value)), mediaType)
 }
 
+func validateOfficialAssetTaxonomy(primary, secondary string) (string, string, error) {
+	primary = strings.TrimSpace(primary)
+	secondary = strings.TrimSpace(secondary)
+	if utf8.RuneCountInString(primary) > maxOfficialPrimaryCategoryRunes {
+		return "", "", BadAuthRequest("官方素材一级分类不能超过 80 个字符")
+	}
+	if utf8.RuneCountInString(secondary) > maxOfficialSecondaryCategoryRunes {
+		return "", "", BadAuthRequest("官方素材二级分类不能超过 120 个字符")
+	}
+	primary, secondary = normalizeOfficialAssetTaxonomy(primary, secondary)
+	return primary, secondary, nil
+}
+
 // validateOfficialAssetPageFilter 校验分页筛选入参；
 // 非法值直接 400，不要静默忽略后返回全量。
 func validateOfficialAssetPageFilter(filter OfficialAssetPageFilter, admin bool) (repository.OfficialAssetPageFilter, error) {
 	out := repository.OfficialAssetPageFilter{
-		MediaType: strings.TrimSpace(filter.MediaType),
-		Category:  strings.TrimSpace(filter.Category),
-		Tag:       strings.TrimSpace(filter.Tag),
-		Query:     strings.TrimSpace(filter.Query),
-		Status:    strings.TrimSpace(filter.Status),
+		MediaType:         strings.TrimSpace(filter.MediaType),
+		Category:          strings.TrimSpace(filter.Category),
+		PrimaryCategory:   strings.TrimSpace(filter.PrimaryCategory),
+		SecondaryCategory: strings.TrimSpace(filter.SecondaryCategory),
+		Tag:               strings.TrimSpace(filter.Tag),
+		Query:             strings.TrimSpace(filter.Query),
+		Status:            strings.TrimSpace(filter.Status),
 	}
 	if out.MediaType != "" && out.MediaType != model.OfficialAssetMediaTypeImage && out.MediaType != model.OfficialAssetMediaTypeVideo {
 		return out, BadAuthRequest("官方素材类型只支持图片或视频")
@@ -271,6 +298,12 @@ func validateOfficialAssetPageFilter(filter OfficialAssetPageFilter, admin bool)
 		default:
 			return out, BadAuthRequest("官方素材分类无效")
 		}
+	}
+	if utf8.RuneCountInString(out.PrimaryCategory) > maxOfficialPrimaryCategoryRunes {
+		return out, BadAuthRequest("一级分类不能超过 80 个字符")
+	}
+	if utf8.RuneCountInString(out.SecondaryCategory) > maxOfficialSecondaryCategoryRunes {
+		return out, BadAuthRequest("二级分类不能超过 120 个字符")
 	}
 	if utf8.RuneCountInString(out.Tag) > model.OfficialAssetTagMaxRunes {
 		return out, BadAuthRequest("标签不能超过 40 个字符")
@@ -302,7 +335,7 @@ func (s *Service) officialAssetsPage(userID string, page int, pageSize int, filt
 	if err != nil {
 		return OfficialAssetPage{}, err
 	}
-	mediaTypeRows, categoryRows, err := s.repo.OfficialAssetFacets(publishedOnly)
+	mediaTypeRows, categoryRows, primaryCategoryRows, secondaryCategoryRows, err := s.repo.OfficialAssetFacets(publishedOnly, repoFilter)
 	if err != nil {
 		return OfficialAssetPage{}, err
 	}
@@ -328,6 +361,7 @@ func (s *Service) officialAssetsPage(userID string, page int, pageSize int, filt
 	}
 	return OfficialAssetPage{
 		Items: items, KindCounts: assetFacetMap(mediaTypeRows), CategoryCounts: assetFacetMap(categoryRows),
+		PrimaryCategoryCounts: assetFacetMap(primaryCategoryRows), SecondaryCategoryCounts: assetFacetMap(secondaryCategoryRows),
 		Page: page, PageSize: pageSize, Total: total, HasMore: int64(page*pageSize) < total,
 	}, nil
 }
@@ -657,13 +691,18 @@ func (s *Service) CreateOfficialAsset(actor *model.User, req CreateOfficialAsset
 	if err != nil {
 		return OfficialAssetDetail{}, err
 	}
+	primaryCategory, secondaryCategory, err := validateOfficialAssetTaxonomy(req.PrimaryCategory, req.SecondaryCategory)
+	if err != nil {
+		return OfficialAssetDetail{}, err
+	}
 	now := time.Now().UTC()
 	asset := &model.OfficialAsset{
 		ID: newID(), ResourceID: strings.TrimSpace(req.ResourceID),
 		Title: strings.TrimSpace(req.Title), Description: strings.TrimSpace(req.Description),
-		MediaType: strings.TrimSpace(req.MediaType),
-		Category:  validateOfficialAssetCategory(req.Category, strings.TrimSpace(req.MediaType)),
-		TagsJSON:  tagsJSON, SourceName: strings.TrimSpace(req.SourceName),
+		MediaType:       strings.TrimSpace(req.MediaType),
+		Category:        validateOfficialAssetCategory(req.Category, strings.TrimSpace(req.MediaType)),
+		PrimaryCategory: primaryCategory, SecondaryCategory: secondaryCategory,
+		TagsJSON: tagsJSON, SourceName: strings.TrimSpace(req.SourceName),
 		SourceURL: strings.TrimSpace(req.SourceURL), LicenseNote: strings.TrimSpace(req.LicenseNote),
 		UsageNote: strings.TrimSpace(req.UsageNote), Status: model.OfficialAssetStatusDraft,
 		SortOrder: req.SortOrder, CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now,
@@ -721,6 +760,30 @@ func (s *Service) UpdateOfficialAsset(actor *model.User, id string, req UpdateOf
 	}
 	if req.Category != nil {
 		fields["category"] = validateOfficialAssetCategory(*req.Category, mediaType)
+	}
+	if req.PrimaryCategory != nil || req.SecondaryCategory != nil {
+		primaryCategory := asset.PrimaryCategory
+		secondaryCategory := asset.SecondaryCategory
+		primaryChanged := false
+		if req.PrimaryCategory != nil {
+			primaryCategory = *req.PrimaryCategory
+			primaryChanged = strings.TrimSpace(primaryCategory) != strings.TrimSpace(asset.PrimaryCategory)
+		}
+		if req.SecondaryCategory != nil {
+			secondaryCategory = *req.SecondaryCategory
+		} else if primaryChanged {
+			secondaryCategory = ""
+		}
+		primaryCategory, secondaryCategory, err = validateOfficialAssetTaxonomy(primaryCategory, secondaryCategory)
+		if err != nil {
+			return OfficialAssetDetail{}, err
+		}
+		if req.PrimaryCategory != nil {
+			fields["primary_category"] = primaryCategory
+		}
+		if req.SecondaryCategory != nil || primaryChanged {
+			fields["secondary_category"] = secondaryCategory
+		}
 	}
 	if req.TagsSet {
 		tags, err := validateOfficialAssetTags(req.Tags)
