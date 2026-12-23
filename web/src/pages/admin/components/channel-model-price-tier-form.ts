@@ -338,6 +338,6 @@ export function priceTierAmountsComplete(capability: ModelCapabilityChoice | und
     if (tier.billingMode === "image_usage") return capability === "image" && validImagePricingForm(tier.imagePricing);
     const prices = tier.billingMode !== "token" ? [tier.unitPrice] : capability === "video" ? [tier.outputTokenPrice] : [tier.inputTokenPrice, tier.outputTokenPrice, tier.cachedTokenPrice, tier.cacheWriteTokenPrice];
     if (capability === "video" && referenceVideoBilling && tier.billingMode !== "fixed_request") prices.push(tier.billingMode === "token" ? tier.referenceVideoOutputTokenPrice : tier.referenceVideoUnitPrice);
-    if (capability === "video" && tier.billingMode === "per_second") prices.push(tier.referenceImageUnitPrice);
+    if (capability === "video" && tier.billingMode === "per_second") prices.push(tier.referenceImageUnitPrice ?? 0);
     return prices.every((price) => typeof price === "number" && Number.isFinite(price) && price >= 0 && price <= 1_000_000);
 }
