@@ -78,6 +78,50 @@ const DEEYU_SOURCE_TEMPLATE: GitHubAssetSource = {
     usageNote: "远程按需引用，仅供创作参考；请勿批量下载、镜像、打包或转售原始图片。",
 };
 
+const OPEN_POSE_COSTUME_REPO_URL = "https://github.com/hongye007/open-pose-costume";
+const OPEN_POSE_COSTUME_CATALOG_URL = "https://raw.githubusercontent.com/hongye007/open-pose-costume/main/public/data/catalog.json";
+const OPEN_POSE_COSTUME_LICENSE_NOTE =
+    "项目代码采用 MIT；图片、原始数据和自建素材不适用 MIT。仅导入非自建上游元数据与原站图片地址；上游素材可用于作品参考，但禁止图片数据再分发、镜像和转售。详见仓库 SOURCES.md、THIRD_PARTY_NOTICES.md 与 public/custom/LICENSE.txt。";
+const OPEN_POSE_COSTUME_USAGE_NOTE = "仅同步非自建上游元数据并按需远程加载原站图片；不下载、不转存、不批量缓存或再分发。自建 custom 素材不接入。";
+const OPEN_POSE_COSTUME_FEEDS: GitHubAssetFeed[] = [
+    {
+        id: "open-pose-pose",
+        name: "Open Pose · 姿势",
+        kind: "pose",
+        format: "open-pose-costume",
+        dataUrl: OPEN_POSE_COSTUME_CATALOG_URL,
+        assetBaseUrl: "https://omilic.com",
+        repoUrl: OPEN_POSE_COSTUME_REPO_URL,
+        sourceName: "Open Pose & Costume",
+        licenseNote: OPEN_POSE_COSTUME_LICENSE_NOTE,
+        usageNote: OPEN_POSE_COSTUME_USAGE_NOTE,
+    },
+    {
+        id: "open-pose-costume",
+        name: "Open Pose · 服装",
+        kind: "costume",
+        format: "open-pose-costume",
+        dataUrl: OPEN_POSE_COSTUME_CATALOG_URL,
+        assetBaseUrl: "https://omilic.com",
+        repoUrl: OPEN_POSE_COSTUME_REPO_URL,
+        sourceName: "Open Pose & Costume",
+        licenseNote: OPEN_POSE_COSTUME_LICENSE_NOTE,
+        usageNote: OPEN_POSE_COSTUME_USAGE_NOTE,
+    },
+    {
+        id: "open-pose-character",
+        name: "Open Pose · 人物形象",
+        kind: "portrait",
+        format: "open-pose-costume",
+        dataUrl: OPEN_POSE_COSTUME_CATALOG_URL,
+        assetBaseUrl: "https://omilic.com",
+        repoUrl: OPEN_POSE_COSTUME_REPO_URL,
+        sourceName: "Open Pose & Costume",
+        licenseNote: OPEN_POSE_COSTUME_LICENSE_NOTE,
+        usageNote: OPEN_POSE_COSTUME_USAGE_NOTE,
+    },
+];
+
 function mediaTypeIcon(mediaType: OfficialAssetMediaType) {
     if (mediaType === "video") return <Video className="size-5" />;
     if (mediaType === "audio") return <AudioLines className="size-5" />;
@@ -246,6 +290,23 @@ export default function AdminOfficialAssetsPage() {
         });
         setGithubLastSyncError("");
         message.success("已载入 Deeyu 六图库模板，保存并同步后生效");
+    };
+
+    const appendOpenPoseCostumeTemplate = () => {
+        if (!githubSource || githubSyncing) return;
+        const existingIDs = new Set(githubSource.feeds.map((feed) => feed.id));
+        const additions = OPEN_POSE_COSTUME_FEEDS.filter((feed) => !existingIDs.has(feed.id)).map((feed) => ({ ...feed }));
+        if (!additions.length) {
+            message.info("当前配置已包含 Open Pose & Costume 三图库");
+            return;
+        }
+        if (githubSource.feeds.length + additions.length > 24) {
+            message.error("最多配置 24 个图库，请先删除不用的图库再追加");
+            return;
+        }
+        setGithubSource({ ...githubSource, feeds: [...githubSource.feeds, ...additions] });
+        setGithubLastSyncError("");
+        message.success(`已追加 ${additions.length} 个 Open Pose & Costume 图库，保存并同步后生效`);
     };
 
     const saveAndSyncGitHub = async () => {
@@ -827,9 +888,14 @@ export default function AdminOfficialAssetsPage() {
                 }}
                 footer={
                     <div className="flex items-center justify-between gap-3">
-                        <Button disabled={githubSyncing || githubLoading} onClick={applyDeeyuTemplate}>
-                            载入 Deeyu 六图库
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button disabled={githubSyncing || githubLoading} onClick={applyDeeyuTemplate}>
+                                载入 Deeyu 六图库
+                            </Button>
+                            <Button disabled={githubSyncing || githubLoading} onClick={appendOpenPoseCostumeTemplate}>
+                                追加 Open Pose 三图库
+                            </Button>
+                        </div>
                         <div className="flex gap-2">
                             <Button disabled={githubSyncing} onClick={() => setGithubOpen(false)}>
                                 取消
@@ -879,6 +945,12 @@ export default function AdminOfficialAssetsPage() {
                                         <Input value={feed.dataUrl} placeholder="数据 JSON 地址" onChange={(event) => patchGitHubFeed(index, { dataUrl: event.target.value })} />
                                         <Input value={feed.assetBaseUrl} placeholder="图片 Base URL，可留空使用绝对地址" onChange={(event) => patchGitHubFeed(index, { assetBaseUrl: event.target.value })} />
                                     </div>
+                                    {feed.sourceName || feed.repoUrl ? (
+                                        <div className="mt-1 text-xs leading-5 text-foreground/50">
+                                            来源：{feed.sourceName || "第三方图库"}
+                                            {feed.repoUrl ? <span className="ml-2 break-all">{feed.repoUrl}</span> : null}
+                                        </div>
+                                    ) : null}
                                 </div>
                             ))}
                         </div>

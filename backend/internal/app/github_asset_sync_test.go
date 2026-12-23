@@ -53,25 +53,35 @@ func TestParseGitHubGalleryItemsStandardRecord(t *testing.T) {
 	}
 }
 
-func TestDefaultGitHubSourceContainsSixDeeyuFeeds(t *testing.T) {
+func TestDefaultGitHubSourceContainsDeeyuAndOpenPoseFeeds(t *testing.T) {
 	source, err := normalizeGitHubAssetSource(defaultGitHubAssetSource())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(source.Feeds) != 6 {
+	if len(source.Feeds) != 9 {
 		t.Fatalf("feeds = %d", len(source.Feeds))
 	}
 	kinds := map[string]bool{}
+	openPoseFeeds := 0
 	for _, feed := range source.Feeds {
 		kinds[feed.Kind] = true
 		if feed.DataURL == "" {
 			t.Fatalf("feed %s has no data URL", feed.ID)
+		}
+		if feed.Format == githubGalleryFormatOpenPoseCostume {
+			openPoseFeeds++
+			if feed.RepoURL != defaultOpenPoseCostumeRepoURL || feed.SourceName != "Open Pose & Costume" {
+				t.Fatalf("open pose feed metadata = %#v", feed)
+			}
 		}
 	}
 	for _, kind := range []string{githubGalleryKindCostume, githubGalleryKindPose, githubGalleryKindPortrait, githubGalleryKindDepth, githubGalleryKindAnime} {
 		if !kinds[kind] {
 			t.Fatalf("missing gallery kind %s", kind)
 		}
+	}
+	if openPoseFeeds != 3 {
+		t.Fatalf("open pose feeds = %d", openPoseFeeds)
 	}
 }
 
@@ -99,6 +109,99 @@ func TestExternalIDSeparatesFeedsWithSameRecordID(t *testing.T) {
 	}
 	if len(realID) > maxGitHubAssetExternalIDLength || len(animeID) > maxGitHubAssetExternalIDLength {
 		t.Fatalf("external ID too long: %d / %d", len(realID), len(animeID))
+	}
+}
+
+func TestExternalIDUsesFeedRepositoryOverride(t *testing.T) {
+	source := GitHubAssetSource{Name: "合集", RepoURL: defaultGitHubAssetRepoURL}
+	baseFeed := GitHubAssetFeed{ID: "open-pose-pose", DataURL: defaultOpenPoseCostumeCatalogURL}
+	overrideFeed := baseFeed
+	overrideFeed.RepoURL = defaultOpenPoseCostumeRepoURL
+	if githubAssetExternalID(source, baseFeed, "pose-1:front") == githubAssetExternalID(source, overrideFeed, "pose-1:front") {
+		t.Fatal("feed repository override did not affect external ID")
+	}
+}
+
+func TestParseOpenPoseCostumeGalleryItems(t *testing.T) {
+	payload := []byte(`{
+		"items": [
+			{
+				"id": "pose-1", "kind": "pose", "code": "P001",
+				"title": {"zh": "自然站姿"}, "category": {"zh": "站姿"}, "series": {"zh": "全身"},
+				"keywords": {"zh": "自然 站立"}, "tags": [{"zh": "女性"}],
+				"source": "https://ai-pose-gallery.pages.dev/",
+				"variants": [
+					{"id": "pose-1-front", "angle": "front", "label": {"zh": "正面"}, "thumbnail": "https://ai-pose-gallery.pages.dev/thumbs/pose-1-front.jpg", "original": "https://ai-pose-gallery.pages.dev/img/pose-1-front.png"},
+					{"id": "pose-1-side", "angle": "side", "label": {"zh": "侧面"}, "thumbnail": "https://ai-pose-gallery.pages.dev/thumbs/pose-1-side.jpg", "original": "https://ai-pose-gallery.pages.dev/img/pose-1-side.png"}
+				]
+			},
+			{
+				"id": "SPR-0001", "kind": "costume", "code": "SPR-0001",
+				"title": {"zh": "针织连衣裙"}, "category": {"zh": "春装"}, "series": {"zh": "服装参考"},
+				"keywords": {"zh": "针织 连衣裙"}, "tags": [{"zh": "写实"}],
+				"source": "https://ai-costume-gallery.pages.dev/",
+				"variants": [{"id": "SPR-0001", "label": {"zh": "正面"}, "thumbnail": "https://ai-costume-gallery.pages.dev/thumbs/SPR-0001.webp", "original": "https://ai-costume-gallery.pages.dev/png/SPR-0001.png"}]
+			},
+			{
+				"id": "character-1", "kind": "character", "code": "C001",
+				"title": {"zh": "短发人脸"}, "category": {"zh": "人脸"}, "series": {"zh": "短发"},
+				"keywords": {"zh": "虚构人物 短发"}, "tags": [{"zh": "动漫"}],
+				"source": "https://ai-portrait-gallery.pages.dev/",
+				"variants": [{"id": "character-1", "label": {"zh": "人脸"}, "thumbnail": "https://ai-portrait-gallery.pages.dev/img/thumb/character-1.webp", "original": "https://ai-portrait-gallery.pages.dev/img/full/character-1.png"}]
+			},
+			{
+				"id": "custom-pose", "kind": "pose", "code": "CUSTOM",
+				"title": {"zh": "自建姿势"}, "source": "custom", "collection": "custom",
+				"variants": [{"id": "custom-pose-front", "label": {"zh": "正面"}, "original": "https://example.com/custom.png"}]
+			}
+		]
+	}`)
+	source := GitHubAssetSource{Name: "AI 参考图库合集", RepoURL: defaultGitHubAssetRepoURL}
+	openPoseFeed := GitHubAssetFeed{
+		ID: "open-pose-pose", Name: "Open Pose · 姿势", Kind: githubGalleryKindPose,
+		Format: githubGalleryFormatOpenPoseCostume, DataURL: defaultOpenPoseCostumeCatalogURL,
+		RepoURL: defaultOpenPoseCostumeRepoURL,
+	}
+	poseItems, err := parseGitHubGalleryItems(payload, source, openPoseFeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(poseItems) != 2 {
+		t.Fatalf("pose items = %d", len(poseItems))
+	}
+	if poseItems[0].ExternalID == poseItems[1].ExternalID {
+		t.Fatal("pose variants collided")
+	}
+	if poseItems[0].Category != model.AssetCategoryCharacter || !strings.Contains(poseItems[0].Title, "自然站姿") || !strings.Contains(poseItems[0].Description, "人物动作与镜头姿势") {
+		t.Fatalf("pose item = %#v", poseItems[0])
+	}
+	if poseItems[0].ExternalURL != "https://ai-pose-gallery.pages.dev/img/pose-1-front.png" || poseItems[0].ExternalThumbnailURL != "https://ai-pose-gallery.pages.dev/thumbs/pose-1-front.jpg" {
+		t.Fatalf("pose urls = %#v", poseItems[0])
+	}
+
+	costumeFeed := openPoseFeed
+	costumeFeed.ID, costumeFeed.Name, costumeFeed.Kind = "open-pose-costume", "Open Pose · 服装", githubGalleryKindCostume
+	costumeItems, err := parseGitHubGalleryItems(payload, source, costumeFeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(costumeItems) != 1 || costumeItems[0].Category != model.AssetCategoryMaterial || !strings.Contains(costumeItems[0].Description, "服装") {
+		t.Fatalf("costume items = %#v", costumeItems)
+	}
+
+	characterFeed := openPoseFeed
+	characterFeed.ID, characterFeed.Name, characterFeed.Kind = "open-pose-character", "Open Pose · 人物形象", githubGalleryKindPortrait
+	characterItems, err := parseGitHubGalleryItems(payload, source, characterFeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(characterItems) != 1 || characterItems[0].Category != model.AssetCategoryCharacter || !strings.Contains(characterItems[0].Description, "虚构人物") {
+		t.Fatalf("character items = %#v", characterItems)
+	}
+	for _, item := range append(append(poseItems, costumeItems...), characterItems...) {
+		if strings.Contains(item.ExternalURL, "custom.png") {
+			t.Fatalf("custom asset was included: %#v", item)
+		}
 	}
 }
 

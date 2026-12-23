@@ -158,13 +158,19 @@ export type GitHubAssetSource = {
 };
 
 export type GitHubAssetFeedKind = "generic" | "costume" | "pose" | "portrait" | "depth" | "anime";
+export type GitHubAssetFeedFormat = "" | "open-pose-costume";
 
 export type GitHubAssetFeed = {
     id: string;
     name: string;
     kind: GitHubAssetFeedKind;
+    format?: GitHubAssetFeedFormat;
     dataUrl: string;
     assetBaseUrl: string;
+    repoUrl?: string;
+    sourceName?: string;
+    licenseNote?: string;
+    usageNote?: string;
 };
 
 export type GitHubAssetSourceView = {

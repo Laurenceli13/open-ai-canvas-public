@@ -20,8 +20,12 @@ import (
 )
 
 const (
-	githubAssetSourceSettingKey = "github_asset_source"
-	defaultGitHubAssetRepoURL   = "https://github.com/Deeyu/ai-costume-gallery-zh"
+	githubAssetSourceSettingKey        = "github_asset_source"
+	defaultGitHubAssetRepoURL          = "https://github.com/Deeyu/ai-costume-gallery-zh"
+	defaultOpenPoseCostumeRepoURL      = "https://github.com/hongye007/open-pose-costume"
+	defaultOpenPoseCostumeCatalogURL   = "https://raw.githubusercontent.com/hongye007/open-pose-costume/main/public/data/catalog.json"
+	defaultOpenPoseCostumeAssetBaseURL = "https://omilic.com"
+	githubGalleryFormatOpenPoseCostume = "open-pose-costume"
 
 	githubGalleryKindGeneric       = "generic"
 	githubGalleryKindCostume       = "costume"
@@ -37,8 +41,13 @@ type GitHubAssetFeed struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
 	Kind         string `json:"kind"`
+	Format       string `json:"format,omitempty"`
 	DataURL      string `json:"dataUrl"`
 	AssetBaseURL string `json:"assetBaseUrl"`
+	RepoURL      string `json:"repoUrl,omitempty"`
+	SourceName   string `json:"sourceName,omitempty"`
+	LicenseNote  string `json:"licenseNote,omitempty"`
+	UsageNote    string `json:"usageNote,omitempty"`
 }
 
 type GitHubAssetSource struct {
@@ -150,7 +159,7 @@ type githubGalleryItem struct {
 
 func defaultGitHubAssetSource() GitHubAssetSource {
 	return GitHubAssetSource{
-		Name:        "Deeyu AI 参考图库",
+		Name:        "AI 参考图库合集",
 		RepoURL:     defaultGitHubAssetRepoURL,
 		Feeds:       defaultGitHubAssetFeeds(),
 		LicenseNote: "代码采用 MIT 许可；图片、原始数据和中文整理数据不适用 MIT，商用或再分发前请遵守各原站许可。姿势中文数据同时保留 Anhao 署名。详见仓库 THIRD_PARTY_NOTICES.md。",
@@ -160,7 +169,7 @@ func defaultGitHubAssetSource() GitHubAssetSource {
 
 func defaultGitHubAssetFeeds() []GitHubAssetFeed {
 	rawBase := "https://raw.githubusercontent.com/Deeyu/ai-costume-gallery-zh/main"
-	return []GitHubAssetFeed{
+	deeyu := []GitHubAssetFeed{
 		{
 			ID: "real-costume", Name: "写实服装", Kind: githubGalleryKindCostume,
 			DataURL: rawBase + "/data/costume-zh.json", AssetBaseURL: "https://ai-costume-gallery.pages.dev",
@@ -186,6 +195,37 @@ func defaultGitHubAssetFeeds() []GitHubAssetFeed {
 			DataURL: rawBase + "/anime/data/anime-zh.json", AssetBaseURL: "https://charadb-2fi.pages.dev",
 		},
 	}
+	return append(deeyu, defaultOpenPoseCostumeFeeds()...)
+}
+
+func defaultOpenPoseCostumeFeeds() []GitHubAssetFeed {
+	const (
+		licenseNote = "项目代码采用 MIT；图片、原始数据和自建素材不适用 MIT。仅导入非自建上游元数据与原站图片地址，上游素材允许作品参考但禁止图片数据再分发、镜像和转售；详见仓库 SOURCES.md、THIRD_PARTY_NOTICES.md 与 public/custom/LICENSE.txt。"
+		usageNote   = "仅同步非自建上游元数据并按需远程加载原站图片；不下载、不转存、不批量缓存或再分发。自建 custom 素材不接入。"
+	)
+	feeds := []struct {
+		id, name, kind string
+	}{
+		{"open-pose-pose", "姿势", githubGalleryKindPose},
+		{"open-pose-costume", "服装", githubGalleryKindCostume},
+		{"open-pose-character", "人物形象", githubGalleryKindPortrait},
+	}
+	result := make([]GitHubAssetFeed, 0, len(feeds))
+	for _, item := range feeds {
+		result = append(result, GitHubAssetFeed{
+			ID:           item.id,
+			Name:         item.name,
+			Kind:         item.kind,
+			Format:       githubGalleryFormatOpenPoseCostume,
+			DataURL:      defaultOpenPoseCostumeCatalogURL,
+			AssetBaseURL: defaultOpenPoseCostumeAssetBaseURL,
+			RepoURL:      defaultOpenPoseCostumeRepoURL,
+			SourceName:   "Open Pose & Costume",
+			LicenseNote:  licenseNote,
+			UsageNote:    usageNote,
+		})
+	}
+	return result
 }
 
 func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, error) {
@@ -224,8 +264,13 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 		feed.ID = strings.TrimSpace(feed.ID)
 		feed.Name = strings.TrimSpace(feed.Name)
 		feed.Kind = normalizeGitHubGalleryKind(feed.Kind)
+		feed.Format = strings.TrimSpace(feed.Format)
 		feed.DataURL = strings.TrimSpace(feed.DataURL)
 		feed.AssetBaseURL = strings.TrimRight(strings.TrimSpace(feed.AssetBaseURL), "/")
+		feed.RepoURL = strings.TrimRight(strings.TrimSpace(feed.RepoURL), "/")
+		feed.SourceName = strings.TrimSpace(feed.SourceName)
+		feed.LicenseNote = strings.TrimSpace(feed.LicenseNote)
+		feed.UsageNote = strings.TrimSpace(feed.UsageNote)
 		if feed.ID == "" {
 			feed.ID = "feed-" + githubAssetFeedKey(*feed)
 		}
@@ -252,6 +297,20 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 			if _, err := ValidateOutboundURL(feed.AssetBaseURL); err != nil {
 				return value, BadAuthRequest(feed.Name + "：图片 Base URL 无效：" + err.Error())
 			}
+		}
+		if feed.Format != "" && feed.Format != githubGalleryFormatOpenPoseCostume {
+			return value, BadAuthRequest(feed.Name + "：不支持的图库解析格式")
+		}
+		if feed.RepoURL != "" {
+			if _, err := ValidateOutboundURL(feed.RepoURL); err != nil {
+				return value, BadAuthRequest(feed.Name + "：来源仓库地址无效：" + err.Error())
+			}
+		}
+		if utf8.RuneCountInString(feed.SourceName) > 120 {
+			return value, BadAuthRequest(feed.Name + "：来源名称不能超过 120 个字符")
+		}
+		if utf8.RuneCountInString(feed.LicenseNote) > 4000 || utf8.RuneCountInString(feed.UsageNote) > 4000 {
+			return value, BadAuthRequest(feed.Name + "：授权说明和使用说明不能超过 4000 个字符")
 		}
 	}
 	value.DataURL = value.Feeds[0].DataURL
@@ -362,8 +421,8 @@ func (s *Service) UpdateGitHubAssetSource(actor *model.User, source GitHubAssetS
 	}, nil
 }
 
-func githubAssetSourceKey(source GitHubAssetSource) string {
-	sum := sha256.Sum256([]byte(source.RepoURL))
+func githubAssetSourceKey(repoURL string) string {
+	sum := sha256.Sum256([]byte(repoURL))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -373,7 +432,8 @@ func githubAssetFeedKey(feed GitHubAssetFeed) string {
 }
 
 func githubAssetExternalID(source GitHubAssetSource, feed GitHubAssetFeed, recordID string) string {
-	prefix := "github:" + githubAssetSourceKey(source) + ":" + githubAssetFeedKey(feed) + ":"
+	repoURL := firstNonEmpty(feed.RepoURL, source.RepoURL)
+	prefix := "github:" + githubAssetSourceKey(repoURL) + ":" + githubAssetFeedKey(feed) + ":"
 	value := prefix + strings.TrimSpace(recordID)
 	if len(value) <= maxGitHubAssetExternalIDLength {
 		return value
@@ -399,13 +459,19 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 	now := time.Now().UTC()
 	prepared := make([]preparedGitHubAssetFeed, 0, len(source.Feeds))
 	totalFetched := 0
+	payloadCache := map[string][]byte{}
 	for _, feed := range source.Feeds {
-		payload, fetchErr := fetchGitHubAssetPayload(ctx, feed.DataURL)
-		if fetchErr != nil {
-			detail := fmt.Errorf("%s：%w", feed.Name, fetchErr)
-			current.LastSyncError = detail.Error()
-			_ = s.saveGitHubAssetSource(current, actor.ID)
-			return nil, detail
+		payload, cached := payloadCache[feed.DataURL]
+		if !cached {
+			var fetchErr error
+			payload, fetchErr = fetchGitHubAssetPayload(ctx, feed.DataURL)
+			if fetchErr != nil {
+				detail := fmt.Errorf("%s：%w", feed.Name, fetchErr)
+				current.LastSyncError = detail.Error()
+				_ = s.saveGitHubAssetSource(current, actor.ID)
+				return nil, detail
+			}
+			payloadCache[feed.DataURL] = payload
 		}
 		items, parseErr := parseGitHubGalleryItems(payload, source, feed)
 		if parseErr != nil {
@@ -422,7 +488,10 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 	feedResults := make([]GitHubAssetFeedSyncResult, 0, len(prepared))
 	for _, group := range prepared {
 		feedCreated, feedUpdated := 0, 0
-		sourceName := source.Name + " · " + group.feed.Name
+		sourceName := firstNonEmpty(group.feed.SourceName, source.Name) + " · " + group.feed.Name
+		sourceURL := firstNonEmpty(group.feed.RepoURL, source.RepoURL, group.feed.DataURL)
+		licenseNote := firstNonEmpty(group.feed.LicenseNote, source.LicenseNote)
+		usageNote := firstNonEmpty(group.feed.UsageNote, source.UsageNote)
 		for _, item := range group.items {
 			fields := map[string]any{
 				"external_id":            item.ExternalID,
@@ -434,9 +503,9 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 				"category":               item.Category,
 				"tags_json":              mustOfficialTags(item.Tags),
 				"source_name":            sourceName,
-				"source_url":             firstNonEmpty(source.RepoURL, group.feed.DataURL),
-				"license_note":           source.LicenseNote,
-				"usage_note":             source.UsageNote,
+				"source_url":             sourceURL,
+				"license_note":           licenseNote,
+				"usage_note":             usageNote,
 				"sort_order":             item.SortOrder,
 				"status":                 model.OfficialAssetStatusPublished,
 				"updated_at":             now,
@@ -464,7 +533,7 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 				ID: newID(), ExternalID: item.ExternalID, ExternalURL: item.ExternalURL, ExternalThumbnailURL: item.ExternalThumbnailURL,
 				Title: item.Title, Description: item.Description, MediaType: model.OfficialAssetMediaTypeImage,
 				Category: item.Category, TagsJSON: mustOfficialTags(item.Tags), SourceName: sourceName,
-				SourceURL: firstNonEmpty(source.RepoURL, group.feed.DataURL), LicenseNote: source.LicenseNote, UsageNote: source.UsageNote,
+				SourceURL: sourceURL, LicenseNote: licenseNote, UsageNote: usageNote,
 				Status: model.OfficialAssetStatusPublished, SortOrder: item.SortOrder,
 				CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now, PublishedAt: &now,
 			}
@@ -524,6 +593,9 @@ func fetchGitHubAssetPayload(ctx context.Context, rawURL string) ([]byte, error)
 }
 
 func parseGitHubGalleryItems(payload []byte, source GitHubAssetSource, feed GitHubAssetFeed) ([]githubGalleryItem, error) {
+	if strings.TrimSpace(feed.Format) == githubGalleryFormatOpenPoseCostume {
+		return parseOpenPoseCostumeGalleryItems(payload, source, feed)
+	}
 	var records []githubGalleryRecord
 	if err := json.Unmarshal(payload, &records); err != nil {
 		var wrapper struct {

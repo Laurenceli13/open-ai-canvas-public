@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v1.9.15 - 2026-12-23
+
+### Open Pose & Costume 图库与电商 Agent 修复
+
+- 官方素材库新增 Open Pose & Costume 姿势、服装、人物形象三个 GitHub 图库，保留 Deeyu 六图库并支持在后台按 ID 去重追加；同步时解析嵌套目录、展开姿势视角、共享目录下载并排除受限自建素材。
+- 修复电商 Agent 在切换参考方式或创作类型时残留上一类型 `typeOptions` 的问题，自动清洗历史脏字段并保持当前类型非法选项校验。
+
 ## v1.9.14 - 2026-12-23
 
 - 修复 Web 镜像构建遗漏 `backend/internal/app/image_model_presets.json` 导致 APIMart 图片协议预设无法解析的问题。

@@ -168,12 +168,20 @@ test("official assets expose a one-click GitHub gallery sync", async () => {
     expect(compacted).toContain("syncGitHubAssets");
     expect(compacted).toContain("保存并同步");
     expect(compacted).toContain("载入 Deeyu 六图库");
+    expect(compacted).toContain("追加 Open Pose 三图库");
     expect(compacted).toContain('id: "real-costume"');
     expect(compacted).toContain('id: "anime-costume"');
     expect(compacted).toContain('id: "pose"');
     expect(compacted).toContain('id: "portrait"');
     expect(compacted).toContain('id: "depth"');
     expect(compacted).toContain('id: "anime"');
+    expect(compacted).toContain('id: "open-pose-pose"');
+    expect(compacted).toContain('id: "open-pose-costume"');
+    expect(compacted).toContain('id: "open-pose-character"');
+    expect(compacted).toContain('format: "open-pose-costume"');
+    expect(compacted).toContain("Open Pose & Costume");
+    expect(compacted).toContain("const existingIDs = new Set(githubSource.feeds.map");
+    expect(compacted).toContain("feeds: [...githubSource.feeds, ...additions]");
     expect(compacted).toContain("githubSource.feeds.map");
 });
 
