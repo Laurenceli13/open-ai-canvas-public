@@ -16,9 +16,15 @@ var (
 	ErrParseDaily       = errors.New("parse daily limit reached")
 )
 
+var parseDayLocation = time.FixedZone("Asia/Shanghai", 8*60*60)
+
 func parseDayStart() time.Time {
-	now := time.Now()
-	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	return parseDayStartAt(time.Now())
+}
+
+func parseDayStartAt(now time.Time) time.Time {
+	local := now.In(parseDayLocation)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, parseDayLocation)
 }
 
 // BeginMediaParse 在同一事务里登记请求和预留积分，调用外部服务期间不占用数据库锁。

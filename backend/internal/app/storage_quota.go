@@ -80,55 +80,9 @@ func validateStructuredReplacementQuotaWithPolicy(usage repository.UserStorageUs
 	return validateStructuredStorageQuotaWithPolicy(usage, kind, false, deltaBytes, policy)
 }
 
-const taskStorageUsageCacheTTL = 15 * time.Second
-
-type taskStorageUsageEntry struct {
-	usage     repository.UserStorageUsage
-	fetchedAt time.Time
-}
-
-// taskStorageUsageLocked 读取用户任务存储用量：远低于限额时复用 15s 短缓存并随每次写入增量更新，
-// 避免 Agent 连续建 run/审批/模型步时每次全表扫描历史任务与请求日志正文（可节省 1.5s–2.5s/次）；
-// 接近限额（>=75%）或缓存过期时实时查库，确保配额门禁不放宽。调用方须已持有 s.storageMu。
-func (s *Service) taskStorageUsageLocked(repo *repository.Repository, userID string, incomingBytes int64, policy RuntimeResourcePolicy) (repository.UserStorageUsage, error) {
-	if s != nil && s.taskStorageUsageCache != nil {
-		if entry, ok := s.taskStorageUsageCache[userID]; ok && time.Since(entry.fetchedAt) < taskStorageUsageCacheTTL {
-			nearCount := policy.TaskCount > 0 && entry.usage.TaskCount+1 >= policy.TaskCount*3/4
-			nearBytes := policy.TaskDataGB > 0 && entry.usage.TaskBytes+max(int64(0), incomingBytes) >= gigabytes(policy.TaskDataGB)*3/4
-			if !nearCount && !nearBytes {
-				return entry.usage, nil
-			}
-		}
-	}
-	usage, err := repo.UserTaskStorageUsage(userID)
-	if err != nil {
-		return usage, err
-	}
-	if s != nil {
-		if s.taskStorageUsageCache == nil {
-			s.taskStorageUsageCache = make(map[string]taskStorageUsageEntry)
-		}
-		s.taskStorageUsageCache[userID] = taskStorageUsageEntry{usage: usage, fetchedAt: time.Now()}
-	}
-	return usage, nil
-}
-
-func (s *Service) recordTaskStorageDeltaLocked(userID string, countDelta int64, bytesDelta int64) {
-	if s == nil || s.taskStorageUsageCache == nil {
-		return
-	}
-	entry, ok := s.taskStorageUsageCache[userID]
-	if !ok {
-		return
-	}
-	entry.usage.TaskCount = max(int64(0), entry.usage.TaskCount+countDelta)
-	entry.usage.TaskBytes = max(int64(0), entry.usage.TaskBytes+bytesDelta)
-	s.taskStorageUsageCache[userID] = entry
-}
-
 func (s *Service) createTaskWithStorageQuotaLocked(repo *repository.Repository, task *model.Task, billingOrder *model.BillingOrder, policy RuntimePolicySetting) error {
 	incomingBytes := int64(len([]byte(task.Prompt)) + len([]byte(task.InputJSON)) + len([]byte(task.Error)))
-	usage, err := s.taskStorageUsageLocked(repo, task.UserID, incomingBytes, policy.Resource)
+	usage, err := repo.UserTaskStorageUsage(task.UserID)
 	if err != nil {
 		return err
 	}
@@ -139,9 +93,6 @@ func (s *Service) createTaskWithStorageQuotaLocked(repo *repository.Repository, 
 		err = repo.CreateTaskWithCreditReservation(task, billingOrder, policy.Task.ActiveTaskLimit, policy.Task.AgentMaxRunsPerUser)
 	} else {
 		err = repo.CreateTaskWithActiveLimit(task, policy.Task.ActiveTaskLimit, policy.Task.AgentMaxRunsPerUser)
-	}
-	if err == nil {
-		s.recordTaskStorageDeltaLocked(task.UserID, 1, incomingBytes)
 	}
 	return err
 }
@@ -156,21 +107,6 @@ func (s *Service) createTaskWithinStorageQuota(task *model.Task, billingOrder *m
 		s.wakeTaskDispatcher()
 	}
 	return err
-}
-
-func createTaskWithStorageQuotaRepository(repo *repository.Repository, task *model.Task, billingOrder *model.BillingOrder, policy RuntimePolicySetting) error {
-	usage, err := repo.UserTaskStorageUsage(task.UserID)
-	if err != nil {
-		return err
-	}
-	incomingBytes := int64(len([]byte(task.Prompt)) + len([]byte(task.InputJSON)) + len([]byte(task.Error)))
-	if err := validateTaskStorageQuotaWithPolicy(usage, incomingBytes, policy.Resource); err != nil {
-		return err
-	}
-	if billingOrder != nil {
-		return repo.CreateTaskWithCreditReservation(task, billingOrder, policy.Task.ActiveTaskLimit, policy.Task.AgentMaxRunsPerUser)
-	}
-	return repo.CreateTaskWithActiveLimit(task, policy.Task.ActiveTaskLimit, policy.Task.AgentMaxRunsPerUser)
 }
 
 // 任务完成会同时扩张任务历史和画布操作数据，必须在同一临界区核算并原子写入。
@@ -194,7 +130,7 @@ func (s *Service) saveTaskCompletionWithinStorageQuota(task *model.Task, resultJ
 		taskDelta += int64(len(results[index].URL) + len(results[index].Payload))
 	}
 
-	usage, err := s.taskStorageUsageLocked(s.repo, task.UserID, taskDelta, policy.Resource)
+	usage, err := s.repo.UserTaskStorageUsage(task.UserID)
 	if err != nil {
 		return err
 	}
@@ -273,7 +209,6 @@ func (s *Service) saveTaskCompletionWithinStorageQuota(task *model.Task, resultJ
 	if err := s.repo.SaveTaskCompletionWithRegistration(&completed, expectedStatus, results, register); err != nil {
 		return err
 	}
-	s.recordTaskStorageDeltaLocked(task.UserID, 0, taskDelta)
 	*task = completed
 	return nil
 }

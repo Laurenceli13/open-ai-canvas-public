@@ -69,9 +69,11 @@ func (s *Service) ParseMedia(ctx context.Context, userID string, input MediaPars
 			return zero, RateLimited("解析请求过于频繁，请稍后再试")
 		}
 	}
-	if _, err = parseEndpoint(cfg.Endpoint); err != nil {
+	endpoint, err := parseEndpoint(cfg.Endpoint)
+	if err != nil {
 		return zero, NewAppError(503, "解析服务暂时无法连接，请联系管理员")
 	}
+	cfg.Endpoint = endpoint
 	key, err := s.decryptSettingSecret(cfg.Secret)
 	if err != nil {
 		return zero, NewAppError(503, "解析服务配置错误，请联系管理员")
@@ -131,15 +133,20 @@ func (s *Service) ParseMedia(ctx context.Context, userID string, input MediaPars
 
 func fetchParsedMedia(ctx context.Context, cfg MediaParseSettings, p mediaparse.Platform, link, key string) (mediaparse.Result, error) {
 	var zero mediaparse.Result
+	endpoint, err := parseEndpoint(cfg.Endpoint)
+	if err != nil {
+		return zero, errors.New("解析服务配置错误")
+	}
 	payload, err := json.Marshal(map[string]string{"url": link})
 	if err != nil {
 		return zero, errors.New("分享内容无效")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.Endpoint+"/api/v1/parse", bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/api/v1/parse", bytes.NewReader(payload))
 	if err != nil {
 		return zero, errors.New("解析服务配置错误")
 	}
 	req.Header.Set("Content-Type", "application/json")
+	ApplyDefaultOutboundHeaders(req)
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}

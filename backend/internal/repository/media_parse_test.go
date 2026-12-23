@@ -3,9 +3,21 @@ package repository
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"yingce/backend/internal/model"
 )
+
+func TestMediaParseDayBoundaryUsesShanghai(t *testing.T) {
+	beforeMidnight := time.Date(2026, 12, 23, 15, 59, 59, 0, time.UTC)
+	midnight := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+	if got := parseDayStartAt(beforeMidnight); !got.Equal(time.Date(2026, 12, 22, 16, 0, 0, 0, time.UTC)) {
+		t.Fatalf("before midnight = %s", got)
+	}
+	if got := parseDayStartAt(midnight); !got.Equal(midnight) {
+		t.Fatalf("midnight = %s", got)
+	}
+}
 
 func TestMediaParseAdmissionAndRollback(t *testing.T) {
 	repo := setupBillingPoolTestRepo(t)

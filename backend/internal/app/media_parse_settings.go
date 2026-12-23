@@ -242,6 +242,7 @@ func (s *Service) TestMediaParse(ctx context.Context, actor *model.User, endpoin
 	if err != nil {
 		return BadAuthRequest("请检查服务地址")
 	}
+	ApplyDefaultOutboundHeaders(req)
 	resp, err := mediaParseClient(8).Do(req)
 	if err != nil {
 		return BadAuthRequest("连接失败，请检查地址和网络")

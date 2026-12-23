@@ -34,6 +34,23 @@ func init() {
 
 var shareLink = regexp.MustCompile(`(?i)https?://[^\s<>"'，。！？、【】「」]+`)
 
+const (
+	maxMediaURLRunes    = 4096
+	maxMediaItems       = 128
+	maxSubtitleItems    = 2000
+	maxSubtitleRunes    = 2000
+	maxTitleRunes       = 500
+	maxDescriptionRunes = 5000
+	maxAuthorRunes      = 200
+)
+
+func truncateRunes(value string, limit int) string {
+	if limit <= 0 || utf8.RuneCountInString(value) <= limit {
+		return value
+	}
+	return string([]rune(value)[:limit])
+}
+
 // Extract 只接受一个匹配目录中完整域名的链接。分享文案不发给解析服务。
 func Extract(text string) (Platform, string, error) {
 	if utf8.RuneCountInString(text) > 2048 {
@@ -101,6 +118,9 @@ type Response struct {
 }
 
 func SafeURL(raw string) bool {
+	if len(raw) > maxMediaURLRunes {
+		return false
+	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.User != nil || u.Host == "" || u.Hostname() != u.Host || strings.ContainsAny(raw, "\\\r\n\t") {
 		return false
@@ -135,16 +155,23 @@ func (r Response) Normalize(p Platform) (Result, error) {
 	if d.Platform != p.Name {
 		return Result{}, errors.New("作品平台与分享链接不符，请复制原平台链接")
 	}
-	out := Result{Platform: p.Name, Title: d.Title, Description: d.Desc, Author: d.Author.Nickname, Preview: d.Preview, Items: []Media{}}
+	out := Result{
+		Platform:    p.Name,
+		Title:       truncateRunes(d.Title, maxTitleRunes),
+		Description: truncateRunes(d.Desc, maxDescriptionRunes),
+		Author:      truncateRunes(d.Author.Nickname, maxAuthorRunes),
+		Preview:     d.Preview,
+		Items:       []Media{},
+	}
 	switch v := d.Author.ID.(type) {
 	case string:
-		out.AuthorID = v
+		out.AuthorID = truncateRunes(v, maxAuthorRunes)
 	case json.Number:
-		out.AuthorID = v.String()
+		out.AuthorID = truncateRunes(v.String(), maxAuthorRunes)
 	}
 	seen := map[string]bool{}
 	add := func(kind, raw, live string) {
-		if seen[raw] || !SafeURL(raw) {
+		if len(out.Items) >= maxMediaItems || seen[raw] || !SafeURL(raw) {
 			return
 		}
 		if !SafeURL(live) {
@@ -155,9 +182,15 @@ func (r Response) Normalize(p Platform) (Result, error) {
 	}
 	add("video", d.Video, "")
 	for _, raw := range d.Videos {
+		if len(out.Items) >= maxMediaItems {
+			break
+		}
 		add("video", raw, "")
 	}
 	for _, raw := range d.Images {
+		if len(out.Items) >= maxMediaItems {
+			break
+		}
 		var img struct {
 			URL  string `json:"url"`
 			Live string `json:"live_photo_url"`
@@ -173,8 +206,12 @@ func (r Response) Normalize(p Platform) (Result, error) {
 	}
 	add("cover", d.Cover, "")
 	for _, sub := range d.Subtitles {
-		if sub.Start >= 0 && sub.End >= sub.Start && strings.TrimSpace(sub.Text) != "" {
-			out.Subtitles = append(out.Subtitles, sub)
+		if len(out.Subtitles) >= maxSubtitleItems {
+			break
+		}
+		text := strings.TrimSpace(sub.Text)
+		if sub.Start >= 0 && sub.End >= sub.Start && text != "" {
+			out.Subtitles = append(out.Subtitles, Subtitle{Start: sub.Start, End: sub.End, Text: truncateRunes(text, maxSubtitleRunes)})
 		}
 	}
 	return out, nil

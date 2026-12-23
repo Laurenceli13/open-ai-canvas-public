@@ -25,6 +25,7 @@ const { suspendUserSession } = await import("../../src/lib/user-session");
 const { setActiveUserScope } = await import("../../src/lib/user-scope");
 const { http } = await import("../../src/services/api/request");
 const { createModelChannel, normalizeConfigSnapshot, defaultConfig, useConfigStore } = await import("../../src/stores/use-config-store");
+const { defaultModelCapabilityConfig } = await import("../../src/lib/model-capabilities");
 const { useUserStore } = await import("../../src/stores/use-user-store");
 import type { PublicChannelModel } from "../../src/services/api/logical-models";
 
@@ -66,7 +67,11 @@ test("渠道页仅向管理员展示只读创作模型预览，并保留服务�
     }));
     const personal = createModelChannel({ id: "private-channel", name: "未开放个人线路", scope: "user", models: ["private-video"] });
     useConfigStore.setState({ config: normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [personal] } }).config });
-    const list = [model("video", "可见视频"), model("image", "可见图片"), model("text", "可见文本"), model("video", "停用视频", false)];
+    const usageModel: PublicChannelModel = {
+        ...model("image", "用量图片"),
+        capabilityConfig: defaultModelCapabilityConfig("openai-image"),
+    };
+    const list = [model("video", "可见视频"), model("image", "可见图片"), usageModel, model("text", "可见文本"), model("video", "停用视频", false)];
     let activeModels = list;
     let catalogRequests = 0;
     let catalogAvailable = false;
@@ -96,6 +101,20 @@ test("渠道页仅向管理员展示只读创作模型预览，并保留服务�
         const request = body as (typeof quoteRequests)[number];
         quoteRequests.push(request);
         const seconds = Number(request.intent.options?.videoSeconds) || 1;
+        if (request.intent.capability === "image" && request.modelKey?.includes("用量图片")) {
+            const count = Number(request.intent.options?.count) || 1;
+            const inputImages = Number((request.intent as { inputs?: { image?: number } }).inputs?.image) || 0;
+            return {
+                quote: {
+                    logicalModelId: "",
+                    billingMode: "image_usage",
+                    quantity: count,
+                    amountMicrocredits: (inputImages + count * 2) * 1_000_000,
+                    imageUsage: { inputImages, maxOutputImages: count },
+                    estimated: true,
+                },
+            };
+        }
         return {
             quote:
                 request.intent.capability === "video"
@@ -180,6 +199,22 @@ test("渠道页仅向管理员展示只读创作模型预览，并保留服务�
         await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
         expect(quoteRequests.at(-1)?.intent.capability).toBe("image");
         expect(simResult()).toContain("预估 原价 5 积分");
+        await act(async () => button(".creation-model-picker").click());
+        const usageGroup = Array.from(menu().querySelectorAll("button")).find((entry) => entry.textContent?.includes("用量图片"))!;
+        await act(async () => usageGroup.click());
+        const usageRoute = Array.from(menu().querySelectorAll("button")).find((entry) => entry.textContent?.includes("用量图片线路"))!;
+        await act(async () => usageRoute.click());
+        const referenceInput = preview().querySelector<HTMLInputElement>('[aria-label="参考图张数"]')!;
+        const imageCountInput = preview().querySelector<HTMLInputElement>('[aria-label="生成张数"]')!;
+        await act(async () => setNativeValue(referenceInput, "1"));
+        await act(async () => referenceInput.dispatchEvent(new dom.Event("blur", { bubbles: true })));
+        await act(async () => setNativeValue(imageCountInput, "3"));
+        await act(async () => imageCountInput.dispatchEvent(new dom.Event("blur", { bubbles: true })));
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 500)));
+        expect(quoteRequests.at(-1)?.intent.options?.count).toBe(3);
+        expect((quoteRequests.at(-1)?.intent as { inputs?: { image?: number } })?.inputs?.image).toBe(1);
+        expect(simResult()).toContain("预估 原价 7 积分");
+        expect(simResult()).not.toContain("× 3 张");
         await chooseMode("text");
         expect(menu().textContent).toContain("可见文本");
         expect(preview().querySelector(".admin-creation-catalog-sim")).toBe(null);

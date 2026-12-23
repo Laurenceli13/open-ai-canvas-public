@@ -158,6 +158,18 @@ func (contract SystemProxyContract) ApplyAuth(req *http.Request, channel *model.
 	return nil
 }
 
+// ApplyPathHeaders 为系统代理补齐插件声明中由路径决定的固定请求头。
+// Gemini Image 2.2 的 Interactions 路径必须携带 Api-Revision，generateContent 路径则不能携带。
+func (contract SystemProxyContract) ApplyPathHeaders(req *http.Request) {
+	if req == nil || req.URL == nil {
+		return
+	}
+	isGeminiImage := contract.protocolID == model.ChannelInterfaceGeminiImage || contract.metadata.PluginID == "google-gemini-image"
+	if isGeminiImage && strings.HasSuffix(strings.ToLower(req.URL.Path), "/interactions") {
+		req.Header.Set("Api-Revision", "2026-05-20")
+	}
+}
+
 func applySystemProxyBuiltinAuth(req *http.Request, apiKey string, protocolID model.ChannelInterfaceType) {
 	switch protocolID {
 	case model.ChannelInterfaceGeminiVeo, model.ChannelInterfaceGeminiImage:

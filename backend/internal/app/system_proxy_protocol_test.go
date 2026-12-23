@@ -89,3 +89,21 @@ func TestSystemProxyChatCompletionPath(t *testing.T) {
 		}
 	}
 }
+
+func TestSystemProxyGeminiInteractionsPathHeaders(t *testing.T) {
+	s := &Service{}
+	contract, err := s.ResolveSystemProxyContract("gemini-image", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	interactions, _ := http.NewRequest(http.MethodPost, "https://api.example.com/v1beta/interactions", nil)
+	contract.ApplyPathHeaders(interactions)
+	if got := interactions.Header.Get("Api-Revision"); got != "2026-05-20" {
+		t.Fatalf("interactions Api-Revision = %q", got)
+	}
+	generate, _ := http.NewRequest(http.MethodPost, "https://api.example.com/v1beta/models/gemini:generateContent", nil)
+	contract.ApplyPathHeaders(generate)
+	if got := generate.Header.Get("Api-Revision"); got != "" {
+		t.Fatalf("generateContent must not send Api-Revision, got %q", got)
+	}
+}

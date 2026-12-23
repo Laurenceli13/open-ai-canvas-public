@@ -167,20 +167,24 @@ function SimulationPanel({ config, mode, model }: { config: AiConfig; mode: "vid
             return systemModelQuoteRequest(simConfig, model, "video", requirements);
         }
         const { size, quality, imageResolution, imageParameters, refImages } = imageParams;
-        const simConfig: AiConfig = { ...config, model, imageModel: model, size, quality, imageResolution, imageParameters, count: "1" };
+        const imageCount = Math.max(1, Math.floor(imageParams.count) || 1);
+        const simConfig: AiConfig = { ...config, model, imageModel: model, size, quality, imageResolution, imageParameters, count: String(imageCount) };
         const requirements: ModelRequirements = {
             capability: "image",
             input: { textCount: 1, imageCount: refImages, videoCount: 0, audioCount: 0, characterCount: 0 },
             imageSize: size,
-            options: { size, quality, imageResolution, count: 1 },
+            options: { size, quality, imageResolution, count: imageCount },
         };
-        return systemModelQuoteRequest(simConfig, model, "image", requirements);
+        const request = systemModelQuoteRequest(simConfig, model, "image", requirements);
+        if (request) request.intent.options = { ...request.intent.options, count: imageCount };
+        return request;
     }, [
         config,
         imageParams.size,
         imageParams.quality,
         imageParams.imageResolution,
         imageParams.imageParameters,
+        imageParams.count,
         imageParams.refImages,
         mode,
         model,
@@ -225,7 +229,8 @@ function SimulationPanel({ config, mode, model }: { config: AiConfig; mode: "vid
     }, [quoteRequest]);
 
     const taskCount = mode === "image" ? Math.max(1, Math.floor(imageParams.count) || 1) : Math.max(1, Math.floor(videoParams.count) || 1);
-    const baseCredits = quote ? (quote.amountMicrocredits / 1_000_000) * taskCount : null;
+    const quoteTaskCount = quote?.billingMode === "image_usage" ? 1 : taskCount;
+    const baseCredits = quote ? (quote.amountMicrocredits / 1_000_000) * quoteTaskCount : null;
     const effectiveMultiplier = multiplier !== null && Number.isFinite(multiplier) && multiplier > 0 ? multiplier : null;
     const simulatedCredits = baseCredits !== null && effectiveMultiplier !== null ? baseCredits * effectiveMultiplier : null;
 
@@ -399,8 +404,8 @@ function SimulationPanel({ config, mode, model }: { config: AiConfig; mode: "vid
                         </p>
                         <p className="admin-creation-catalog-sim-detail">
                             {billingModeLabels[quote.billingMode]} · 计费数量 {formatCredits(quote.quantity)}
-                            {quote.quantity > 0 ? ` · 单价 ${formatCredits(quote.amountMicrocredits / quote.quantity / 1_000_000)} 积分` : ""}
-                            {taskCount > 1 ? ` · 单${mode === "image" ? "张" : "条"} ${formatCredits(quote.amountMicrocredits / 1_000_000)} 积分 × ${taskCount} ${mode === "image" ? "张" : "条"}` : ""}
+                            {quote.billingMode !== "image_usage" && quote.quantity > 0 ? ` · 单价 ${formatCredits(quote.amountMicrocredits / quote.quantity / 1_000_000)} 积分` : ""}
+                            {quote.billingMode !== "image_usage" && taskCount > 1 ? ` · 单${mode === "image" ? "张" : "条"} ${formatCredits(quote.amountMicrocredits / 1_000_000)} 积分 × ${taskCount} ${mode === "image" ? "张" : "条"}` : ""}
                         </p>
                         <p className="admin-creation-catalog-sim-detail">{modelQuoteDescription(quote)}</p>
                     </>

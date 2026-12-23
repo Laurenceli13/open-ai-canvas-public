@@ -928,7 +928,7 @@ func (s *Service) submitCloudAgentMediaBatchItem(run *model.CloudAgentExecution,
 		if err := createCloudAgentMediaNode(repo, run.UserID, state.Request.CanvasID, plan, task, policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
 			return err
 		}
-		if err := createTaskWithStorageQuotaRepository(repo, task, preparation.Order, policy); err != nil {
+		if err := s.createTaskWithStorageQuotaLocked(repo, task, preparation.Order, policy); err != nil {
 			return err
 		}
 		if len(item.ResourceIDs) > 0 {

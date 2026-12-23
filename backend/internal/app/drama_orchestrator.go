@@ -2473,7 +2473,7 @@ func (s *Service) persistDramaTask(job *model.DramaJob, task *model.Task, order 
 				return repository.ErrDramaJobChanged
 			}
 		}
-		if err := createTaskWithStorageQuotaRepository(repo, task, order, policy); err != nil {
+		if err := s.createTaskWithStorageQuotaLocked(repo, task, order, policy); err != nil {
 			return err
 		}
 		return bindDramaRunningTask(repo, job, task.ID)

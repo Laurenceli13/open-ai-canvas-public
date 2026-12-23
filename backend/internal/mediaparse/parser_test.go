@@ -2,7 +2,10 @@ package mediaparse
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestMediaParseCatalog(t *testing.T) {
@@ -58,5 +61,38 @@ func TestMediaParseFormats(t *testing.T) {
 	}
 	if _, err = response.Normalize(Platform{Name: "快手"}); err == nil {
 		t.Fatal("wrong platform")
+	}
+}
+
+func TestMediaParseLimitsUntrustedResultSize(t *testing.T) {
+	var response Response
+	response.Retcode = 200
+	response.Succ = true
+	response.Data.Platform = "抖音"
+	response.Data.Title = strings.Repeat("题", maxTitleRunes+10)
+	response.Data.Desc = strings.Repeat("描", maxDescriptionRunes+10)
+	response.Data.Author.Nickname = strings.Repeat("作", maxAuthorRunes+10)
+	for i := 0; i < maxMediaItems+20; i++ {
+		raw, err := json.Marshal(fmt.Sprintf("https://cdn.example.org/%d.jpg", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Data.Images = append(response.Data.Images, raw)
+	}
+	for i := 0; i < maxSubtitleItems+20; i++ {
+		response.Data.Subtitles = append(response.Data.Subtitles, Subtitle{Start: float64(i), End: float64(i + 1), Text: strings.Repeat("字", maxSubtitleRunes+10)})
+	}
+	result, err := response.Normalize(Platform{Name: "抖音"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Items) != maxMediaItems || len(result.Subtitles) != maxSubtitleItems {
+		t.Fatalf("items=%d subtitles=%d", len(result.Items), len(result.Subtitles))
+	}
+	if utf8.RuneCountInString(result.Title) != maxTitleRunes || utf8.RuneCountInString(result.Description) != maxDescriptionRunes || utf8.RuneCountInString(result.Author) != maxAuthorRunes || utf8.RuneCountInString(result.Subtitles[0].Text) != maxSubtitleRunes {
+		t.Fatal("text fields were not truncated")
+	}
+	if SafeURL("https://cdn.example.org/" + strings.Repeat("a", maxMediaURLRunes)) {
+		t.Fatal("oversized URL was accepted")
 	}
 }

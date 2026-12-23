@@ -500,6 +500,7 @@ func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.Us
 		if err := contract.ApplyAuth(upstreamReq, channel); err != nil {
 			return nil, err
 		}
+		contract.ApplyPathHeaders(upstreamReq)
 		return upstreamReq, nil
 	}
 	upstreamReq, err := newUpstreamRequest(body)

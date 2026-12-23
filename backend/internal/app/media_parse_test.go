@@ -35,6 +35,9 @@ func TestMediaParseBillingAndSettings(t *testing.T) {
 	}
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") != DefaultOutboundUserAgent {
+			t.Errorf("unexpected User-Agent: %q", r.Header.Get("User-Agent"))
+		}
 		if r.URL.Path == "/api/health" {
 			if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" {
 				t.Error("health check must not send credentials")
@@ -169,6 +172,21 @@ func TestMediaParseBillingAndSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkBalance(9800)
+}
+
+func TestMediaParseNormalizesEndpointAndHeaders(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/parse" || r.Header.Get("User-Agent") != DefaultOutboundUserAgent {
+			t.Errorf("path=%q user-agent=%q", r.URL.Path, r.Header.Get("User-Agent"))
+		}
+		fmt.Fprint(w, `{"retcode":200,"succ":true,"data":{"platform":"抖音","video_url":"https://cdn.example.org/video"}}`)
+	}))
+	defer server.Close()
+	cfg := MediaParseSettings{Endpoint: server.URL + "/", Timeout: 5}
+	if _, err := fetchParsedMedia(context.Background(), cfg, mediaparse.Platform{Name: "抖音"}, "https://v.douyin.com/example", ""); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestMediaParseUpstreamFailure(t *testing.T) {
