@@ -318,7 +318,7 @@ export async function prepareBackendGenerationTask(options: BackendGenerationTas
 
 function backendGenerationTaskInput(options: BackendGenerationTaskOptions, prepared: PreparedGenerationReferences): CreateTaskInput {
     const { projectId, mode, prompt, metadata } = options;
-    const config = resolveGenerationWorkflowExecution(options.config, mode) ? options.config : resolvedMediaConfig(options.config, mode);
+    const config = resolveGenerationWorkflowExecution(options.config, mode) ? options.config : resolvedMediaConfig(options.config, mode, undefined, mode === "video" ? prepared.referenceImages.length : undefined);
     const videoOperation = generationOperation(options);
     const layeredGeneration = mode === "image" ? parseLayeredGenerationMetadata(metadata?.layeredGeneration, modelCapabilityConfigFor(config, config.model).image?.layeredGeneration) : null;
     const workflow = resolveGenerationWorkflowExecution(config, mode);

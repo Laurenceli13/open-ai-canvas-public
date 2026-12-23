@@ -14,10 +14,18 @@ import type { DramaSegmentRequest } from "../src/services/api/drama";
 function systemConfig(input: {
     capability?: "image" | "video";
     logicalModelId?: string;
-    tiers: Array<{ selector: Record<string, string>; billingMode: "fixed_request" | "per_second" | "token" | "image_usage"; unitPriceMicrocredits: number; outputTokenPriceMicrocredits?: number; referenceImageUnitPriceMicrocredits?: number }>;
+    model?: string;
+    protocol?: string;
+    tiers: Array<{
+        selector: Record<string, string>;
+        billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
+        unitPriceMicrocredits: number;
+        outputTokenPriceMicrocredits?: number;
+        referenceImageUnitPriceMicrocredits?: number;
+    }>;
 }) {
     const capability = input.capability || "video";
-    const model = capability === "video" ? "agnes-video-2.5" : "image-model";
+    const model = input.model || (capability === "video" ? "agnes-video-2.5" : "image-model");
     const channel = createModelChannel({
         id: "system-channel",
         name: "系统渠道",
@@ -34,6 +42,7 @@ function systemConfig(input: {
                 billingMode: input.tiers[0]?.billingMode || "fixed_request",
                 unitPriceMicrocredits: input.tiers[0]?.unitPriceMicrocredits || 0,
                 logicalModelId: input.logicalModelId,
+                capabilityConfig: input.protocol ? defaultModelCapabilityConfig(input.protocol, model) : undefined,
                 logicalPriceTiers: input.tiers.map((tier) => ({
                     ...tier,
                     resolution: tier.selector.vquality || "*",
@@ -294,6 +303,31 @@ describe("model request pricing", () => {
         expect(requestCreditCost({ channelMode: "remote", modelCosts: channel.modelCosts, model: "agnes-video-2.5", capability: "video", config, requirements, seconds: "5" })).toBe(27);
         expect(priceTierSummaryLabel(channel.modelCosts![0]!.logicalPriceTiers!, "video")).toContain("参考图 11 积分/张");
         expect(modelQuoteRequest(config, config.model, "video", requirements)?.intent.inputs?.image).toBe(2);
+    });
+
+    test("uses video duration bands and charges every reference image", () => {
+        const config = systemConfig({
+            model: "MiniMax-H3",
+            protocol: "metaso-h3",
+            tiers: [
+                { selector: { vquality: "768p", videoSecondsBand: "le15" }, billingMode: "per_second", unitPriceMicrocredits: 5_600_002, referenceImageUnitPriceMicrocredits: 2_399_216 },
+                { selector: { vquality: "768p", videoSecondsBand: "gt15" }, billingMode: "per_second", unitPriceMicrocredits: 11_200_003, referenceImageUnitPriceMicrocredits: 4_798_432 },
+            ],
+        });
+        const channel = resolveModelChannel(config, config.model);
+        const requirements: ModelRequirements = {
+            ...textVideoRequirements,
+            videoSeconds: "16",
+            options: { size: "16:9", vquality: "768P", videoSeconds: 16 },
+            input: { textCount: 1, imageCount: 7, videoCount: 0, audioCount: 0, characterCount: 0 },
+        };
+        const matched = priceTiersForCurrentSelection(channel.modelCosts![0]!.logicalPriceTiers!, "video", config, requirements);
+        expect(matched).toHaveLength(1);
+        expect(matched[0]?.selector.videoSecondsBand).toBe("gt15");
+        expect(priceTierSummaryLabel(channel.modelCosts![0]!.logicalPriceTiers!, "video")).toContain("参考图");
+        expect(priceTierSummaryLabel(channel.modelCosts![0]!.logicalPriceTiers!, "video")).not.toContain("免费");
+        expect(requestCreditCost({ channelMode: "remote", modelCosts: channel.modelCosts, model: "MiniMax-H3", capability: "video", config, requirements, seconds: "16" })).toBeCloseTo(16 * 11.200003 + 7 * 4.798432, 6);
+        expect(modelQuoteRequest(config, config.model, "video", requirements)?.intent.options.videoSeconds).toBe(16);
     });
 
     test("multiplies fixed image request pricing by output count", () => {

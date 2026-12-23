@@ -261,6 +261,7 @@ export function VideoCapabilityPreview({ profile, model, protocol }: { profile: 
             {(theme) => (
                 <VideoProfileControls
                     profile={preview}
+                    model={model}
                     protocol={protocol}
                     config={{ size: preview.defaultRatio, vquality: preview.defaultResolution, videoSeconds: String(preview.duration.default) }}
                     theme={theme}

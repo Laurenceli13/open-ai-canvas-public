@@ -124,3 +124,19 @@ test("参考图片固定加价只随视频按秒档提交并保留成本价", ()
     assert.equal(echoed.referenceImageUnitPrice, 11);
     assert.equal(echoed.costReferenceImageUnitPrice, 6);
 });
+
+test("视频时长档进入价格选择器并在表单回显", () => {
+    const tier = {
+        ...defaultPriceTier("advanced"),
+        resolution: "768p",
+        videoSecondsBand: "gt15",
+        billingMode: "per_second" as const,
+        unitPrice: 11.2,
+        referenceVideoUnitPrice: 11.2,
+        referenceImageUnitPrice: 4.8,
+    };
+    const payload = priceTierPayloadFromForm("video", tier, "MiniMax-H3");
+    assert.deepEqual(payload.selector, { vquality: "768p", videoSecondsBand: "gt15" });
+    const echoed = priceTierToForm({ ...(payload as unknown as ChannelModelPriceTier), resolution: "768p", selector: payload.selector } as ChannelModelPriceTier);
+    assert.equal(echoed.videoSecondsBand, "gt15");
+});

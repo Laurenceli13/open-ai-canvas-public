@@ -553,6 +553,13 @@ func loadLegacyStandardJSON(ctx context.Context, fetch fetchFunc, sourceID, data
 	if err != nil {
 		return batch{}, err
 	}
+	linkCounts := map[string]int{}
+	for _, record := range records {
+		if link := strings.TrimSpace(record.Link); link != "" {
+			linkCounts[link]++
+		}
+	}
+	seenLinks := map[string]bool{}
 	result := newLegacyBatch()
 	for _, record := range records {
 		title := firstNonEmpty(record.Title, record.TitleCN, record.TitleEN)
@@ -580,6 +587,13 @@ func loadLegacyStandardJSON(ctx context.Context, fetch fetchFunc, sourceID, data
 		tags = append(tags, record.Scenes...)
 		tags = append(tags, record.Category, record.SubCategory)
 		key := firstNonEmpty(legacyAnyString(record.ID), record.SourceURL, record.Link, image, title)
+		if link := strings.TrimSpace(record.Link); link != "" && key == link && linkCounts[link] > 1 {
+			if seenLinks[link] {
+				key = link + "\x1f" + image
+			} else {
+				seenLinks[link] = true
+			}
+		}
 		entry := model.InspirationFeedEntry{
 			ID:          legacyID(sourceID, key),
 			SourceID:    sourceID,

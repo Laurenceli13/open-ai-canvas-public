@@ -264,3 +264,53 @@ test("真实视频设置面板自动适配时长与分辨率，不发送不支�
         host.remove();
     }
 });
+
+test("Kling 2.6 两张首尾帧时视频设置自动关闭并禁用声音", async () => {
+    const capabilityConfig = defaultModelCapabilityConfig("apimart-video", "kling-v2-6");
+    const channel = createModelChannel({
+        id: "apimart",
+        scope: "system",
+        interfaceType: "apimart-video",
+        models: ["kling-v2-6"],
+        modelCosts: [{ model: "kling-v2-6", capability: "video", protocol: "apimart-video", capabilityConfig, billingMode: "per_second", unitPriceMicrocredits: 69_000_000 }],
+    });
+    let config = {
+        ...defaultConfig,
+        channels: [channel],
+        model: encodeChannelModel("apimart", "kling-v2-6"),
+        videoModel: encodeChannelModel("apimart", "kling-v2-6"),
+        size: "16:9",
+        videoSeconds: "5",
+        vquality: "720p",
+        videoGenerateAudio: "true",
+        videoWatermark: "false",
+    };
+    const changes: Array<[string, string]> = [];
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const render = () =>
+        root.render(
+            <VideoSettingsPanel
+                config={config}
+                operation="image_to_video"
+                inputImageCount={2}
+                theme={canvasThemes.dark}
+                onConfigChange={(field, value) => {
+                    changes.push([field, value]);
+                    config = { ...config, [field]: value };
+                    render();
+                }}
+            />,
+        );
+    try {
+        await act(async () => render());
+        expect(changes).toContainEqual(["videoGenerateAudio", "false"]);
+        const audioSwitch = host.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+        expect(audioSwitch.disabled).toBe(true);
+        expect(audioSwitch.getAttribute("aria-checked")).toBe("false");
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+});

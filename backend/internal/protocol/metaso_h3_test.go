@@ -23,6 +23,10 @@ func TestMetasoH3VideoDurationRange(t *testing.T) {
 			if duration := manifestTestBody(t, spec)["duration"]; duration != float64(seconds) {
 				t.Fatalf("upstream duration = %#v, want %d", duration, seconds)
 			}
+			body := manifestTestBody(t, spec)
+			if body["fast_mode"] != false || body["context_ir_enabled"] != false {
+				t.Fatalf("unpriced METASO options must stay disabled: fast_mode=%#v context_ir_enabled=%#v", body["fast_mode"], body["context_ir_enabled"])
+			}
 		})
 	}
 	poll, err := adapter.BuildPoll(context.Background(), PollContext{TaskID: "task-1"})

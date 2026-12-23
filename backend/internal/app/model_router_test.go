@@ -155,6 +155,50 @@ func TestSKUSelectorIncludesVideoReferenceImageCount(t *testing.T) {
 	}
 }
 
+func TestSKUSelectorMatchesVideoDurationBand(t *testing.T) {
+	modelWithTiers := model.ChannelModel{PriceTiers: []model.ChannelModelPriceTier{
+		{SelectorJSON: `{"vquality":"768p","videoSecondsBand":"le15"}`, Enabled: true, PriceConfigured: true},
+		{SelectorJSON: `{"vquality":"768p","videoSecondsBand":"gt15"}`, Enabled: true, PriceConfigured: true},
+	}}
+	for _, test := range []struct {
+		seconds int
+		want    string
+	}{
+		{seconds: 5, want: `{"vquality":"768p","videoSecondsBand":"le15"}`},
+		{seconds: 15, want: `{"vquality":"768p","videoSecondsBand":"le15"}`},
+		{seconds: 16, want: `{"vquality":"768p","videoSecondsBand":"gt15"}`},
+		{seconds: 30, want: `{"vquality":"768p","videoSecondsBand":"gt15"}`},
+	} {
+		intent := ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": "768P", "videoSeconds": test.seconds}}
+		matched := channelModelPriceTierForIntent(modelWithTiers, intent)
+		if matched == nil || matched.SelectorJSON != test.want {
+			t.Fatalf("seconds %d: matched tier = %#v, want %s", test.seconds, matched, test.want)
+		}
+	}
+}
+
+func TestSKUSelectorMatchesLegacyTwoKResolutionAliases(t *testing.T) {
+	modelWithTiers := model.ChannelModel{PriceTiers: []model.ChannelModelPriceTier{
+		{SelectorJSON: `{"vquality":"2k"}`, Enabled: true, PriceConfigured: true},
+		{SelectorJSON: `{"vquality":"768P"}`, Enabled: true, PriceConfigured: true},
+	}}
+	for _, test := range []struct {
+		resolution string
+		want       string
+	}{
+		{resolution: "2K", want: `{"vquality":"2k"}`},
+		{resolution: "1440p", want: `{"vquality":"2k"}`},
+		{resolution: "768P", want: `{"vquality":"768P"}`},
+		{resolution: "768p", want: `{"vquality":"768P"}`},
+	} {
+		intent := ModelRequestIntent{Capability: "video", Options: map[string]any{"vquality": test.resolution, "videoSeconds": 5}}
+		matched := channelModelPriceTierForIntent(modelWithTiers, intent)
+		if matched == nil || matched.SelectorJSON != test.want {
+			t.Fatalf("resolution %s: matched tier = %#v, want %s", test.resolution, matched, test.want)
+		}
+	}
+}
+
 func TestSKUSelectorTreatsAnyVideoReferenceAsVideoToVideo(t *testing.T) {
 	intent := ModelRequestIntentFromTaskInput(map[string]any{
 		"mode":              "video",

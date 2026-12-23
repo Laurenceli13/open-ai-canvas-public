@@ -116,3 +116,60 @@ func TestCatalogPublishesReferenceImageFeeForVideoPerSecondTier(t *testing.T) {
 		t.Fatalf("catalog price tiers = %#v", public.PriceTiers)
 	}
 }
+
+func TestReferenceImageFeeChargesEveryInputImageWithReferenceVideo(t *testing.T) {
+	svc, db, channel, channelModel, _ := newVideoTokenQuoteFixture(t)
+	if err := db.Model(&model.ChannelModel{}).Where("id = ?", channelModel.ID).Update("reference_video_billing", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.ChannelModelPriceTier{}).Where("id = ?", "video-silent").Updates(map[string]any{
+		"billing_mode":                                 "per_second",
+		"unit_price_microcredits":                      5_600_002,
+		"output_token_price_microcredits":              0,
+		"reference_video_unit_price_microcredits":      5_600_002,
+		"reference_image_unit_price_microcredits":      2_399_216,
+		"cost_configured":                              true,
+		"cost_unit_price_microcredits":                 3_500_001,
+		"cost_reference_video_unit_price_microcredits": 3_500_001,
+		"cost_reference_image_unit_price_microcredits": 1_499_510,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	intent := ModelRequestIntent{
+		Capability:                "video",
+		Inputs:                    map[string]int{"image": 7, "video": 1},
+		ReferenceVideoDurationsMs: []int64{5_000},
+		Options:                   map[string]any{"vquality": "720p", "size": "16:9", "videoSeconds": 5, "videoGenerateAudio": false},
+	}
+	quote, err := svc.QuoteChannelModel(testGroupUserID(svc), ChannelModelQuoteRequest{ChannelID: channel.ID, ModelKey: channelModel.ModelKey, Intent: intent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 5 秒生成 + 5 秒参考视频 = 10 秒；7 张参考图片全部按张计费。
+	const (
+		secondsAmount   = 56_000_020
+		referenceAmount = 16_794_512
+		totalAmount     = secondsAmount + referenceAmount
+		costSeconds     = 35_000_010
+		costReference   = 10_496_570
+		totalCostAmount = costSeconds + costReference
+	)
+	if quote.AmountMicrocredits != totalAmount || quote.Quantity != 10 || quote.ReferenceImage == nil ||
+		*quote.ReferenceImage != (QuoteReferenceImage{Count: 7, UnitPriceMicrocredits: 2_399_216, AmountMicrocredits: referenceAmount}) {
+		t.Fatalf("quote = %#v referenceImage = %#v", quote, quote.ReferenceImage)
+	}
+	order, err := svc.newBillingOrderWithPriceTier("quote-user", "task", "reference-images", channel.ID, channelModel.ModelKey, "video", "test", 5, tokenBillingEstimate{
+		ReferenceVideos: referenceVideoUsage{Count: 1, RecordedMillis: 5_000, RecordedKnown: true},
+	}, "", intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order.Quantity != 10 || order.AmountMicrocredits != totalAmount || order.ReferenceImageCount != 7 || order.CostQuantity != 10 || order.CostReferenceImageCount != 7 {
+		t.Fatalf("order = %#v", order)
+	}
+	order.Status = model.BillingStatusSettled
+	cost, err := billingCreditCost(*order)
+	if err != nil || cost == nil || *cost != totalCostAmount {
+		t.Fatalf("billingCreditCost() = %v, %v; want %d", cost, err, totalCostAmount)
+	}
+}

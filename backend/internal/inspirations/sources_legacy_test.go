@@ -115,3 +115,48 @@ func TestLegacyPromptLoaders(t *testing.T) {
 	}
 
 }
+
+func TestBananaPromptQuickerSharedLinksKeepEveryEntry(t *testing.T) {
+	shared := "https://mp.weixin.qq.com/s/shared"
+	payload := `[
+		{"title":"商务照","preview":"https://example.com/business.jpg","prompt":"商务照提示词","link":"` + shared + `"},
+		{"title":"胶片写真","preview":"https://example.com/film.jpg","prompt":"胶片写真提示词","link":"` + shared + `"},
+		{"title":"电商模特","preview":"https://example.com/model.jpg","prompt":"电商模特提示词","link":"` + shared + `"},
+		{"title":"独立案例","preview":"https://example.com/unique.jpg","prompt":"独立案例提示词","link":"https://example.com/unique"}
+	]`
+	load := func() batch {
+		t.Helper()
+		got, err := loadBananaPromptQuicker(context.Background(), legacyFetch(map[string]string{
+			bananaPromptQuickerDataURL: payload,
+		}))
+		if err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		return got
+	}
+
+	first := load()
+	if len(first.entries) != 4 {
+		t.Fatalf("entries = %d, want 4", len(first.entries))
+	}
+	ids := map[string]bool{}
+	for _, entry := range first.entries {
+		if ids[entry.ID] {
+			t.Fatalf("duplicate id %q", entry.ID)
+		}
+		ids[entry.ID] = true
+	}
+	if first.entries[0].ID != legacyID("banana-prompt-quicker", shared) {
+		t.Fatalf("first shared-link id changed: %q", first.entries[0].ID)
+	}
+	if first.entries[3].ID != legacyID("banana-prompt-quicker", "https://example.com/unique") {
+		t.Fatalf("unique-link id changed: %q", first.entries[3].ID)
+	}
+
+	second := load()
+	for index := range first.entries {
+		if first.entries[index].ID != second.entries[index].ID {
+			t.Fatalf("entry %d id is not stable: %q != %q", index, first.entries[index].ID, second.entries[index].ID)
+		}
+	}
+}

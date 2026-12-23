@@ -99,6 +99,7 @@ export function CanvasAgentVideoApprovalSettings({ initial, value, theme, disabl
             {model ? (
                 <VideoSettingsPanel
                     config={{ ...config, model, size: settings.size, videoSeconds: duration, vquality: settings.quality, videoGenerateAudio: audio, videoWatermark: watermark, videoArkPrivateAssetUpload: privateAssetUpload }}
+                    inputImageCount={initial.referenceNodeIds.length}
                     onConfigChange={changeOption}
                     theme={theme}
                     showTitle={false}

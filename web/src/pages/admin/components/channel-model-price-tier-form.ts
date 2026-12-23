@@ -110,6 +110,7 @@ export type PriceTierFormValues = {
     size: string;
     resolution: string;
     videoSeconds: number;
+    videoSecondsBand: string;
     videoGenerateAudio: string;
     /** 视频处理输出帧率档：le30 / le60 / le120，* 表示任意。 */
     fpsBand: string;
@@ -154,6 +155,7 @@ export function defaultPriceTier(matchMode: PriceTierMatchMode = "default"): Pri
         size: "*",
         resolution: "*",
         videoSeconds: 0,
+        videoSecondsBand: "*",
         videoGenerateAudio: "*",
         fpsBand: "*",
         imageCount: 0,
@@ -195,7 +197,7 @@ export function priceTierToForm(tier: ChannelModelPriceTier, image?: ImageCapabi
         delete selector.quality;
         delete selector.resolution;
     }
-    const candidates = image?.parameters ? Object.values(selector) : [selector.operation, selector.imageResolution, selector.quality, selector.resolution, selector.size, selector.fpsBand];
+    const candidates = image?.parameters ? Object.values(selector) : [selector.operation, selector.imageResolution, selector.quality, selector.resolution, selector.size, selector.videoSeconds, selector.videoSecondsBand, selector.fpsBand];
     const hasSpecificMatch = candidates.some((value) => value && value !== "*") || (tier.resolution && tier.resolution !== "*");
     return {
         imagePricing: imagePricingToForm(tier.imagePricing),
@@ -207,7 +209,8 @@ export function priceTierToForm(tier: ChannelModelPriceTier, image?: ImageCapabi
         quality: selector.quality || "*",
         size: selector.size || "*",
         resolution: selector.resolution || tier.resolution || "*",
-        videoSeconds: tier.videoSeconds || 0,
+        videoSeconds: Number(selector.videoSeconds || tier.videoSeconds || 0),
+        videoSecondsBand: selector.videoSecondsBand || "*",
         videoGenerateAudio: selector.videoGenerateAudio || "*",
         fpsBand: selector.fpsBand || "*",
         imageCount: Number(selector.imageCount || 0),
@@ -259,6 +262,8 @@ export function skuSelectorFromForm(capability: ModelCapabilityChoice, tier: Pri
     if (tier.operation && tier.operation !== "*") selector.operation = tier.operation;
     if (capability === "video") {
         if (tier.resolution && tier.resolution !== "*") selector.vquality = tier.resolution;
+        if (tier.videoSeconds > 0) selector.videoSeconds = String(Math.floor(tier.videoSeconds));
+        if (tier.videoSecondsBand && tier.videoSecondsBand !== "*") selector.videoSecondsBand = tier.videoSecondsBand;
         if (capabilityConfig?.video?.processing && tier.fpsBand && tier.fpsBand !== "*") selector.fpsBand = tier.fpsBand;
     }
     if (capability === "image") {
@@ -289,9 +294,7 @@ export function priceTierResolutionFromForm(capability: ModelCapabilityChoice, t
 }
 
 export function priceTierVideoSecondsFromForm(capability: ModelCapabilityChoice, tier: PriceTierFormValues) {
-    void capability;
-    void tier;
-    return 0;
+    return capability === "video" && tier.matchMode === "advanced" && tier.videoSeconds > 0 ? Math.floor(tier.videoSeconds) : 0;
 }
 
 export function priceTierPayloadFromForm(capability: ModelCapabilityChoice, tier: PriceTierFormValues, upstreamModel: string, capabilityConfig?: ModelCapabilityConfig) {

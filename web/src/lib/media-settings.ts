@@ -1,6 +1,6 @@
 import { modelCapabilityConfigFor, normalizeImageValue, videoDurationAllowed, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { imageHostControls, imageParameterAccepts, type ImageParameter } from "@/lib/image-parameters";
-import { resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
+import { modelOptionName, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 import type { ModelProtocol } from "@/lib/model-protocols";
 import { currentGenerationBatchLimit } from "@/lib/generation-batch-limit";
 
@@ -62,6 +62,10 @@ function adaptParameter(field: ImageParameter, raw: unknown) {
 export function preserveVideoBoolean(supported: boolean, initial: boolean, raw?: string) {
     if (present(raw) && raw !== "true" && raw !== "false") return raw;
     return supported ? raw || String(initial) : "false";
+}
+
+export function videoGenerateAudioBlockedByFrames(protocol: ModelProtocol | undefined, model: string | undefined, inputImageCount?: number) {
+    return protocol === "apimart-video" && modelOptionName(model || "") === "kling-v2-6" && (inputImageCount ?? 0) > 1;
 }
 
 function imageSizeForSelection(profile: ImageCapabilityConfig, size: string, resolution?: string) {
@@ -273,7 +277,7 @@ export function mediaSettingIssues(config: AiConfig, capability: string, model =
     return issues;
 }
 
-export function resolvedMediaConfig(config: AiConfig, capability: string, model = config.model): AiConfig {
+export function resolvedMediaConfig(config: AiConfig, capability: string, model = config.model, inputImageCount?: number): AiConfig {
     const profile = modelCapabilityConfigFor(config, model);
     const protocol = resolveModelRequestConfig(config, model).interfaceType;
     if (capability === "video" && profile.video?.processing) return config;
@@ -291,7 +295,7 @@ export function resolvedMediaConfig(config: AiConfig, capability: string, model 
             size: value.ratio,
             videoSeconds: value.seconds,
             vquality: value.resolution,
-            videoGenerateAudio: preserveVideoBoolean(profile.video.generateAudio.supported, profile.video.generateAudio.default, config.videoGenerateAudio),
+            videoGenerateAudio: videoGenerateAudioBlockedByFrames(protocol, model, inputImageCount) ? "false" : preserveVideoBoolean(profile.video.generateAudio.supported, profile.video.generateAudio.default, config.videoGenerateAudio),
             videoWatermark: preserveVideoBoolean(profile.video.watermark.supported, profile.video.watermark.default, config.videoWatermark),
         };
     }

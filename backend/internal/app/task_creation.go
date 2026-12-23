@@ -435,6 +435,14 @@ func applyRoutedProviderSelection(input map[string]any, routed *RoutedModel) map
 			}
 		}
 	}
+	normalizeKlingV26FrameAudioConfig(routed.ChannelModel, nextConfig, lenAnySlice(input["referenceImages"]))
+	if klingV26FrameAudioConflict(routed.ChannelModel, lenAnySlice(input["referenceImages"])) {
+		if options, ok := input["capabilityOptions"].(map[string]any); ok {
+			normalized := maps.Clone(options)
+			normalized["videoGenerateAudio"] = false
+			input["capabilityOptions"] = normalized
+		}
+	}
 	nextConfig["channelId"] = routed.ChannelModel.ChannelID
 	nextConfig["model"] = routed.ChannelModel.ModelKey
 	nextConfig["channelModelKey"] = routed.ChannelModel.ModelKey
@@ -703,6 +711,7 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 		capabilitySpec = &spec
 	}
 	applyChannelCapabilityDefaults(nextConfig, channelModel.Capability, capabilityConfig)
+	normalizeKlingV26FrameAudioConfig(*channelModel, nextConfig, lenAnySlice(input["referenceImages"]))
 	// layerCount 属于路由与计价规格，不属于协议声明的图片参数，不能交给参数解析器。
 	var layeredLayerCount any
 	if explicit, ok := input["capabilityOptions"].(map[string]any); ok {
@@ -827,6 +836,38 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 	nextConfig["protocolRelease"], nextConfig["priceRevision"], nextConfig["profileRevision"] = channelModel.ProtocolRelease, channelModel.PriceVersion, channelModel.CapabilityVersion
 	nextConfig["apiFormat"] = channelAPIFormatForProtocol(channel.APIFormat, channelModel.Protocol)
 	return input, nil
+}
+
+func klingV26FrameAudioConflict(channelModel model.ChannelModel, imageCount int) bool {
+	if imageCount <= 1 || !strings.EqualFold(string(channelModel.Protocol), "apimart-video") || !strings.EqualFold(channelModel.Capability, "video") {
+		return false
+	}
+	for _, raw := range []string{channelModel.ProviderModelKey, channelModel.ModelKey} {
+		key := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(raw)), "models/")
+		if key == "kling-v2-6" {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeKlingV26FrameAudioConfig(channelModel model.ChannelModel, config map[string]any, imageCount int) {
+	if klingV26FrameAudioConflict(channelModel, imageCount) {
+		config["videoGenerateAudio"] = "false"
+	}
+}
+
+func normalizeKlingV26FrameAudioIntent(channelModel model.ChannelModel, intent ModelRequestIntent) ModelRequestIntent {
+	if !klingV26FrameAudioConflict(channelModel, intent.Inputs["image"]) {
+		return intent
+	}
+	options := maps.Clone(intent.Options)
+	if options == nil {
+		options = map[string]any{}
+	}
+	options["videoGenerateAudio"] = false
+	intent.Options = options
+	return intent
 }
 
 // applyChannelCapabilityDefaults 只采用管理员保存的能力默认值，且仅填补客户端未表达的参数。

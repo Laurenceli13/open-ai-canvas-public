@@ -255,14 +255,18 @@ func legacyMuseVideoCapabilityConfig() VideoCapabilityConfig {
 
 func legacyMetasoH3VideoCapabilityConfig() VideoCapabilityConfig {
 	value := legacyGenericVideoCapabilityConfig()
+	maxVideoDuration := 15
+	maxAudioDuration := 15
 	value.References = VideoReferenceConfig{
-		PromptMaxChars: DefaultVideoPromptMaxChars,
-		MaxImages:      9,
-		MaxImageBytes:  30 * 1024 * 1024,
-		MaxVideos:      3,
-		MaxVideoBytes:  50 * 1024 * 1024,
-		MaxAudios:      3,
-		MaxAudioBytes:  15 * 1024 * 1024,
+		PromptMaxChars:        DefaultVideoPromptMaxChars,
+		MaxImages:             9,
+		MaxImageBytes:         30 * 1024 * 1024,
+		MaxVideos:             3,
+		MaxVideoBytes:         50 * 1024 * 1024,
+		MaxTotalVideoDuration: &maxVideoDuration,
+		MaxAudios:             3,
+		MaxAudioBytes:         15 * 1024 * 1024,
+		MaxTotalAudioDuration: &maxAudioDuration,
 	}
 	value.Duration = VideoDurationConfig{
 		Selection: "enum",
@@ -270,7 +274,7 @@ func legacyMetasoH3VideoCapabilityConfig() VideoCapabilityConfig {
 		Default:   5,
 	}
 	value.Ratios = []string{"adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
-	value.Resolutions = []string{"768P", "2K"}
+	value.Resolutions = []string{"480p", "768P", "1080p", "2K"}
 	value.DefaultResolution = "768P"
 	value.Watermark = VideoBooleanConfig{Supported: true, Default: false}
 	value.Operations = []string{"text_to_video", "image_to_video", "reference_to_video"}

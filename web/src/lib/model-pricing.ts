@@ -190,7 +190,13 @@ function requestPricingConfig(config: AiConfig, value: string, capability: Model
             // Preserve corrupt state for the shared validation below.
         }
     }
-    return resolvedMediaConfig({ ...config, ...requestedOptions, ...(requirements?.imageSize ? { size: requirements.imageSize } : {}), ...(requirements?.videoSeconds ? { videoSeconds: requirements.videoSeconds } : {}) }, capability, value);
+    const inputImageCount = capability === "video" ? (requirements?.input?.imageCount || 0) + (requirements?.input?.characterCount || 0) : undefined;
+    return resolvedMediaConfig(
+        { ...config, ...requestedOptions, ...(requirements?.imageSize ? { size: requirements.imageSize } : {}), ...(requirements?.videoSeconds ? { videoSeconds: requirements.videoSeconds } : {}) },
+        capability,
+        value,
+        inputImageCount,
+    );
 }
 
 // 只有全部参考视频时长都已知时才提交给报价接口；任一未知时交给后端按上限预估并标明。
@@ -232,7 +238,10 @@ function priceSelectorForRequest(capability: ModelCapability | undefined, config
         const resolution = normalizeTierResolution(String(options.vquality ?? ""));
         if (resolution !== "*") requested.vquality = resolution;
         const seconds = Math.max(0, Math.floor(Number(options.videoSeconds) || 0));
-        if (seconds > 0) requested.videoSeconds = String(seconds);
+        if (seconds > 0) {
+            requested.videoSeconds = String(seconds);
+            requested.videoSecondsBand = seconds <= 15 ? "le15" : "gt15";
+        }
         if (options.videoGenerateAudio === true || options.videoGenerateAudio === "true") requested.videoGenerateAudio = "true";
         if (options.videoGenerateAudio === false || options.videoGenerateAudio === "false") requested.videoGenerateAudio = "false";
     }

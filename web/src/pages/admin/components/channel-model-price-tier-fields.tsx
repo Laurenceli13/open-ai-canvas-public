@@ -134,6 +134,22 @@ export function PriceTierFields({
                                         <Select options={[{ label: "任意分辨率", value: "*" }, ...resolutionOptions.map((value) => ({ label: value.toUpperCase(), value: normalizeTierResolution(value) }))]} />
                                     </Form.Item>
                                 ) : null}
+                                {isVideo && video?.durationSupported !== false && video?.duration ? (
+                                    <Form.Item className="mb-0" name={[index, "videoSeconds"]} label="视频时长（秒）" tooltip="0 表示任意时长；填写整数秒时只匹配该时长。">
+                                        <InputNumber className="w-full" min={0} max={3600} precision={0} step={1} />
+                                    </Form.Item>
+                                ) : null}
+                                {isVideo && video?.durationSupported !== false && video?.duration ? (
+                                    <Form.Item className="mb-0" name={[index, "videoSecondsBand"]} label="时长档">
+                                        <Select
+                                            options={[
+                                                { label: "任意时长", value: "*" },
+                                                { label: "15 秒及以内", value: "le15" },
+                                                { label: "16–30 秒", value: "gt15" },
+                                            ]}
+                                        />
+                                    </Form.Item>
+                                ) : null}
                                 {isVideo && video?.processing && video.defaultOperation !== "depth" ? (
                                     <Form.Item className="mb-0" name={[index, "fpsBand"]} label="输出帧率档" tooltip="视频处理按输出帧率分档计价；保持原帧率时按 ≤30fps 档预扣">
                                         <Select options={fpsBandOptions} />

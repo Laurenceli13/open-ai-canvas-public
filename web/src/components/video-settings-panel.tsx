@@ -1,6 +1,6 @@
-import { preserveVideoSettings } from "@/lib/media-settings";
+import { preserveVideoSettings, videoGenerateAudioBlockedByFrames } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Switch } from "@/components/ui/base/switch";
 
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
@@ -9,6 +9,7 @@ import { isVolcengineArkVideoProtocol } from "@/lib/model-protocols";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { formatVideoResolutionLabel, isVideoResolutionMatch, normalizeVideoDuration, videoDimensionsForRatioAndResolution, videoResolutionComparisonKey, VIDEO_DURATION_MIN } from "@/lib/video-generation-options";
 import { modelCapabilityConfigFor, resolveVideoRatioValue, resolveVideoResolutionValue, videoDurationOptions, videoProfileForOperation, type VideoCapabilityConfig } from "@/lib/model-capabilities";
+import type { ModelPriceTier } from "@/lib/model-pricing";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
 const sizeOptions = [
@@ -55,6 +56,7 @@ function VideoSettingsControls({ config, operation, inputImageCount, onConfigCha
     return (
         <VideoProfileControls
             profile={profile}
+            model={config.model}
             operation={operation}
             inputImageCount={inputImageCount}
             config={config}
@@ -70,6 +72,7 @@ function VideoSettingsControls({ config, operation, inputImageCount, onConfigCha
 
 export function VideoProfileControls({
     profile,
+    model,
     operation,
     inputImageCount,
     config,
@@ -81,6 +84,7 @@ export function VideoProfileControls({
     className,
 }: Omit<VideoSettingsPanelProps, "config"> & {
     profile: VideoCapabilityConfig;
+    model?: string;
     config: Partial<Pick<AiConfig, "size" | "vquality" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark">>;
     protocol?: string;
     priceTiers?: ReturnType<typeof modelPriceTiers>;
@@ -89,8 +93,14 @@ export function VideoProfileControls({
     const dimensions = resolution === "auto" ? undefined : videoDimensionsForRatioAndResolution(ratio, resolution);
     const sizeSupported = profile.ratios.length > 0;
     const configuredResolutions = profile.resolutions.map((value) => ({ value, label: formatVideoResolutionLabel(value) }));
-    const generateAudio = boolConfig(config.videoGenerateAudio, profile.generateAudio.default);
+    const configuredGenerateAudio = boolConfig(config.videoGenerateAudio, profile.generateAudio.default);
+    const generateAudioBlocked = videoGenerateAudioBlockedByFrames(protocol, model, inputImageCount);
+    const generateAudio = generateAudioBlocked ? false : configuredGenerateAudio;
     const watermark = boolConfig(config.videoWatermark, profile.watermark.default);
+
+    useEffect(() => {
+        if (generateAudioBlocked && configuredGenerateAudio) onConfigChange("videoGenerateAudio", "false");
+    }, [configuredGenerateAudio, generateAudioBlocked, onConfigChange]);
 
     return (
         <ImageSettingsTheme theme={theme}>
@@ -154,7 +164,7 @@ export function VideoProfileControls({
                 {profile.generateAudio.supported || profile.watermark.supported ? (
                     <SettingGroup title="输出" color={theme.node.muted}>
                         <div className="grid grid-cols-2 gap-3 rounded-md px-2" style={{ background: theme.toolbar.itemHover }}>
-                            {profile.generateAudio.supported ? <SwitchRow label="生成声音" checked={generateAudio} theme={theme} onChange={(checked) => onConfigChange("videoGenerateAudio", String(checked))} /> : null}
+                            {profile.generateAudio.supported ? <SwitchRow label="生成声音" checked={generateAudio} disabled={generateAudioBlocked} theme={theme} onChange={(checked) => onConfigChange("videoGenerateAudio", String(checked))} /> : null}
                             {profile.watermark.supported ? <SwitchRow label="添加水印" checked={watermark} theme={theme} onChange={(checked) => onConfigChange("videoWatermark", String(checked))} /> : null}
                         </div>
                     </SettingGroup>
@@ -389,7 +399,7 @@ function modelPriceTiers(config: AiConfig) {
     return cost?.logicalPriceTiers || [];
 }
 
-function hasPriceTierForVideoSelection(tiers: ReturnType<typeof modelPriceTiers>, resolution: string, seconds: number, operation?: string, inputImageCount?: number) {
+export function hasPriceTierForVideoSelection(tiers: ModelPriceTier[], resolution: string, seconds: number, operation?: string, inputImageCount?: number) {
     if (!tiers.length) return true;
     const normalizedResolution = normalizeTierResolution(resolution);
     const normalizedOperation = operation?.trim().toLowerCase();
@@ -401,7 +411,9 @@ function hasPriceTierForVideoSelection(tiers: ReturnType<typeof modelPriceTiers>
         if (tierImageCount && inputImageCount !== undefined && tierImageCount !== inputImageCount) return false;
         const tierResolution = selector.vquality || tier.resolution;
         const tierSeconds = selector.videoSeconds ? Number(selector.videoSeconds) : tier.videoSeconds;
-        return (tierResolution === "*" || !tierResolution || normalizeTierResolution(tierResolution) === normalizedResolution) && (!tierSeconds || tierSeconds === seconds);
+        const tierBand = selector.videoSecondsBand?.trim().toLowerCase();
+        const requestedBand = seconds <= 15 ? "le15" : "gt15";
+        return (tierResolution === "*" || !tierResolution || normalizeTierResolution(tierResolution) === normalizedResolution) && (!tierSeconds || tierSeconds === seconds) && (!tierBand || tierBand === "*" || tierBand === requestedBand);
     });
 }
 
@@ -464,14 +476,14 @@ function ratioPreview(ratio: string) {
     return { width: 16, height: 9 };
 }
 
-function SwitchRow({ label, checked, theme, onChange }: { label: string; checked: boolean; theme: CanvasTheme; onChange: (checked: boolean) => void }) {
+function SwitchRow({ label, checked, disabled, theme, onChange }: { label: string; checked: boolean; disabled?: boolean; theme: CanvasTheme; onChange: (checked: boolean) => void }) {
     return (
         <div className="flex h-8 items-center justify-between gap-2">
             <span className="min-w-0 whitespace-nowrap text-[var(--fs-label)]" style={{ color: theme.node.text }}>
                 {label}
             </span>
             <span className="shrink-0" onMouseDown={(event) => event.stopPropagation()}>
-                <Switch size="sm" checked={checked} onChange={onChange} />
+                <Switch size="sm" checked={checked} disabled={disabled} onChange={onChange} />
             </span>
         </div>
     );

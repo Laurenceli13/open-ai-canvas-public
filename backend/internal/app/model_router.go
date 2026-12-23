@@ -229,6 +229,7 @@ func (s *Service) resolveLogicalModel(access *userGroupAccess, logicalModelID st
 		return nil, BadAuthRequest("当前模型暂时无法满足这组输入和参数")
 	}
 	selected := weightedRoute(eligible)
+	intent = normalizeKlingV26FrameAudioIntent(selected.ChannelModel, intent)
 	var priceTier *model.ChannelModelPriceTier
 	if cached.Model.PricePolicy == "channel" {
 		priceTier = channelModelPriceTierForIntent(selected.ChannelModel, intent, selected.CapabilitySpec)
@@ -278,6 +279,7 @@ func channelModelHasActivePriceTier(channelModel model.ChannelModel) bool {
 // channelModelPriceTierForIntent 使用“精确规格优先、通配规格兜底”的规则。SKU 选择器与
 // 运行意图使用同一组规范键，因而图片质量/画幅、视频分辨率/时长和生成操作都能独立定价。
 func channelModelPriceTierForIntent(channelModel model.ChannelModel, intent ModelRequestIntent, specs ...CapabilitySpec) *model.ChannelModelPriceTier {
+	intent = normalizeKlingV26FrameAudioIntent(channelModel, intent)
 	selector := skuSelectorForIntent(intent)
 	parameters := imagePriceParametersForChannel(channelModel, specs...)
 	if parameters != nil {
@@ -378,6 +380,11 @@ func skuSelectorForIntent(intent ModelRequestIntent) map[string]string {
 		}
 		if seconds, err := strconv.Atoi(strings.TrimSpace(fmt.Sprint(intent.Options["videoSeconds"]))); err == nil && seconds > 0 {
 			selector["videoSeconds"] = strconv.Itoa(seconds)
+			if seconds <= 15 {
+				selector["videoSecondsBand"] = "le15"
+			} else {
+				selector["videoSecondsBand"] = "gt15"
+			}
 		}
 		if audio := normalizedScalar(intent.Options["videoGenerateAudio"]); audio == "true" || audio == "false" {
 			selector["videoGenerateAudio"] = audio
@@ -499,6 +506,9 @@ func isImageResolutionTier(value string) bool {
 
 func skuSelectorForTier(tier model.ChannelModelPriceTier) map[string]string {
 	selector := model.DecodeSKUSelector(tier.SelectorJSON)
+	if value := strings.TrimSpace(selector["vquality"]); value != "" {
+		selector["vquality"] = normalizeChannelModelTierResolution(value)
+	}
 	if quality := strings.ToLower(strings.TrimSpace(selector["quality"])); isImageResolutionTier(quality) && strings.TrimSpace(selector["resolution"]) == "" {
 		selector["resolution"] = quality
 		delete(selector, "quality")
@@ -533,6 +543,10 @@ func matchSKUSelector(tier map[string]string, requested map[string]string) (bool
 func skuSelectorValueMatches(key, expected, actual string) (bool, int) {
 	expected = strings.TrimSpace(expected)
 	actual = strings.TrimSpace(actual)
+	if key == "vquality" {
+		expected = normalizeChannelModelTierResolution(expected)
+		actual = normalizeChannelModelTierResolution(actual)
+	}
 	if actual == expected {
 		return true, 1
 	}

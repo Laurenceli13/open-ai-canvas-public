@@ -181,6 +181,7 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 	}
 	resolvedIntent := intent
 	resolvedIntent.Options = mergeIntentDefaults(intent.Options, routed.Defaults)
+	resolvedIntent = normalizeKlingV26FrameAudioIntent(routed.ChannelModel, resolvedIntent)
 	input := quoteInput(resolvedIntent, routed.ChannelModel.ModelKey)
 	providerModelKey := routed.ChannelModel.ProviderModelKey
 	if routed.PriceTier != nil {

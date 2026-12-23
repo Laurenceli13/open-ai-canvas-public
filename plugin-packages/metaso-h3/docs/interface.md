@@ -22,7 +22,8 @@ POST `https://metaso.cn/api/minimax/v2/video_generation`
   "resolution": "2K",
   "duration": 5,
   "ratio": "adaptive",
-  "fast_mode": false
+  "fast_mode": false,
+  "context_ir_enabled": false
 }
 ```
 
@@ -33,6 +34,7 @@ POST `https://metaso.cn/api/minimax/v2/video_generation`
 - 首尾帧（first_frame/last_frame）可以与参考图（reference_image）同时提交；带首帧或尾帧时 `ratio` 固定为 `adaptive`。
 - 没有 role 的图片按 `reference_image` 发送；首帧、尾帧各最多 1 张，尾帧必须配首帧。
 - 图片 ≤ 9 张、视频 ≤ 3 段、音频 ≤ 3 段；请求体总大小 ≤ 64 MB。
+- 插件固定发送 `fast_mode=false` 与 `context_ir_enabled=false`，避免未纳入本地计价的优先通道和 Context IR 产生额外扣费。
 
 响应：
 
@@ -75,7 +77,7 @@ status 取值：queued / running / succeeded / failed / cancelled。
   "apiVersion": "yingce.plugin/v2",
   "id": "metaso-h3",
   "name": "METASO MiniMax H3",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "author": "METASO",
   "description": "秘塔 METASO MiniMax H3 文生视频/图生视频协议插件（异步任务）。",
   "permissions": [
@@ -387,6 +389,8 @@ status 取值：queued / running / succeeded / failed / cancelled。
                 }
               }
             },
+            "fast_mode": false,
+            "context_ir_enabled": false,
             "aigc_watermark": {
               "$omitEmpty": {
                 "$coalesce": [

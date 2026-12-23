@@ -307,6 +307,17 @@ func normalizeChannelModelTierSelector(capability string, input ChannelModelPric
 				continue
 			}
 			value = strconv.Itoa(seconds)
+		case "videoSecondsBand":
+			if capability != "video" {
+				return nil, "", 0, BadAuthRequest("只有视频模型可以按时长档配置价格档")
+			}
+			value = strings.ToLower(value)
+			if value == "*" {
+				continue
+			}
+			if value != "le15" && value != "gt15" {
+				return nil, "", 0, BadAuthRequest("视频价格档时长档必须为 le15、gt15 或 *")
+			}
 		case "imageCount":
 			count, err := strconv.Atoi(value)
 			if err != nil || count < 0 {
