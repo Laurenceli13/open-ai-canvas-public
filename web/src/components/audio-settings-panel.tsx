@@ -47,7 +47,7 @@ type AudioSettingsPanelProps = {
     className?: string;
 };
 
-export function AudioSettingsPanel({ config, referenceAudioLabels, references = [], onBindingsChange, onConfigChange, theme, showTitle = true, className = "w-[304px] space-y-3" }: AudioSettingsPanelProps) {
+export function AudioSettingsPanel({ config, referenceAudioLabels, references = [], onBindingsChange, onConfigChange, theme, showTitle = true, className = "w-full space-y-3" }: AudioSettingsPanelProps) {
     const listId = useId();
     const doubao = isDoubaoAudioConfig(config);
     const evoLinkSeed = isEvoLinkSeedAudioConfig(config);

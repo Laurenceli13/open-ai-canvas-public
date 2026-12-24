@@ -86,7 +86,7 @@ describe("canvas audio settings", () => {
     test("uses the compact media settings layout and keeps free-form Muse voice input", () => {
         const channel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
         const html = renderToStaticMarkup(<AudioSettingsPanel config={{ ...defaultConfig, model: "muse-audio", audioModel: "muse-audio", channels: [channel], audioMuseMode: "voice" }} theme={theme} onConfigChange={() => {}} />);
-        expect(html).toContain("w-[304px] space-y-3");
+        expect(html).toContain("w-full space-y-3");
         expect(html).toContain("media-option-card");
         expect(html).toContain("可自由输入");
         expect(html).toContain("搜索官方音色，或直接输入自定义描述");
