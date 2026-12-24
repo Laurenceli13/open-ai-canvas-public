@@ -53,7 +53,15 @@ export function CanvasAudioSettingsPopover({ config, referenceAudioLabels = [], 
     const parts = [source.label, audioFormatLabelForConfig(config, config.audioFormat), ...(referenceVoice ? [] : [audioSpeedLabelForConfig(config, config.audioSpeed)])];
     return (
         <CanvasSettingsPopover {...popover} label={t("canvasA.audioSettings.label")} summary={parts.join(" · ")}>
-            <AudioSettingsPanel config={{ ...config, audioMode: source.mode }} referenceAudioLabels={referenceAudioLabels} references={references} onBindingsChange={onBindingsChange} onConfigChange={onConfigChange} theme={theme} className="space-y-4" />
+            <AudioSettingsPanel
+                config={{ ...config, audioMode: source.mode }}
+                referenceAudioLabels={referenceAudioLabels}
+                references={references}
+                onBindingsChange={onBindingsChange}
+                onConfigChange={onConfigChange}
+                theme={theme}
+                className="w-[304px] space-y-3"
+            />
         </CanvasSettingsPopover>
     );
 }

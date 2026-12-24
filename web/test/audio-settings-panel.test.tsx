@@ -83,6 +83,17 @@ describe("canvas audio settings", () => {
         expect(canvasAudioSource(muse, []).label).toContain("旁白 + 背景音乐");
     });
 
+    test("uses the compact media settings layout and keeps free-form Muse voice input", () => {
+        const channel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
+        const html = renderToStaticMarkup(<AudioSettingsPanel config={{ ...defaultConfig, model: "muse-audio", audioModel: "muse-audio", channels: [channel], audioMuseMode: "voice" }} theme={theme} onConfigChange={() => {}} />);
+        expect(html).toContain("w-[304px] space-y-3");
+        expect(html).toContain("media-option-card");
+        expect(html).toContain("可自由输入");
+        expect(html).toContain("搜索官方音色，或直接输入自定义描述");
+        expect(html).not.toContain("<fieldset");
+        expect(html).not.toContain("<legend");
+    });
+
     test("keeps explicit empty node voice instead of inheriting global voice", () => {
         const global = { ...config, audioVoice: "global-speaker" };
         const node = { id: "audio", type: CanvasNodeType.Audio, metadata: { audioVoice: "" } } as CanvasNodeData;
