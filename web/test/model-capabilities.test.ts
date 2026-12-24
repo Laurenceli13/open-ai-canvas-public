@@ -151,14 +151,14 @@ test("Kacang protocol selection uses the supplier ratio and reference contracts"
 });
 
 test("HaryAI video protocols take the official presets of the same models", () => {
-    for (const [ours, official, model, alias] of [
-        ["haryai-happywan", "dashscope-happywan-video", "happywan", "happywan"],
-        ["haryai-video", "volcengine-ark-seedance-25", "doubao-seedance-2-5-260628", "dreamina-seedance-2-5-260628"],
-        ["haryai-video", "volcengine-ark-seedance-25", "doubao-seedance-2-5-flash-261115", "dreamina-seedance-2-5-flash-261115"],
-        ["haryai-video", "volcengine-ark-video", "doubao-seedance-2-0-260128", "dreamina-seedance-2-0-260128"],
-        ["haryai-video", "volcengine-ark-video", "doubao-seedance-2-0-mini-260615", "dreamina-seedance-2-0-mini-260615"],
+    for (const [ours, official, model, alias, resolutions] of [
+        ["haryai-happywan", "dashscope-happywan-video", "happywan", "happywan", undefined],
+        ["haryai-video", "volcengine-ark-seedance-25", "doubao-seedance-2-5-260628", "dreamina-seedance-2-5-260628", undefined],
+        ["haryai-video", "volcengine-ark-seedance-25", "doubao-seedance-2-5-flash-261115", "dreamina-seedance-2-5-flash-261115", ["480p", "720p", "1080p"]],
+        ["haryai-video", "volcengine-ark-video", "doubao-seedance-2-0-260128", "dreamina-seedance-2-0-260128", undefined],
+        ["haryai-video", "volcengine-ark-video", "doubao-seedance-2-0-mini-260615", "dreamina-seedance-2-0-mini-260615", undefined],
     ] as const) {
-        const expected = defaultModelCapabilityConfig(official, model).video;
+        const expected = { ...defaultModelCapabilityConfig(official, model).video!, ...(resolutions ? { resolutions: [...resolutions] } : {}) };
         assert.deepEqual(defaultModelCapabilityConfig(ours, model).video, expected);
         assert.deepEqual(defaultModelCapabilityConfig(ours, alias).video, expected);
     }
