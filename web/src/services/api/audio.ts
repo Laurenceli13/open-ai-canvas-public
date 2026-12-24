@@ -13,10 +13,14 @@ import {
     normalizeMuseAudioVoice,
 } from "@/lib/audio-generation";
 import { createChannelTransport } from "@/services/api/channel-transport";
+import { http } from "@/services/api/request";
 import { uploadMediaFile, type UploadedFile } from "@/services/file-storage";
+import { normalizeMuseAudioVoiceCatalog, type MuseAudioVoiceCatalog } from "@/lib/muse-audio-voices";
 import { buildApiUrl, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
 type RequestOptions = { signal?: AbortSignal };
+const museAudioVoiceCache = new Map<string, { expiresAt: number; catalog: MuseAudioVoiceCatalog }>();
+const MUSE_AUDIO_VOICE_CACHE_TTL = 10 * 60 * 1000;
 
 function aiApiUrl(config: AiConfig, path: string) {
     return buildApiUrl(config.baseUrl, path);
@@ -24,6 +28,35 @@ function aiApiUrl(config: AiConfig, path: string) {
 
 function audioTransport(config: AiConfig) {
     return createChannelTransport(config, "audio");
+}
+
+export function requestMuseAudioVoiceCatalog(config: AiConfig, options?: RequestOptions): Promise<MuseAudioVoiceCatalog> {
+    const requestConfig = resolveModelRequestConfig(config, config.model || config.audioModel);
+    if (requestConfig.interfaceType !== "muse2api-audio" && requestConfig.interfaceType !== "muse2api-audio-speech") {
+        return Promise.reject(new Error("当前模型不是 MUSE2API 音频协议"));
+    }
+    const channelId = String(requestConfig.channelId || "").trim();
+    const modelKey = String(requestConfig.model || "").trim();
+    const resolvedChannel = channelId ? config.channels.find((channel) => channel.id === channelId && channel.scope === "system") : undefined;
+    const logicalModelId = String(resolvedChannel?.modelCosts?.find((item) => item.model === modelKey)?.logicalModelId || "").trim();
+    const cacheKey = channelId ? `system:${channelId}:${logicalModelId}:${modelKey}` : `custom:${requestConfig.baseUrl.trim()}:${modelKey}`;
+    const cached = museAudioVoiceCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.catalog);
+    const promise = (async () => {
+        const payload = channelId
+            ? await http.get<unknown>("/audio/muse-voices", {
+                  params: {
+                      channelId,
+                      modelKey,
+                      ...(logicalModelId ? { logicalModelId } : {}),
+                  },
+                  signal: options?.signal,
+              })
+            : await audioTransport(requestConfig).get<unknown>(aiApiUrl(requestConfig, "/audio/voices"), { signal: options?.signal });
+        return normalizeMuseAudioVoiceCatalog(payload);
+    })();
+    promise.then((catalog) => museAudioVoiceCache.set(cacheKey, { expiresAt: Date.now() + MUSE_AUDIO_VOICE_CACHE_TTL, catalog })).catch(() => {});
+    return promise;
 }
 
 export async function requestAudioGeneration(config: AiConfig, prompt: string, options?: RequestOptions): Promise<Blob> {

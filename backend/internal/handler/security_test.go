@@ -55,6 +55,7 @@ func TestAuthorizeCustomRelayAllowsModelsAndAgentEndpoints(t *testing.T) {
 		{method: http.MethodGet, target: "https://api.example.com/v1/audio/generations/task-1", apiFormat: "openai"},
 		{method: http.MethodGet, target: "https://api.example.com/v1/audio/tasks/task-1", apiFormat: "openai"},
 		{method: http.MethodGet, target: "https://api.example.com/v1/audio/task-1/content", apiFormat: "openai"},
+		{method: http.MethodGet, target: "https://api.example.com/v1/audio/voices", apiFormat: "openai"},
 		{method: http.MethodPost, target: "https://api.example.com/v1/images/edits", apiFormat: "openai", contentType: "multipart/form-data; boundary=test"},
 		{method: http.MethodPost, target: "https://api.example.com/v1/images/edits", apiFormat: "openai", contentType: "application/json"},
 		{method: http.MethodPost, target: "https://api.example.com/v1/videos", apiFormat: "openai", contentType: "application/json"},
@@ -116,6 +117,7 @@ func TestAuthorizeCustomRelayRejectsArbitraryRequestsAndCredentialQueries(t *tes
 	}{
 		{method: http.MethodDelete, target: "https://api.example.com/v1/models", apiFormat: "openai"},
 		{method: http.MethodGet, target: "https://api.example.com/account", apiFormat: "openai"},
+		{method: http.MethodGet, target: "https://api.example.com/v1/audio/voices?q=test", apiFormat: "openai"},
 		{method: http.MethodGet, target: "https://api.example.com/v1/models?api_key=secret", apiFormat: "openai"},
 		{method: http.MethodPost, target: "https://api.example.com/v1/responses", apiFormat: "openai", contentType: "text/plain"},
 		{method: http.MethodPost, target: "https://api.anthropic.com/v1/messages", apiFormat: "claude", contentType: "text/plain"},

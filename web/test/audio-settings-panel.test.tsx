@@ -73,6 +73,7 @@ describe("canvas audio settings", () => {
             audioMuseTimeout: "300",
         };
         const html = renderToStaticMarkup(<AudioSettingsPanel config={muse} theme={theme} onConfigChange={() => {}} />);
+        expect(html).toContain('aria-label="MUSE2API 音色"');
         expect(html).toContain('aria-label="MUSE2API 音频模式"');
         expect(html).toContain('aria-label="MUSE2API 语速"');
         expect(html).toContain('aria-label="MUSE2API 风格"');

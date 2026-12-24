@@ -1,5 +1,6 @@
 import { useId } from "react";
-import { Input, InputNumber, Radio, Select } from "antd";
+import { useEffect, useMemo, useState } from "react";
+import { AutoComplete, Input, InputNumber, Radio, Select } from "antd";
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
 import {
     audioFormatOptionsForConfig,
@@ -29,6 +30,9 @@ import type { CanvasAudioSettingKey } from "@/components/canvas/canvas-audio-set
 import { canvasReferenceDisplayName, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasAudioVoiceBinding } from "@/lib/canvas/canvas-audio-voice-bindings";
 import { CanvasReferenceAudioPreview } from "@/components/canvas/canvas-reference-audio-preview";
+import { findMuseAudioVoice, museAudioVoiceOptionLabel, museAudioVoiceSearchText, type MuseAudioVoiceCatalog } from "@/lib/muse-audio-voices";
+import { requestMuseAudioVoiceCatalog } from "@/services/api/audio";
+import { resolveModelRequestConfig } from "@/stores/use-config-store";
 
 type AudioSettingsPanelProps = {
     config: AiConfig & { audioVoiceBindings?: CanvasAudioVoiceBinding[] };
@@ -241,6 +245,42 @@ function MuseAudioSettings({ config, asyncMode, onConfigChange, theme }: { confi
     const duration = normalizeMuseAudioDuration(config.audioMuseDuration);
     const timeout = normalizeMuseAudioTimeout(config.audioMuseTimeout);
     const speed = normalizeMuseAudioSpeed(config.audioSpeed);
+    const voice = normalizeMuseAudioVoice(config.audioVoice);
+    const [voiceCatalog, setVoiceCatalog] = useState<MuseAudioVoiceCatalog | null>(null);
+    const [voiceCatalogLoading, setVoiceCatalogLoading] = useState(false);
+    const [voiceCatalogError, setVoiceCatalogError] = useState("");
+    const catalogConfig = useMemo(() => resolveModelRequestConfig(config, config.model || config.audioModel), [config.apiFormat, config.apiKey, config.audioModel, config.baseUrl, config.channels, config.model]);
+    useEffect(() => {
+        let active = true;
+        const controller = new AbortController();
+        setVoiceCatalog(null);
+        setVoiceCatalogLoading(true);
+        setVoiceCatalogError("");
+        requestMuseAudioVoiceCatalog(catalogConfig, { signal: controller.signal })
+            .then((catalog) => {
+                if (active) setVoiceCatalog(catalog);
+            })
+            .catch((error: unknown) => {
+                if (active && !(error instanceof DOMException && error.name === "AbortError")) {
+                    setVoiceCatalogError(error instanceof Error ? error.message : "音色目录加载失败");
+                }
+            })
+            .finally(() => {
+                if (active) setVoiceCatalogLoading(false);
+            });
+        return () => {
+            active = false;
+            controller.abort();
+        };
+    }, [catalogConfig]);
+    const voiceOptions = useMemo(() => (voiceCatalog?.data || []).map((item) => ({ value: item.id, label: museAudioVoiceOptionLabel(item) })), [voiceCatalog]);
+    const selectedVoice = findMuseAudioVoice(voiceCatalog, voice);
+    const selectVoice = (value: string) => {
+        const next = normalizeMuseAudioVoice(value);
+        onConfigChange("audioVoice", next);
+        const matched = findMuseAudioVoice(voiceCatalog, next);
+        if (matched?.language) onConfigChange("audioLanguage", matched.language);
+    };
     return (
         <>
             {asyncMode ? (
@@ -260,7 +300,40 @@ function MuseAudioSettings({ config, asyncMode, onConfigChange, theme }: { confi
                 <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
                     音色（可选）
                 </legend>
-                <Input aria-label="MUSE2API 音色" value={normalizeMuseAudioVoice(config.audioVoice)} placeholder="留空使用上游默认音色，或输入可用音色 ID" onChange={(event) => onConfigChange("audioVoice", event.target.value)} />
+                <AutoComplete
+                    aria-label="MUSE2API 音色"
+                    allowClear
+                    className="w-full"
+                    filterOption={(inputValue, option) => {
+                        const voiceOption = voiceCatalog?.data.find((item) => item.id === String(option?.value || ""));
+                        return voiceOption
+                            ? museAudioVoiceSearchText(voiceOption).includes(inputValue.trim().toLowerCase())
+                            : String(option?.label || "")
+                                  .toLowerCase()
+                                  .includes(inputValue.trim().toLowerCase());
+                    }}
+                    options={voiceOptions}
+                    placeholder="选择官方精选音色，或输入自定义音色描述"
+                    value={voice}
+                    onChange={selectVoice}
+                />
+                {selectedVoice ? (
+                    <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                        {selectedVoice.officialName} · {selectedVoice.languageZh || selectedVoice.language}
+                        {selectedVoice.toneZh || selectedVoice.tone ? ` · ${selectedVoice.toneZh || selectedVoice.tone}` : ""}
+                        {selectedVoice.scenarioZh ? ` · ${selectedVoice.scenarioZh}` : ""}
+                    </p>
+                ) : null}
+                {voiceCatalogLoading ? (
+                    <p role="status" className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                        正在加载音色…
+                    </p>
+                ) : null}
+                {voiceCatalogError ? (
+                    <p role="status" className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                        音色目录暂不可用，可继续手动输入音色描述
+                    </p>
+                ) : null}
             </fieldset>
             {asyncMode ? (
                 <>

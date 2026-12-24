@@ -56,6 +56,7 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 		"POST /api/tasks/:id/recover-media":                                 false,
 		"GET /api/resources":                                                false,
 		"GET /api/skills/presets":                                           false,
+		"GET /api/audio/muse-voices":                                        false,
 		"GET /api/agent/skills/usage":                                       false,
 		"GET /api/admin/request-protocols":                                  false,
 		"POST /api/admin/request-protocols":                                 false,

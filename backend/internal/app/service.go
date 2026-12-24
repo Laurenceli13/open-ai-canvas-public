@@ -121,6 +121,8 @@ type Service struct {
 	modelAvailabilityAt      time.Time
 	adminModelHealthMu       sync.Mutex
 	adminModelHealthCache    *AdminChannelModelHealthReport
+	museAudioVoiceMu         sync.Mutex
+	museAudioVoiceCache      map[string]museAudioVoiceCacheEntry
 	// dramaTaskHook 只在测试中替换短剧调度的任务提交，生产路径始终走 CreateTask 准入。
 	dramaTailFrameHook func(userID, resourceID string, contentDurationMs int64) (string, error)
 	dramaTaskHook      func(userID string, req CreateTaskRequest, timeline *renderProject) (*model.Task, error)

@@ -303,6 +303,7 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 - 创建：`POST /v1/audio/generations`；查询：`GET /v1/audio/{task_id}`；结果：`GET /v1/audio/{task_id}/content`（`Accept: audio/*`，允许 302 到 WebDAV/R2，跨域重定向不携带 Bearer Key）。
 - 请求字段：`model`、`prompt`（可为空，但需至少提供 `background/music/sound/instructions` 之一）、`mode`（`auto/voice/music/mix`）、`voice`、`language`、`tone/style/emotion`、`speed`（可解析为数字时发送数字，否则保留文字）、`background/music/sound`、`instructions`、`duration`（1–300 秒）和 `timeout`（30–3600 秒，默认 300）；输出固定 MP3。
+- 音色目录：`GET /api/audio/muse-voices?channelId=<system-channel-id>&modelKey=<model-key>` 需要登录，后端使用该 MUSE2API 系统渠道的凭据读取上游 `/v1/audio/voices`，进程内缓存 10 分钟并返回脱敏目录（当前 30 个精选音色，含中文名、官方英文名、语言、语气、场景和菜单 ID）。逻辑模型另传 `logicalModelId`，后端按当前用户分组、能力、价格档与线路健康解析实际 MUSE2API 渠道。自定义 MUSE2API 渠道经受限的 `/api/ai/custom` GET `/v1/audio/voices` 读取；读取失败时前端保留自由输入。`voice` 可传菜单 ID（如 `zh-snug-balcony`）、中文名、官方英文名或官方 `voice_id`。
 - 结果映射优先 `response.result.storage_url` / `response.data.result.storage_url`，其次 `result.url` 等 URL，再下载 `/content`；插件标记 `resultEphemeral: true`，由宿主立即持久化。
 - `muse2api-audio-speech` 是同步兼容 Provider：`POST /v1/audio/speech`，支持 `model=muse-audio` 或 `tts-1`、`input`、可选 `voice/speed/instructions`、`response_format=mp3`，返回 `audio/mpeg` 字节流。
 - 自定义渠道与系统渠道的 GET 轮询/结果请求只允许插件 manifest 明确声明的路径模板；POST 音频入口仍受模型授权、媒体类型和请求大小限制。`mix` 表示 Muse 同轨直接生成旁白与背景音乐，不是客户端二次混音。
