@@ -19,12 +19,18 @@ var (
 var parseDayLocation = time.FixedZone("Asia/Shanghai", 8*60*60)
 
 func parseDayStart() time.Time {
-	return parseDayStartAt(time.Now())
+	return parseDayStartForQuery(time.Now())
 }
 
 func parseDayStartAt(now time.Time) time.Time {
 	local := now.In(parseDayLocation)
 	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, parseDayLocation)
+}
+
+// SQLite stores timestamps using the process-local zone, so the query boundary
+// must use the same zone while preserving the Shanghai day boundary instant.
+func parseDayStartForQuery(now time.Time) time.Time {
+	return parseDayStartAt(now).In(time.Local)
 }
 
 // BeginMediaParse 在同一事务里登记请求和预留积分，调用外部服务期间不占用数据库锁。

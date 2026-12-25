@@ -1,8 +1,10 @@
-import { useEffect, useId, useState } from "react";
-import { AutoComplete, Input, InputNumber, Radio, Select } from "antd";
+import { useEffect, useId, useRef, useState } from "react";
+import { AutoComplete, Button, Input, InputNumber, Radio, Select } from "antd";
+import { Mic, Pause, Volume2 } from "lucide-react";
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
 import {
     audioFormatOptionsForConfig,
+    audioVoiceOptionSearchText,
     audioSpeedLabel,
     audioVoiceOptionsForConfig,
     isAliyunCosyVoiceConfig,
@@ -16,6 +18,7 @@ import {
     normalizeAudioSpeedForConfig,
     normalizeAudioSpeedValue,
     normalizeAudioVoiceForConfig,
+    resolveOfficialAudioVoiceSelection,
 } from "@/lib/audio-generation";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -25,6 +28,9 @@ import type { CanvasAudioVoiceBinding } from "@/lib/canvas/canvas-audio-voice-bi
 import { CanvasReferenceAudioPreview } from "@/components/canvas/canvas-reference-audio-preview";
 import { findMuseAudioVoice, museAudioVoiceOptionLabel, museAudioVoiceSearchText, type MuseAudioVoiceCatalog } from "@/lib/muse-audio-voices";
 import { requestMuseAudioVoiceCatalog } from "@/services/api/audio";
+import { audioVoiceCloneProvider } from "@/services/api/audio-voice-clones";
+import { AudioVoiceCloneModal } from "@/components/audio-voice-clone-modal";
+import { useUserStore } from "@/stores/use-user-store";
 
 type AudioSettingsPanelProps = {
     config: AiConfig & { audioVoiceBindings?: CanvasAudioVoiceBinding[] };
@@ -46,6 +52,9 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
     const tencentTTS = isTencentTTSConfig(config);
     const aliyunCosyVoice = isAliyunCosyVoiceConfig(config);
     const museAudio = isMuse2APIAudioConfig(config);
+    const isAdmin = useUserStore((state) => state.user?.role === "admin");
+    const cloneProvider = isAdmin ? audioVoiceCloneProvider(config) : null;
+    const [cloneOpen, setCloneOpen] = useState(false);
     const [museVoiceCatalog, setMuseVoiceCatalog] = useState<MuseAudioVoiceCatalog | null>(null);
     const [museVoiceCatalogState, setMuseVoiceCatalogState] = useState<"idle" | "loading" | "ready" | "failed">("idle");
 
@@ -82,6 +91,17 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
     const museVoiceInputValue = museVoiceItem ? museAudioVoiceOptionLabel(museVoiceItem) : voice;
     const museVoiceInputIsOption = museVoiceOptions.some((item) => item.value === museVoiceInputValue);
     const museVoiceStatus = museVoiceCatalogState === "ready" ? `${museVoiceCatalog?.data.length || 0} 个官方音色 · 留空为自由生成` : museVoiceCatalogState === "failed" ? "官方音色暂不可用 · 留空为自由生成" : "正在加载官方音色 · 留空为自由生成";
+    const officialVoiceProvider = museAudio || doubao || tencentTTS || aliyunCosyVoice;
+    const officialVoiceOptions = museAudio ? museVoiceOptions : audioVoiceOptionsForConfig(config).map((item) => ({ ...item, search: audioVoiceOptionSearchText(item) }));
+    const officialVoiceItem = museAudio ? museVoiceOptions.find((item) => item.voiceId === voice || item.value === voice) : officialVoiceOptions.find((item) => item.value === voice);
+    const committedOfficialVoiceInput = officialVoiceItem?.label || voice;
+    const officialVoiceKey = officialVoiceItem ? `${officialVoiceItem.value}:${officialVoiceItem.label}` : voice;
+    const [officialVoiceInput, setOfficialVoiceInput] = useState(committedOfficialVoiceInput);
+    useEffect(() => setOfficialVoiceInput(committedOfficialVoiceInput), [officialVoiceKey]);
+    const findOfficialVoiceOption = (value: string) => officialVoiceOptions.find((item) => item.value === value || item.label === value);
+    const officialVoiceInputIsOption = Boolean(findOfficialVoiceOption(officialVoiceInput));
+    const officialVoiceSampleUrl = String((officialVoiceItem as { sampleUrl?: string } | undefined)?.sampleUrl || "");
+    const officialVoiceStatus = museAudio ? museVoiceStatus : `${officialVoiceOptions.length} 个官方音色 · 可搜索，也可手动输入音色 ID`;
     const formats = audioFormatOptionsForConfig(config);
     const format = normalizeAudioFormatForConfig(config, config.audioFormat);
     const speed = museAudio ? normalizeAudioSpeedValue(config.audioSpeed) : normalizeAudioSpeedForConfig(config, config.audioSpeed);
@@ -96,6 +116,26 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
         const matched = option ? museVoiceCatalog?.data.find((item) => item.id === option.voiceId) : findMuseAudioVoice(museVoiceCatalog, value);
         onConfigChange("audioVoice", option?.voiceId || value);
         if (matched?.language) onConfigChange("audioLanguage", matched.language);
+    };
+    const selectOfficialVoice = (value: string, commitManual = false) => {
+        const option = findOfficialVoiceOption(value);
+        if (museAudio) {
+            selectMuseVoice(option?.value || value);
+            setOfficialVoiceInput(option?.label || value);
+            return;
+        }
+        if (option) {
+            onConfigChange("audioVoice", option.value);
+            setOfficialVoiceInput(option.label);
+            return;
+        }
+        if (!commitManual) {
+            setOfficialVoiceInput(value);
+            return;
+        }
+        const selection = resolveOfficialAudioVoiceSelection(config, value);
+        onConfigChange("audioVoice", selection.voice);
+        setOfficialVoiceInput(selection.input);
     };
     const referenceVoice = config.audioMode === "unified_edit" && Boolean(referenceAudioLabels?.length);
     const audioReferences = references.filter((reference) => reference.active && reference.kind === "audio");
@@ -159,30 +199,15 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                         <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
                             可连接最多 3 段参考音频；不连接时按提示词生成。参考音频将随本次任务发送给 EvoLink，不创建永久音色 ID。
                         </p>
-                    ) : doubao ? (
-                        <>
-                            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                                无参考素材时按提示词生成；可连接最多 3 段音频或 1 张图片，图片与音频不能混用。
-                            </p>
-                            <Input aria-label="豆包音色 ID" value={voice} allowClear placeholder="留空按提示词生成，或输入可用的音色 ID" onChange={(event) => selectVoice(event.target.value.trim())} />
-                            {referenceAudioLabels !== undefined ? (
-                                <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                                    {config.audioMode === "unified_edit" ? "请连接参考音频后生成配音。" : "文本朗读使用所选音色；已连接的参考音频不参与本次生成。"}
-                                </p>
-                            ) : null}
-                            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                                仅填写当前模型已开通的音色或复刻音色 ID；不自动套用旧版音色列表。图片参考模式不使用此音色。
-                            </p>
-                        </>
-                    ) : museAudio ? (
+                    ) : officialVoiceProvider ? (
                         <>
                             <AutoComplete
                                 aria-label="渠道音色 ID"
                                 className="w-full"
-                                value={museVoiceInputValue}
-                                options={museVoiceOptions}
+                                value={officialVoiceInput}
+                                options={officialVoiceOptions}
                                 allowClear
-                                placeholder="搜索官方音色，或输入自定义描述"
+                                placeholder={museAudio ? "搜索官方音色，或输入自定义描述" : "搜索官方音色，或输入音色 ID"}
                                 popupMatchSelectWidth={false}
                                 styles={{
                                     root: { color: theme.node.text },
@@ -195,17 +220,37 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                                 }}
                                 filterOption={(input, option) => {
                                     const query = input.trim().toLowerCase();
-                                    if (!query || (museVoiceInputIsOption && query === museVoiceInputValue.trim().toLowerCase())) return true;
+                                    if (!query || (officialVoiceInputIsOption && query === officialVoiceInput.trim().toLowerCase())) return true;
                                     return String((option as { search?: string } | undefined)?.search || "").includes(query);
                                 }}
-                                onChange={(value) => selectMuseVoice(value)}
-                                onSelect={() => {
+                                onChange={(value) => selectOfficialVoice(value)}
+                                onBlur={() => selectOfficialVoice(officialVoiceInput, true)}
+                                onSelect={(value) => {
+                                    selectOfficialVoice(value);
                                     window.setTimeout(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined), 0);
                                 }}
                             />
                             <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                                {museVoiceStatus}
+                                {officialVoiceStatus}
                             </p>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="min-w-0 text-xs leading-5" style={{ color: theme.node.muted }}>
+                                    {museAudio ? "留空为自由生成" : "支持官方音色、复刻音色和手动 ID"}
+                                </span>
+                                <div className="flex shrink-0 gap-2">
+                                    {officialVoiceSampleUrl ? <OfficialVoiceSampleButton url={officialVoiceSampleUrl} label={officialVoiceItem?.label || "当前音色"} /> : null}
+                                    {cloneProvider ? (
+                                        <Button size="small" icon={<Mic className="size-3.5" />} onClick={() => setCloneOpen(true)}>
+                                            声音克隆
+                                        </Button>
+                                    ) : null}
+                                </div>
+                            </div>
+                            {doubao && referenceAudioLabels !== undefined ? (
+                                <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                                    {config.audioMode === "unified_edit" ? "请连接参考音频后生成配音。" : "文本朗读使用所选音色；已连接的参考音频不参与本次生成。"}
+                                </p>
+                            ) : null}
                         </>
                     ) : (
                         <>
@@ -296,6 +341,53 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                     </label>
                 )}
             </section>
+            {cloneProvider ? (
+                <AudioVoiceCloneModal
+                    open={cloneOpen}
+                    provider={cloneProvider}
+                    config={config}
+                    onClose={() => setCloneOpen(false)}
+                    onCreated={(value) => {
+                        onConfigChange("audioVoice", value);
+                        setCloneOpen(false);
+                    }}
+                />
+            ) : null}
         </ImageSettingsTheme>
+    );
+}
+
+function OfficialVoiceSampleButton({ url, label }: { url: string; label: string }) {
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const [playing, setPlaying] = useState(false);
+
+    useEffect(() => {
+        audioRef.current?.pause();
+        audioRef.current = null;
+        setPlaying(false);
+        return () => audioRef.current?.pause();
+    }, [url]);
+
+    const toggle = async () => {
+        if (playing) {
+            audioRef.current?.pause();
+            setPlaying(false);
+            return;
+        }
+        const audio = audioRef.current || new Audio(url);
+        audioRef.current = audio;
+        audio.onended = () => setPlaying(false);
+        try {
+            await audio.play();
+            setPlaying(true);
+        } catch {
+            setPlaying(false);
+        }
+    };
+
+    return (
+        <Button size="small" icon={playing ? <Pause className="size-3.5" /> : <Volume2 className="size-3.5" />} aria-label={`${playing ? "停止" : "试听"} ${label}`} onClick={() => void toggle()}>
+            {playing ? "停止" : "试听"}
+        </Button>
     );
 }

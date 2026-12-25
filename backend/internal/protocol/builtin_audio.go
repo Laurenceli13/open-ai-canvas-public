@@ -27,7 +27,7 @@ func tencentTTSAdapter() Adapter {
 	info.Parameters = []Parameter{
 		{Name: "model", Type: "string", Required: true, Mapping: "model", Description: "固定模型标识 tencent-tts。"},
 		{Name: "prompt", Type: "string", Required: true, Mapping: "Text", Description: "待合成文本，中文单次最多 150 字或英文最多 500 字母。"},
-		{Name: "audioVoice", Type: "string", Mapping: "VoiceType", Description: "腾讯云音色 ID，例如 101001。"},
+		{Name: "audioVoice", Type: "string", Mapping: "VoiceType", Description: "腾讯云音色 ID，例如 101001；一句话复刻音色使用 tencent:<VoiceType>:<FastVoiceType>。"},
 		{Name: "audioFormat", Type: "string", Mapping: "Codec", Description: "输出格式：mp3 或 wav。"},
 		{Name: "audioSpeed", Type: "number", Mapping: "Speed", Description: "语速倍率，支持 0.6-2.5。"},
 	}

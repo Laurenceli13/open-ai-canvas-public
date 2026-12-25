@@ -19,6 +19,15 @@ const config = {
     audioSpeed: "",
 };
 
+const systemConfig = (protocol: string, model: string) => ({
+    ...defaultConfig,
+    model,
+    audioModel: model,
+    channels: [createModelChannel({ id: `${protocol}-system`, models: [model], interfaceType: protocol, scope: "system" })],
+    audioVoice: "",
+    audioSpeed: "",
+});
+
 describe("canvas audio settings", () => {
     test("stale voice bindings remain recoverable without crashing", () => {
         const html = renderToStaticMarkup(
@@ -51,13 +60,43 @@ describe("canvas audio settings", () => {
         expect(html).not.toContain('aria-label="自定义语速"');
         expect(html).toContain('aria-label="音频格式"');
     });
-    test("renders Doubao voice input and prompt guidance without unsupported controls", () => {
+    test("renders Doubao official voices as a compact autocomplete without unsupported controls", () => {
         const html = renderToStaticMarkup(<AudioSettingsPanel config={config} theme={theme} onConfigChange={() => {}} />);
-        expect(html).toContain('aria-label="豆包音色 ID"');
+        expect(html).toContain('aria-label="渠道音色 ID"');
+        expect(html).toContain("301 个官方音色");
+        expect(html).not.toContain('aria-label="常用音色"');
+        expect(html).not.toContain("<datalist");
+        expect(html).not.toContain("声音克隆");
         expect(html).toContain("豆包提示词写法");
         expect(html).toContain("@Audio1");
         expect(html).toContain("1x 为正常语速");
         expect(html).not.toContain('aria-label="声音指令"');
+    });
+
+    test("offers official voices for configured system channels", () => {
+        for (const [protocol, model, count] of [
+            ["doubao-streaming-tts", "seed-audio-1.0", 301],
+            ["tencent-tts", "tencent-tts", 61],
+            ["aliyun-cosyvoice", "cosyvoice-v3-flash", 85],
+        ] as const) {
+            const html = renderToStaticMarkup(<AudioSettingsPanel config={systemConfig(protocol, model)} theme={theme} onConfigChange={() => {}} />);
+            expect(html).toContain('aria-label="渠道音色 ID"');
+            expect(html).toContain(`${count} 个官方音色`);
+            expect(html).not.toContain('aria-label="常用音色"');
+            expect(html).not.toContain("<datalist");
+        }
+    });
+
+    test("shows the official sample player for a selected Aliyun voice", () => {
+        const html = renderToStaticMarkup(<AudioSettingsPanel config={{ ...systemConfig("aliyun-cosyvoice", "cosyvoice-v3-flash"), audioVoice: "aliyun:longanyang" }} theme={theme} onConfigChange={() => {}} />);
+        expect(html).toContain("试听");
+        expect(html).toContain("龙安洋");
+    });
+
+    test("keeps voice cloning hidden for non-admin accounts", () => {
+        const html = renderToStaticMarkup(<AudioSettingsPanel config={systemConfig("tencent-tts", "tencent-tts")} theme={theme} onConfigChange={() => {}} />);
+        expect(html).toContain("61 个官方音色");
+        expect(html).not.toContain("声音克隆");
     });
 
     test("renders Muse voices as a compact autocomplete inside the original audio settings structure", () => {

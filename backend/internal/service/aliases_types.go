@@ -12,6 +12,9 @@ const (
 )
 
 type (
+	AudioVoiceCloneInput                   = app.AudioVoiceCloneInput
+	AudioVoiceCloneStatusInput             = app.AudioVoiceCloneStatusInput
+	AudioVoiceCloneResult                  = app.AudioVoiceCloneResult
 	SaveEcommerceProjectRequest            = app.SaveEcommerceProjectRequest
 	EcommerceCreativeDirectionsRequest     = app.EcommerceCreativeDirectionsRequest
 	EcommerceStyleChoice                   = app.EcommerceStyleChoice

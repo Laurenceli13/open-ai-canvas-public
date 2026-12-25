@@ -1,8 +1,11 @@
 import { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice } from "@/lib/doubao-audio-voices";
+import { aliyunCosyVoiceOptions } from "@/lib/aliyun-cosyvoice-voices";
+import { tencentAudioVoiceOptions } from "@/lib/tencent-audio-voices";
 import { resolveModelRequestConfig } from "@/stores/use-config-store";
 import type { AiConfig } from "@/stores/use-config-store";
 
 export { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice };
+export { aliyunCosyVoiceOptions, tencentAudioVoiceOptions };
 
 export const openAIAudioVoiceOptions = [
     { value: "alloy", label: "Alloy" },
@@ -114,29 +117,19 @@ export const miniMaxAudioFormatOptions = [
 
 export const qwenAudioFormatOptions = openAIAudioFormatOptions.filter((item) => ["mp3", "wav", "opus"].includes(item.value));
 
-export const tencentAudioVoiceOptions = [
-    { value: "tencent:101001", label: "亲切女声" },
-    { value: "tencent:101004", label: "通用男声" },
-    { value: "tencent:101011", label: "新闻女声" },
-    { value: "tencent:101013", label: "新闻男声" },
-];
+export const aliyunAudioVoiceOptions = aliyunCosyVoiceOptions.filter((item) => item.model === "cosyvoice-v3-flash");
 
-export const aliyunAudioVoiceOptions = [
-    { value: "aliyun:longanyang", label: "阳光青年" },
-    { value: "aliyun:longanhuan_v3", label: "元气少女" },
-    { value: "aliyun:longxiaochun_v3", label: "知性讲解" },
-    { value: "aliyun:longxiaoxia_v3", label: "沉稳播报" },
-    { value: "aliyun:longanyun_v3", label: "温暖男主" },
-    { value: "aliyun:longanwen_v3", label: "优雅女主" },
-    { value: "aliyun:longsanshu_v3", label: "质感大叔" },
-    { value: "aliyun:longyuan_v3", label: "治愈妈妈" },
-    { value: "aliyun:longlaobo_v3", label: "沧桑爷爷" },
-    { value: "aliyun:longlaoyi_v3", label: "烟火奶奶" },
-    { value: "aliyun:longjielidou_v3", label: "阳光少年" },
-    { value: "aliyun:longjiayi_v3", label: "粤语女声" },
-    { value: "aliyun:longlaotie_v3", label: "东北老铁" },
-    { value: "aliyun:longanxuan_v3", label: "带货主播" },
-];
+export function aliyunAudioVoiceOptionsForModel(model: string) {
+    const normalized = String(model || "")
+        .trim()
+        .toLowerCase();
+    const options = aliyunCosyVoiceOptions.filter((item) => item.model === normalized);
+    return options.length ? options : aliyunAudioVoiceOptions;
+}
+
+export function audioVoiceOptionSearchText(option: { value?: string; label?: string; search?: string; scene?: string; language?: string; name?: string; voiceType?: string; trait?: string; age?: string }) {
+    return [option.value, option.label, option.search, option.scene, option.language, option.name, option.voiceType, option.trait, option.age].filter(Boolean).join(" ").toLowerCase();
+}
 
 export const tencentAudioFormatOptions = openAIAudioFormatOptions.filter((item) => ["mp3", "wav"].includes(item.value));
 export const aliyunAudioFormatOptions = openAIAudioFormatOptions.filter((item) => ["mp3", "wav"].includes(item.value));
@@ -238,7 +231,7 @@ export function audioVoiceOptionsForConfig(config: AiConfig) {
                 : isTencentTTSConfig(config)
                   ? tencentAudioVoiceOptions
                   : isAliyunCosyVoiceConfig(config)
-                    ? aliyunAudioVoiceOptions
+                    ? aliyunAudioVoiceOptionsForModel(resolveModelRequestConfig(config, config.model || config.audioModel).model)
                     : openAIAudioVoiceOptions;
 }
 
@@ -276,7 +269,7 @@ export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
     if (isTencentTTSConfig(config)) {
         if (normalized.startsWith("tencent:")) return normalized;
         if (/^\d+$/.test(normalized)) return `tencent:${normalized}`;
-        return tencentAudioVoiceOptions[0].value;
+        return "tencent:101001";
     }
     if (isAliyunCosyVoiceConfig(config)) {
         if (normalized.startsWith("aliyun:")) return normalized;
@@ -292,6 +285,14 @@ export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
     }
     if (options.some((item) => item.value === normalized)) return normalized;
     return normalized || "alloy";
+}
+
+export function resolveOfficialAudioVoiceSelection(config: AiConfig, value: string) {
+    const input = String(value || "").trim();
+    const option = audioVoiceOptionsForConfig(config).find((item) => item.value === input || item.label === input);
+    if (option) return { voice: option.value, input: option.label };
+    const voice = normalizeAudioVoiceForConfig(config, input);
+    return { voice, input: voice };
 }
 
 export function normalizeAudioFormatForConfig(config: AiConfig, value: string) {

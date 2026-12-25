@@ -27,6 +27,8 @@ tags:
   - name: tasks
   - name: assets
   - name: models
+  - name: audio
+    description: 官方音色目录与声音复刻
   - name: agent
   - name: mcp
     description: Agent 个人及平台 MCP 连接、工具发现与市场配置
@@ -49,6 +51,65 @@ tags:
   - name: discover
     description: 发现广场公开浏览、点赞、模板复刻与管理员上架管理
 paths:
+  /audio/voice-clones:
+    post:
+      tags: [audio]
+      summary: 创建官方声音复刻任务
+      description: 仅登录管理员可用并须确认声音授权。服务端只使用当前管理员可访问的已启用系统渠道凭据；豆包、阿里 CosyVoice、腾讯云一句话复刻分别按官方文件大小、格式和参数限制校验。样本不写入公开日志，复刻请求不创建平台积分订单。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [provider, file, name, consent]
+              properties:
+                provider: { type: string, enum: [doubao, aliyun, tencent] }
+                channelId: { type: string }
+                modelKey: { type: string }
+                logicalModelId: { type: string }
+                name: { type: string }
+                language: { type: string }
+                gender: { type: string }
+                engine: { type: string }
+                sampleRate: { type: string }
+                promptText: { type: string }
+                demoText: { type: string }
+                consent: { type: string, enum: ["true"] }
+                file: { type: string, format: binary }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /audio/voice-clones/status:
+    post:
+      tags: [audio]
+      summary: 查询官方声音复刻状态
+      description: 仅登录管理员可用。返回 processing、ready 或 failed；ready 时包含可直接写入音频音色字段的 voiceValue，可选返回试听音频 URL。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider]
+              properties:
+                provider: { type: string, enum: [doubao, aliyun, tencent] }
+                channelId: { type: string }
+                modelKey: { type: string }
+                logicalModelId: { type: string }
+                taskId: { type: string }
+                voiceId: { type: string }
+                speakerId: { type: string }
+                customSpeakerId: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /admin/settings/database-backup:
     get:
       tags: [admin]

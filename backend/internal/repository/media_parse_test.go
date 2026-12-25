@@ -17,6 +17,12 @@ func TestMediaParseDayBoundaryUsesShanghai(t *testing.T) {
 	if got := parseDayStartAt(midnight); !got.Equal(midnight) {
 		t.Fatalf("midnight = %s", got)
 	}
+	previousLocal := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = previousLocal })
+	if got := parseDayStartForQuery(midnight); got.Location() != time.UTC || !got.Equal(midnight) {
+		t.Fatalf("UTC query boundary = %s", got)
+	}
 }
 
 func TestMediaParseAdmissionAndRollback(t *testing.T) {

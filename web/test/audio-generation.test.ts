@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
     aliyunAudioFormatOptions,
     aliyunAudioVoiceOptions,
+    aliyunAudioVoiceOptionsForModel,
+    aliyunCosyVoiceOptions,
+    audioVoiceOptionSearchText,
+    audioVoiceOptionsForConfig,
     doubaoAudioVoiceOptions,
     isAliyunCosyVoiceConfig,
     isDoubaoAudioConfig,
@@ -18,6 +22,7 @@ import {
     normalizeMuseAudioSpeed,
     normalizeMuseAudioTimeout,
     normalizeMuseAudioVoice,
+    resolveOfficialAudioVoiceSelection,
     tencentAudioFormatOptions,
     tencentAudioVoiceOptions,
 } from "../src/lib/audio-generation";
@@ -78,9 +83,12 @@ describe("audio voice protocol handling", () => {
     test("uses Tencent official voices and formats", () => {
         const tencent = { ...config("tencent-tts"), model: "tencent-tts", audioModel: "tencent-tts" } as any;
         expect(isTencentTTSConfig(tencent)).toBe(true);
-        expect(tencentAudioVoiceOptions.length).toBeGreaterThanOrEqual(4);
+        expect(tencentAudioVoiceOptions).toHaveLength(61);
+        expect(new Set(tencentAudioVoiceOptions.map((item) => item.value)).size).toBe(61);
+        expect(tencentAudioVoiceOptions.every((item) => item.value.startsWith("tencent:") && item.label && item.search)).toBe(true);
         expect(normalizeAudioVoiceForConfig(tencent, "alloy")).toBe("tencent:101001");
         expect(normalizeAudioVoiceForConfig(tencent, "101004")).toBe("tencent:101004");
+        expect(normalizeAudioVoiceForConfig(tencent, "tencent:200000400:WCHN-demo")).toBe("tencent:200000400:WCHN-demo");
         expect(normalizeAudioFormatForConfig(tencent, "pcm")).toBe("mp3");
         expect(normalizeAudioSpeedForConfig(tencent, "4")).toBe("2.5");
         expect(normalizeAudioSpeedForConfig(tencent, "0.25")).toBe("0.6");
@@ -90,12 +98,32 @@ describe("audio voice protocol handling", () => {
     test("uses Aliyun CosyVoice official voices and formats", () => {
         const aliyun = { ...config("aliyun-cosyvoice"), model: "cosyvoice-v3-flash", audioModel: "cosyvoice-v3-flash" } as any;
         expect(isAliyunCosyVoiceConfig(aliyun)).toBe(true);
-        expect(aliyunAudioVoiceOptions.length).toBeGreaterThanOrEqual(14);
+        expect(aliyunCosyVoiceOptions).toHaveLength(190);
+        expect(aliyunAudioVoiceOptions).toHaveLength(85);
+        expect(aliyunAudioVoiceOptionsForModel("cosyvoice-v3-plus")).toHaveLength(2);
+        expect(aliyunAudioVoiceOptionsForModel("cosyvoice-v2")).toHaveLength(103);
+        expect(audioVoiceOptionsForConfig(aliyun)).toHaveLength(85);
+        expect(aliyunAudioVoiceOptions.every((item) => item.sampleUrl.startsWith("https://") && item.search)).toBe(true);
         expect(normalizeAudioVoiceForConfig(aliyun, "alloy")).toBe("aliyun:longanyang");
         expect(normalizeAudioVoiceForConfig(aliyun, "longanhuan_v3")).toBe("aliyun:longanhuan_v3");
         expect(normalizeAudioFormatForConfig(aliyun, "wav")).toBe("wav");
         expect(normalizeAudioSpeedForConfig(aliyun, "4")).toBe("2");
         expect(aliyunAudioFormatOptions.map((item) => item.value)).toEqual(["mp3", "wav"]);
+    });
+
+    test("searches official voice metadata", () => {
+        const tencent = tencentAudioVoiceOptions.find((item) => item.value === "tencent:101001")!;
+        const aliyun = aliyunAudioVoiceOptions.find((item) => item.value === "aliyun:longanyang")!;
+        expect(audioVoiceOptionSearchText(tencent)).toContain("智瑜");
+        expect(audioVoiceOptionSearchText(aliyun)).toContain("阳光大男孩");
+    });
+
+    test("commits manually typed official voice IDs without rewriting them while typing", () => {
+        const tencent = { ...config("tencent-tts"), model: "tencent-tts", audioModel: "tencent-tts" } as any;
+        const aliyun = { ...config("aliyun-cosyvoice"), model: "cosyvoice-v3-flash", audioModel: "cosyvoice-v3-flash" } as any;
+        expect(resolveOfficialAudioVoiceSelection(tencent, "101004")).toEqual({ voice: "tencent:101004", input: "tencent:101004" });
+        expect(resolveOfficialAudioVoiceSelection(tencent, "智云 · 通用男声 · 精品音色 · 中文")).toEqual({ voice: "tencent:101004", input: "智云 · 通用男声 · 精品音色 · 中文" });
+        expect(resolveOfficialAudioVoiceSelection(aliyun, "myvoice")).toEqual({ voice: "aliyun:myvoice", input: "aliyun:myvoice" });
     });
 });
 

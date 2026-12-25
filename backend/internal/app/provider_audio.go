@@ -83,10 +83,9 @@ func runTencentTTSTask(ctx context.Context, input canvasGenerationInput) (map[st
 	if !tencentTTSTextWithinLimit(input.Prompt) {
 		return nil, errors.New("腾讯云 TTS 单次仅支持中文 150 字或英文 500 字母，请缩短文本后重试")
 	}
-	voice := platformAudioVoice(input.Config, "tencent:", "101001")
-	voiceType, err := strconv.ParseInt(voice, 10, 64)
+	voiceType, fastVoiceType, err := tencentTTSVoice(input.Config)
 	if err != nil {
-		return nil, errors.New("腾讯云音色 ID 必须是数字，例如 101001")
+		return nil, err
 	}
 	format, err := normalizePlatformAudioFormat(input.Config.AudioFormat)
 	if err != nil {
@@ -112,6 +111,9 @@ func runTencentTTSTask(ctx context.Context, input canvasGenerationInput) (map[st
 		"SampleRate":      16000,
 		"Codec":           format,
 		"EnableSubtitle":  false,
+	}
+	if fastVoiceType != "" {
+		body["FastVoiceType"] = fastVoiceType
 	}
 	spec := protocol.RequestSpec{
 		Method:      http.MethodPost,
@@ -374,6 +376,26 @@ func platformAudioVoice(config providerConfig, prefix, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+func tencentTTSVoice(config providerConfig) (int64, string, error) {
+	value := platformAudioVoice(config, "tencent:", "101001")
+	parts := strings.Split(value, ":")
+	if len(parts) > 2 || strings.TrimSpace(parts[0]) == "" {
+		return 0, "", errors.New("腾讯云音色格式无效，请使用 tencent:音色ID 或 tencent:音色ID:快速复刻音色ID")
+	}
+	voiceType, err := strconv.ParseInt(strings.TrimSpace(parts[0]), 10, 64)
+	if err != nil {
+		return 0, "", errors.New("腾讯云音色 ID 必须是数字，例如 101001")
+	}
+	fastVoiceType := ""
+	if len(parts) == 2 {
+		fastVoiceType = strings.TrimSpace(parts[1])
+		if fastVoiceType == "" || len(fastVoiceType) > 256 || strings.ContainsAny(fastVoiceType, "\r\n\t") {
+			return 0, "", errors.New("腾讯云快速复刻音色 ID 无效")
+		}
+	}
+	return voiceType, fastVoiceType, nil
 }
 
 func platformHeaderValue(headers []OutboundHeader, name string) string {

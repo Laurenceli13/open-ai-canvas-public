@@ -236,8 +236,11 @@ func TestCloudAgentMediaSizeRatioMaterializedAsPixelsIsSameSpec(t *testing.T) {
 		}
 	}
 	ratioModel := map[string]any{"mode": "image", "config": map[string]any{"size": "1:1"}, "capabilityOptions": map[string]any{"size": "1:1"}}
-	if err := validateCloudAgentResolvedMediaOptions(map[string]any{"size": "2048x2048"}, ratioModel); err == nil {
-		t.Fatal("pixels collapsed to a ratio must still be reported")
+	if err := validateCloudAgentResolvedMediaOptions(map[string]any{"size": "2048x2048"}, ratioModel); err != nil {
+		t.Fatalf("same frame materialized as a ratio was rejected: %v", err)
+	}
+	if err := validateCloudAgentResolvedMediaOptions(map[string]any{"size": "1024x1536"}, ratioModel); err == nil {
+		t.Fatal("different frame accepted")
 	}
 }
 

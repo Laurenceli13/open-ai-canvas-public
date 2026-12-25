@@ -308,6 +308,27 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 - `muse2api-audio-speech` 是同步兼容 Provider：`POST /v1/audio/speech`，支持 `model=muse-audio` 或 `tts-1`、`input`、可选 `voice/speed/instructions`、`response_format=mp3`，返回 `audio/mpeg` 字节流。
 - 自定义渠道与系统渠道的 GET 轮询/结果请求只允许插件 manifest 明确声明的路径模板；POST 音频入口仍受模型授权、媒体类型和请求大小限制。`mix` 表示 Muse 同轨直接生成旁白与背景音乐，不是客户端二次混音。
 
+## 豆包、阿里与腾讯官方音色
+
+音频设置内置三家的官方系统音色目录，不读取也不下发渠道密钥：
+
+- 豆包 TTS 2.0：301 个音色，按音色 ID 去重；仍可手动填写官方或复刻音色 ID。
+- 腾讯云实时语音合成：61 个音色；默认音色保持 `tencent:101001`，避免升级目录后改变既有默认生成与计费行为。
+- 阿里 CosyVoice：190 个系统音色，按模型显示 `cosyvoice-v3-flash` 85 个、`cosyvoice-v3-plus` 2 个、`cosyvoice-v2` 103 个；官方样本音频可直接试听。
+
+三家统一使用现有音色输入框的可搜索自动完成控件。手动输入只在失焦后归一化，腾讯数字 ID 会保存为 `tencent:<VoiceType>`，复刻音色保存为 `tencent:<VoiceType>:<FastVoiceType>`；阿里音色保存为 `aliyun:<voice_id>`。
+
+声音复刻当前仅管理员可用，避免在尚未配置独立“复刻价格档”时由普通用户直接消耗管理员的上游账户：
+
+| 接口 | 说明 |
+| --- | --- |
+| `POST /api/audio/voice-clones` | 登录管理员 multipart 提交 `provider`、`file`、`name`、`consent=true` 及可选渠道、模型、语言、试听文本等字段；每分钟最多 3 次。服务端只使用当前管理员可访问的已启用系统渠道，不接受用户自定义渠道密钥 |
+| `POST /api/audio/voice-clones/status` | 登录管理员查询复刻状态；每分钟最多 60 次。返回 `processing`、`ready` 或 `failed`，`ready` 时返回可直接写入音色字段的 `voiceValue` 和可选试听 URL |
+
+豆包调用官方 V3 `voice_clone` / `get_voice`，样本最大 10 MB；旧版 `openspeech.bytedance.com` 使用顶层 `text` 传样本转写，新版 `voice.cn-beijing.volces.com` 使用 `extra_params.prompt_text`。阿里调用百炼 `voice-enrollment` 的 `create_voice` / `query_voice`，目标模型必须与后续合成模型一致。腾讯调用 VRS `DetectEnvAndSoundQuality`、`CreateVRSTask`、`DescribeVRSTaskStatus`，一句话复刻样本最大 2 MB、仅支持 `wav/mp3/aac/m4a`，并把返回的 `FastVoiceType` 写入后续 TextToVoice 请求。
+
+复刻请求本身不创建平台积分订单；复刻完成后的音色用于正常音频生成时，继续按所选音频模型的既有价格档预授权、结算和退款。
+
 `changes` 可包含 `capability`（仅初始化未设置类型的模型）、`protocol`、`protocolRelease`（指定目标插件发行版 SHA-256，传空串切换到当前发行版，省略沿用原行为）、`displayName`、`description`、`enabled`、`pricingEnabled`、`capabilityTemplate`、`pricingTemplate`。省略字段保持原值，不接受以 `null` 隐式清空或设置为零。`capabilityTemplate` 只需 `{capabilityConfig}`，不能用模板内容隐式切换协议；`pricingTemplate` 为 `{priceCurrency,referenceVideoBilling,priceTiers}`，金额和开关按价格档合同明确提供。
 
 `pricingEnabled` 对所选模型全部价格档的「可供用户使用」生效，不修改金额、成本或免费状态。整个批次先组合并校验最终配置，检查模型时间戳及能力 / 价格版本，再在一个事务内写入；任一项失效或类型冲突则整批零写入，返回 HTTP 400、`reason=invalid_argument`。接口拒绝未知字段及多余 JSON 对象，批量请求体上限为 2 MiB。客户端收到成功后刷新失败时，应刷新列表而非重发修改。

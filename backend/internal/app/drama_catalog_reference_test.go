@@ -17,6 +17,19 @@ func TestDramaTextCatalogReturnsEachModelsConfiguredIcon(t *testing.T) {
 	if err := db.Model(&model.ChannelModel{}).Where("id = ?", "cm").Update("icon", "openai").Error; err != nil {
 		t.Fatal(err)
 	}
+	directCatalog, err := service.DramaModelCatalog("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	directIcon := ""
+	for _, option := range directCatalog.Options["text"] {
+		if option.Choice.ChannelID == "channel" && option.Choice.ModelKey == "text-test" {
+			directIcon = option.Icon
+		}
+	}
+	if directIcon != "openai" {
+		t.Fatalf("channel icon = %q", directIcon)
+	}
 	spec, err := CapabilitySpecFromModelCapabilityConfig(DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceChatCompletion), "text-test"), "text")
 	if err != nil {
 		t.Fatal(err)
@@ -32,17 +45,19 @@ func TestDramaTextCatalogReturnsEachModelsConfiguredIcon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var directIcon, logicalIcon string
+	logicalIcon := ""
 	for _, option := range catalog.Options["text"] {
-		switch {
-		case option.Choice.ChannelID == "channel" && option.Choice.ModelKey == "text-test":
-			directIcon = option.Icon
-		case option.Choice.LogicalModelID == logical.ID:
+		if option.Choice.LogicalModelID == logical.ID {
 			logicalIcon = option.Icon
 		}
 	}
-	if directIcon != "openai" || logicalIcon != "gemini" {
-		t.Fatalf("channel icon = %q, logical model icon = %q", directIcon, logicalIcon)
+	if logicalIcon != "gemini" {
+		t.Fatalf("logical model icon = %q", logicalIcon)
+	}
+	for _, option := range catalog.Options["text"] {
+		if option.Choice.ChannelID == "channel" && option.Choice.ModelKey == "text-test" {
+			t.Fatal("logical model route must hide its covered direct channel model")
+		}
 	}
 }
 

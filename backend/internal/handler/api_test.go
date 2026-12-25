@@ -57,6 +57,8 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 		"GET /api/resources":                                                false,
 		"GET /api/skills/presets":                                           false,
 		"GET /api/audio/muse-voices":                                        false,
+		"POST /api/audio/voice-clones":                                      false,
+		"POST /api/audio/voice-clones/status":                               false,
 		"GET /api/agent/skills/usage":                                       false,
 		"GET /api/admin/request-protocols":                                  false,
 		"POST /api/admin/request-protocols":                                 false,
@@ -71,6 +73,11 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 	for route, found := range wanted {
 		if !found {
 			t.Errorf("route %s is not registered", route)
+		}
+	}
+	for _, path := range []string{"/api/audio/voice-clones", "/api/audio/voice-clones/status"} {
+		if !storageReadOnlyExempt(http.MethodPost, path) {
+			t.Errorf("voice clone route %s must remain available while storage is read-only", path)
 		}
 	}
 

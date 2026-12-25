@@ -29,6 +29,8 @@ var storageReadOnlyExemptRoutes = map[string]struct{}{
 	"/assets/batch-delete":                 {},
 	"/assets/batch":                        {},
 	"/resources/access":                    {},
+	"/audio/voice-clones":                  {},
+	"/audio/voice-clones/status":           {},
 	"/announcements/read":                  {},
 	"/models/available":                    {},
 	"/models/:id/quote":                    {},
