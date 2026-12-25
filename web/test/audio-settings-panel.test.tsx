@@ -73,6 +73,7 @@ describe("canvas audio settings", () => {
         expect(html).toContain("w-[var(--panel-width-compact)] space-y-4");
         expect(html).toContain("<fieldset");
         expect(html).toContain("<legend");
+        expect(html).toContain("font-size:var(--fs-caption)");
         expect(html).toContain('aria-label="音频生成模式"');
         expect(html).toContain('aria-label="渠道音色 ID"');
         expect(html).not.toContain('aria-label="常用音色"');

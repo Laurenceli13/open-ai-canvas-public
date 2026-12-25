@@ -77,9 +77,10 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
     const voice = normalizeAudioVoiceForConfig(config, config.audioVoice);
     const voices = audioVoiceOptionsForConfig(config);
     const currentVoice = voices.some((item) => item.value === voice) ? voices : [{ value: voice, label: voice || "不指定音色" }, ...voices];
-    const museVoiceOptions = (museVoiceCatalog?.data || []).map((item) => ({ value: item.id, label: museAudioVoiceOptionLabel(item), search: museAudioVoiceSearchText(item) }));
+    const museVoiceOptions = (museVoiceCatalog?.data || []).map((item) => ({ value: museAudioVoiceOptionLabel(item), label: museAudioVoiceOptionLabel(item), search: museAudioVoiceSearchText(item), voiceId: item.id }));
     const museVoiceItem = museVoiceCatalog?.data.find((item) => item.id === voice || item.officialVoiceId === voice);
     const museVoiceInputValue = museVoiceItem ? museAudioVoiceOptionLabel(museVoiceItem) : voice;
+    const museVoiceInputIsOption = museVoiceOptions.some((item) => item.value === museVoiceInputValue);
     const museVoiceStatus = museVoiceCatalogState === "ready" ? `${museVoiceCatalog?.data.length || 0} 个官方音色 · 留空为自由生成` : museVoiceCatalogState === "failed" ? "官方音色暂不可用 · 留空为自由生成" : "正在加载官方音色 · 留空为自由生成";
     const formats = audioFormatOptionsForConfig(config);
     const format = normalizeAudioFormatForConfig(config, config.audioFormat);
@@ -88,6 +89,12 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
         onConfigChange("audioVoice", value);
         if (!museAudio) return;
         const matched = findMuseAudioVoice(museVoiceCatalog, value);
+        if (matched?.language) onConfigChange("audioLanguage", matched.language);
+    };
+    const selectMuseVoice = (value: string) => {
+        const option = museVoiceOptions.find((item) => item.value === value);
+        const matched = option ? museVoiceCatalog?.data.find((item) => item.id === option.voiceId) : findMuseAudioVoice(museVoiceCatalog, value);
+        onConfigChange("audioVoice", option?.voiceId || value);
         if (matched?.language) onConfigChange("audioLanguage", matched.language);
     };
     const referenceVoice = config.audioMode === "unified_edit" && Boolean(referenceAudioLabels?.length);
@@ -109,7 +116,7 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                 />
                 {referenceVoice && characterReferences.length && onBindingsChange ? (
                     <fieldset className="space-y-2">
-                        <legend className="text-xs" style={{ color: theme.node.muted }}>
+                        <legend className="text-xs" style={{ color: theme.node.muted, fontSize: "var(--fs-caption)", lineHeight: 1.5 }}>
                             角色音色对应 <span className="opacity-70">仅本次生成</span>
                         </legend>
                         {characterReferences.map((character) => {
@@ -141,7 +148,7 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                     </fieldset>
                 ) : null}
                 <fieldset className="space-y-2">
-                    <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                    <legend className="mb-2 text-xs" style={{ color: theme.node.muted, fontSize: "var(--fs-caption)", lineHeight: 1.5 }}>
                         音色
                     </legend>
                     {referenceVoice ? (
@@ -178,6 +185,9 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                                 placeholder="搜索官方音色，或输入自定义描述"
                                 popupMatchSelectWidth={false}
                                 styles={{
+                                    root: { color: theme.node.text },
+                                    content: { color: theme.node.text },
+                                    input: { color: theme.node.text, WebkitTextFillColor: theme.node.text },
                                     popup: {
                                         root: { width: "min(420px, calc(100vw - 48px))" },
                                         listItem: { whiteSpace: "normal", lineHeight: 1.45 },
@@ -185,10 +195,13 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                                 }}
                                 filterOption={(input, option) => {
                                     const query = input.trim().toLowerCase();
-                                    if (!query || query === museVoiceInputValue.trim().toLowerCase()) return true;
+                                    if (!query || (museVoiceInputIsOption && query === museVoiceInputValue.trim().toLowerCase())) return true;
                                     return String((option as { search?: string } | undefined)?.search || "").includes(query);
                                 }}
-                                onChange={(value) => selectVoice(value)}
+                                onChange={(value) => selectMuseVoice(value)}
+                                onSelect={() => {
+                                    window.setTimeout(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined), 0);
+                                }}
                             />
                             <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
                                 {museVoiceStatus}
@@ -209,13 +222,13 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                     )}
                 </fieldset>
                 <fieldset>
-                    <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                    <legend className="mb-2 text-xs" style={{ color: theme.node.muted, fontSize: "var(--fs-caption)", lineHeight: 1.5 }}>
                         音频格式
                     </legend>
                     <Radio.Group aria-label="音频格式" value={format} options={formats} onChange={(event) => onConfigChange("audioFormat", event.target.value)} className="media-option-radios flex flex-wrap gap-2" />
                 </fieldset>
                 <fieldset className="space-y-2">
-                    <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                    <legend className="mb-2 text-xs" style={{ color: theme.node.muted, fontSize: "var(--fs-caption)", lineHeight: 1.5 }}>
                         语速
                     </legend>
                     {referenceVoice ? (
