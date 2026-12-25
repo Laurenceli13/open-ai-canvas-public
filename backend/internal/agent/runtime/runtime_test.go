@@ -170,12 +170,15 @@ if (process.env.DATABASE_URL) {
   process.stdout.write(JSON.stringify({ event: "settled" }) + "\n");
 }
 `)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := Run(ctx, ProcessRequest{Model: map[string]any{"id": "m"}}, noopBridge()); err != nil {
-		if strings.Contains(err.Error(), "leaked") {
-			t.Fatal("backend environment leaked into the Agent runtime")
+	for i := 0; i < 20; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := Run(ctx, ProcessRequest{Model: map[string]any{"id": "m"}}, noopBridge())
+		cancel()
+		if err != nil {
+			if strings.Contains(err.Error(), "leaked") {
+				t.Fatal("backend environment leaked into the Agent runtime")
+			}
+			t.Fatalf("attempt %d: %v", i, err)
 		}
-		t.Fatal(err)
 	}
 }

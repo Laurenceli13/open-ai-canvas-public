@@ -131,7 +131,9 @@ func Run(ctx context.Context, request ProcessRequest, bridge Bridge) error {
 	if exitErr != nil {
 		return exitErr
 	}
-	if inputErr != nil {
+	// 运行时可以在读完请求前正常退出；Wait 会关闭 stdin，此时写入和关闭
+	// 都可能返回 os.ErrClosed，不能把它误判为运行时失败。
+	if inputErr != nil && !errors.Is(inputErr, os.ErrClosed) {
 		return fmt.Errorf("write Agent runtime input: %w", inputErr)
 	}
 	return nil

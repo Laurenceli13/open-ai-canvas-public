@@ -64,7 +64,7 @@ jobs:
           version="$(tr -d '\r\n' < VERSION)"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             [[ "$version" == "$GITHUB_REF_NAME" ]] || { echo "VERSION=$version does not match tag $GITHUB_REF_NAME" >&2; exit 1; }
-            grep -Fqx "## $version" CHANGELOG.md || { echo "CHANGELOG.md is missing ## $version" >&2; exit 1; }
+            grep -Eq "^## ${version//./\\.}([[:space:]]|$)" CHANGELOG.md || { echo "CHANGELOG.md is missing ## $version" >&2; exit 1; }
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image_tag=${version#v}" >> "$GITHUB_OUTPUT"
