@@ -160,7 +160,7 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                         <>
                             <Input
                                 aria-label="渠道音色 ID"
-                                value={qwenAudio ? voice : config.audioVoice || ""}
+                                value={museAudio || qwenAudio ? voice : config.audioVoice || ""}
                                 list={listId}
                                 placeholder={museAudio ? "搜索官方音色，或输入自定义描述" : "输入渠道音色 ID"}
                                 onChange={(event) => selectVoice(event.target.value)}

@@ -86,6 +86,9 @@ describe("canvas audio settings", () => {
         expect(html).not.toContain("MUSE2API 语言");
         expect(html).not.toContain("MUSE2API 背景音乐");
         expect(canvasAudioSource(muse, []).label).toBe("音色：ko-wry-tugboat");
+        const freeHtml = renderToStaticMarkup(<AudioSettingsPanel config={{ ...muse, audioVoice: "" }} theme={theme} onConfigChange={() => {}} />);
+        expect(freeHtml).toContain("自由生成");
+        expect(freeHtml).not.toContain('value="alloy"');
     });
 
     test("keeps explicit empty node voice instead of inheriting global voice", () => {
