@@ -60,7 +60,7 @@ describe("canvas audio settings", () => {
         expect(html).not.toContain('aria-label="声音指令"');
     });
 
-    test("renders Muse voices inside the original audio settings structure", () => {
+    test("renders Muse voices as a compact autocomplete inside the original audio settings structure", () => {
         const channel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
         const muse = {
             ...defaultConfig,
@@ -75,20 +75,31 @@ describe("canvas audio settings", () => {
         expect(html).toContain("<legend");
         expect(html).toContain('aria-label="音频生成模式"');
         expect(html).toContain('aria-label="渠道音色 ID"');
-        expect(html).toContain('aria-label="常用音色"');
+        expect(html).not.toContain('aria-label="常用音色"');
+        expect(html).not.toContain("<datalist");
         expect(html).toContain('aria-label="音频格式"');
         expect(html).toContain('aria-label="常用语速"');
         expect(html).toContain('aria-label="自定义语速"');
         expect(html).toContain('aria-label="声音指令"');
         expect(html).toContain("自由生成");
-        expect(html).toContain("搜索官方音色，或输入自定义描述");
+        expect(html).toContain("正在加载官方音色");
+        expect(html).toContain("留空为自由生成");
         expect(html).not.toContain("MUSE2API 音频模式");
         expect(html).not.toContain("MUSE2API 语言");
         expect(html).not.toContain("MUSE2API 背景音乐");
         expect(canvasAudioSource(muse, []).label).toBe("音色：ko-wry-tugboat");
         const freeHtml = renderToStaticMarkup(<AudioSettingsPanel config={{ ...muse, audioVoice: "" }} theme={theme} onConfigChange={() => {}} />);
         expect(freeHtml).toContain("自由生成");
+        expect(freeHtml).toContain("搜索官方音色，或输入自定义描述");
         expect(freeHtml).not.toContain('value="alloy"');
+    });
+
+    test("keeps the upstream voice controls for non-Muse audio providers", () => {
+        const html = renderToStaticMarkup(<AudioSettingsPanel config={{ ...defaultConfig, audioMode: "tts", audioVoice: "alloy" }} theme={theme} onConfigChange={() => {}} />);
+        expect(html).toContain('aria-label="渠道音色 ID"');
+        expect(html).toContain('aria-label="常用音色"');
+        expect(html).toContain("<datalist");
+        expect(html).toContain("Alloy");
     });
 
     test("keeps explicit empty node voice instead of inheriting global voice", () => {

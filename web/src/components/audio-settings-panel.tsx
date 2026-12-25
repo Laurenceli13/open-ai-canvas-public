@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Input, InputNumber, Radio, Select } from "antd";
+import { AutoComplete, Input, InputNumber, Radio, Select } from "antd";
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
 import {
     audioFormatOptionsForConfig,
@@ -23,7 +23,7 @@ import type { CanvasAudioSettingKey } from "@/components/canvas/canvas-audio-set
 import { canvasReferenceDisplayName, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasAudioVoiceBinding } from "@/lib/canvas/canvas-audio-voice-bindings";
 import { CanvasReferenceAudioPreview } from "@/components/canvas/canvas-reference-audio-preview";
-import { findMuseAudioVoice, museAudioVoiceOptionLabel, type MuseAudioVoiceCatalog } from "@/lib/muse-audio-voices";
+import { findMuseAudioVoice, museAudioVoiceOptionLabel, museAudioVoiceSearchText, type MuseAudioVoiceCatalog } from "@/lib/muse-audio-voices";
 import { requestMuseAudioVoiceCatalog } from "@/services/api/audio";
 
 type AudioSettingsPanelProps = {
@@ -47,20 +47,27 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
     const aliyunCosyVoice = isAliyunCosyVoiceConfig(config);
     const museAudio = isMuse2APIAudioConfig(config);
     const [museVoiceCatalog, setMuseVoiceCatalog] = useState<MuseAudioVoiceCatalog | null>(null);
+    const [museVoiceCatalogState, setMuseVoiceCatalogState] = useState<"idle" | "loading" | "ready" | "failed">("idle");
 
     useEffect(() => {
         if (!museAudio) {
             setMuseVoiceCatalog(null);
+            setMuseVoiceCatalogState("idle");
             return;
         }
         let active = true;
         const controller = new AbortController();
         setMuseVoiceCatalog(null);
+        setMuseVoiceCatalogState("loading");
         void requestMuseAudioVoiceCatalog(config, { signal: controller.signal })
             .then((catalog) => {
-                if (active) setMuseVoiceCatalog(catalog);
+                if (!active) return;
+                setMuseVoiceCatalog(catalog);
+                setMuseVoiceCatalogState("ready");
             })
-            .catch(() => {});
+            .catch(() => {
+                if (active) setMuseVoiceCatalogState("failed");
+            });
         return () => {
             active = false;
             controller.abort();
@@ -68,8 +75,12 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
     }, [museAudio, config.apiFormat, config.apiKey, config.audioModel, config.baseUrl, config.channels, config.model]);
 
     const voice = normalizeAudioVoiceForConfig(config, config.audioVoice);
-    const voices = museAudio ? [{ value: "", label: "自由生成" }, ...(museVoiceCatalog?.data || []).map((item) => ({ value: item.id, label: museAudioVoiceOptionLabel(item) }))] : audioVoiceOptionsForConfig(config);
+    const voices = audioVoiceOptionsForConfig(config);
     const currentVoice = voices.some((item) => item.value === voice) ? voices : [{ value: voice, label: voice || "不指定音色" }, ...voices];
+    const museVoiceOptions = (museVoiceCatalog?.data || []).map((item) => ({ value: item.id, label: museAudioVoiceOptionLabel(item), search: museAudioVoiceSearchText(item) }));
+    const museVoiceItem = museVoiceCatalog?.data.find((item) => item.id === voice || item.officialVoiceId === voice);
+    const museVoiceInputValue = museVoiceItem ? museAudioVoiceOptionLabel(museVoiceItem) : voice;
+    const museVoiceStatus = museVoiceCatalogState === "ready" ? `${museVoiceCatalog?.data.length || 0} 个官方音色 · 留空为自由生成` : museVoiceCatalogState === "failed" ? "官方音色暂不可用 · 留空为自由生成" : "正在加载官方音色 · 留空为自由生成";
     const formats = audioFormatOptionsForConfig(config);
     const format = normalizeAudioFormatForConfig(config, config.audioFormat);
     const speed = museAudio ? normalizeAudioSpeedValue(config.audioSpeed) : normalizeAudioSpeedForConfig(config, config.audioSpeed);
@@ -156,15 +167,36 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                                 仅填写当前模型已开通的音色或复刻音色 ID；不自动套用旧版音色列表。图片参考模式不使用此音色。
                             </p>
                         </>
+                    ) : museAudio ? (
+                        <>
+                            <AutoComplete
+                                aria-label="渠道音色 ID"
+                                className="w-full"
+                                value={museVoiceInputValue}
+                                options={museVoiceOptions}
+                                allowClear
+                                placeholder="搜索官方音色，或输入自定义描述"
+                                popupMatchSelectWidth={false}
+                                styles={{
+                                    popup: {
+                                        root: { width: "min(420px, calc(100vw - 48px))" },
+                                        listItem: { whiteSpace: "normal", lineHeight: 1.45 },
+                                    },
+                                }}
+                                filterOption={(input, option) => {
+                                    const query = input.trim().toLowerCase();
+                                    if (!query || query === museVoiceInputValue.trim().toLowerCase()) return true;
+                                    return String((option as { search?: string } | undefined)?.search || "").includes(query);
+                                }}
+                                onChange={(value) => selectVoice(value)}
+                            />
+                            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                                {museVoiceStatus}
+                            </p>
+                        </>
                     ) : (
                         <>
-                            <Input
-                                aria-label="渠道音色 ID"
-                                value={museAudio || qwenAudio ? voice : config.audioVoice || ""}
-                                list={listId}
-                                placeholder={museAudio ? "搜索官方音色，或输入自定义描述" : "输入渠道音色 ID"}
-                                onChange={(event) => selectVoice(event.target.value)}
-                            />
+                            <Input aria-label="渠道音色 ID" value={qwenAudio ? voice : config.audioVoice || ""} list={listId} placeholder="输入渠道音色 ID" onChange={(event) => selectVoice(event.target.value)} />
                             <datalist id={listId}>
                                 {currentVoice.map((item) => (
                                     <option value={item.value} key={item.value}>
