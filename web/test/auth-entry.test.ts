@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { authDialogLanding, authPageURL, authViewFromPath, resolveLoginMode, safeAuthNext } from "../src/lib/auth-entry";
+import { authDialogLanding, authPageURL, authViewFromPath, formatReferralCodeInput, isValidReferralCode, resolveLoginMode, safeAuthNext } from "../src/lib/auth-entry";
 
 const source = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
 
@@ -72,5 +72,13 @@ describe("登录入口打开方式", () => {
         expect(panel).toContain('role="radiogroup"');
         expect(source("services/api/wallet.ts")).toContain("loginMode?: AuthLoginMode");
         expect(source("services/api/auth.ts")).toContain("loginMode: AuthLoginMode;");
+    });
+
+    test("推广码输入会归一化，并拒绝排除字符", () => {
+        expect(formatReferralCodeInput("  abcd2345 ")).toBe("ABCD2345");
+        expect(isValidReferralCode("ABCD2345")).toBe(true);
+        expect(isValidReferralCode("ABCDE123")).toBe(false);
+        expect(isValidReferralCode("ABCD234")).toBe(false);
+        expect(isValidReferralCode("")).toBe(false);
     });
 });
