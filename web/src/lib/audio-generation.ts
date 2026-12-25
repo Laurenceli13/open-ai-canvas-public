@@ -159,8 +159,7 @@ export function isMuse2APIAsyncAudioConfig(config: AiConfig) {
 
 export function hasMuse2APIAudioContent(config: AiConfig, prompt = "") {
     if (!isMuse2APIAsyncAudioConfig(config)) return false;
-    return [prompt, config.audioMuseBackground, config.audioMuseMusic, config.audioMuseSound, config.audioInstructions]
-        .some((value) => String(value || "").trim() !== "");
+    return [prompt, config.audioMuseBackground, config.audioMuseMusic, config.audioMuseSound, config.audioInstructions].some((value) => String(value || "").trim() !== "");
 }
 
 export function normalizeMuseAudioMode(value: string) {
@@ -309,11 +308,6 @@ export function audioVoiceLabelForConfig(config: AiConfig, value: string) {
 }
 
 export function canvasAudioSource(config: AiConfig, referenceLabels: string[]) {
-    if (isMuse2APIAudioConfig(config)) {
-        const mode = normalizeMuseAudioMode(config.audioMuseMode);
-        const label = museAudioModeOptions.find((item) => item.value === mode)?.label || "纯语音";
-        return { mode: "tts" as const, label: isMuse2APIAsyncAudioConfig(config) ? `模式：${label}` : "同步语音" };
-    }
     const mode = config.audioMode === "tts" || config.audioMode === "unified_edit" ? config.audioMode : referenceLabels.length ? "unified_edit" : "tts";
     if (mode === "unified_edit" && referenceLabels.length) {
         return { mode, label: referenceLabels.length === 1 ? `参考音色：${referenceLabels[0]}` : `参考音色：${referenceLabels.length} 段` };

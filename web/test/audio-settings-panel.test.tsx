@@ -60,38 +60,32 @@ describe("canvas audio settings", () => {
         expect(html).not.toContain('aria-label="声音指令"');
     });
 
-    test("renders Muse async controls with full mode and accompaniment fields", () => {
+    test("renders Muse voices inside the original audio settings structure", () => {
         const channel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
         const muse = {
             ...defaultConfig,
             model: "muse-audio",
             audioModel: "muse-audio",
             channels: [channel],
-            audioMuseMode: "mix",
-            audioSpeed: "稍快",
-            audioMuseDuration: "90",
-            audioMuseTimeout: "300",
+            audioVoice: "ko-wry-tugboat",
         };
         const html = renderToStaticMarkup(<AudioSettingsPanel config={muse} theme={theme} onConfigChange={() => {}} />);
-        expect(html).toContain('aria-label="MUSE2API 音色"');
-        expect(html).toContain('aria-label="MUSE2API 音频模式"');
-        expect(html).toContain('aria-label="MUSE2API 语速"');
-        expect(html).toContain('aria-label="MUSE2API 风格"');
-        expect(html).toContain('aria-label="MUSE2API 情绪"');
-        expect(html).toContain('aria-label="MUSE2API 背景音乐"');
-        expect(html).toContain('aria-label="MUSE2API 音效"');
-        expect(canvasAudioSource(muse, []).label).toContain("旁白 + 背景音乐");
-    });
-
-    test("uses the compact media settings layout and keeps free-form Muse voice input", () => {
-        const channel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
-        const html = renderToStaticMarkup(<AudioSettingsPanel config={{ ...defaultConfig, model: "muse-audio", audioModel: "muse-audio", channels: [channel], audioMuseMode: "voice" }} theme={theme} onConfigChange={() => {}} />);
-        expect(html).toContain("w-full space-y-3");
-        expect(html).toContain("media-option-card");
-        expect(html).toContain("可自由输入");
-        expect(html).toContain("搜索官方音色，或直接输入自定义描述");
-        expect(html).not.toContain("<fieldset");
-        expect(html).not.toContain("<legend");
+        expect(html).toContain("w-[var(--panel-width-compact)] space-y-4");
+        expect(html).toContain("<fieldset");
+        expect(html).toContain("<legend");
+        expect(html).toContain('aria-label="音频生成模式"');
+        expect(html).toContain('aria-label="渠道音色 ID"');
+        expect(html).toContain('aria-label="常用音色"');
+        expect(html).toContain('aria-label="音频格式"');
+        expect(html).toContain('aria-label="常用语速"');
+        expect(html).toContain('aria-label="自定义语速"');
+        expect(html).toContain('aria-label="声音指令"');
+        expect(html).toContain("自由生成");
+        expect(html).toContain("搜索官方音色，或输入自定义描述");
+        expect(html).not.toContain("MUSE2API 音频模式");
+        expect(html).not.toContain("MUSE2API 语言");
+        expect(html).not.toContain("MUSE2API 背景音乐");
+        expect(canvasAudioSource(muse, []).label).toBe("音色：ko-wry-tugboat");
     });
 
     test("keeps explicit empty node voice instead of inheriting global voice", () => {
