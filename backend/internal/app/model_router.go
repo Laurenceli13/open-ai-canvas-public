@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"yingce/backend/internal/audiovoices"
 	"yingce/backend/internal/model"
 )
 
@@ -164,6 +165,9 @@ func (s *Service) loadRouteCatalog() (*routeCatalogSnapshot, error) {
 			if item.PricePolicy == "unified" && item.BillingMode == "token" && !supportsTokenBilling(item.Capability, channelModel.Protocol) {
 				continue
 			}
+			if item.PricePolicy == "unified" && item.BillingMode == "per_character" && !supportsCharacterBilling(item.Capability, channelModel.Protocol) {
+				continue
+			}
 			if item.PricePolicy == "channel" && !channelModelHasActivePriceTier(channelModel) {
 				continue
 			}
@@ -280,7 +284,7 @@ func channelModelHasActivePriceTier(channelModel model.ChannelModel) bool {
 // 运行意图使用同一组规范键，因而图片质量/画幅、视频分辨率/时长和生成操作都能独立定价。
 func channelModelPriceTierForIntent(channelModel model.ChannelModel, intent ModelRequestIntent, specs ...CapabilitySpec) *model.ChannelModelPriceTier {
 	intent = normalizeKlingV26FrameAudioIntent(channelModel, intent)
-	selector := skuSelectorForIntent(intent)
+	selector := skuSelectorForIntent(intent, channelModel.Protocol)
 	parameters := imagePriceParametersForChannel(channelModel, specs...)
 	if parameters != nil {
 		selector = imagePriceSelectorForParameters(parameters, intent)
@@ -314,7 +318,7 @@ func channelModelPriceTierForIntent(channelModel model.ChannelModel, intent Mode
 // omitted from the intent is still a choice, while every supplied selector
 // value must be compatible with at least one active, configured tier.
 func channelModelHasCompatiblePriceTier(channelModel model.ChannelModel, intent ModelRequestIntent, specs ...CapabilitySpec) bool {
-	requested := skuSelectorForIntent(intent)
+	requested := skuSelectorForIntent(intent, channelModel.Protocol)
 	parameters := imagePriceParametersForChannel(channelModel, specs...)
 	if parameters != nil {
 		requested = imagePriceSelectorForParameters(parameters, intent)
@@ -350,7 +354,7 @@ func channelModelHasCompatiblePriceTier(channelModel model.ChannelModel, intent 
 	return false
 }
 
-func skuSelectorForIntent(intent ModelRequestIntent) map[string]string {
+func skuSelectorForIntent(intent ModelRequestIntent, protocols ...model.ChannelInterfaceType) map[string]string {
 	selector := map[string]string{}
 	if operation := strings.ToLower(strings.TrimSpace(intent.Operation)); operation != "" {
 		selector["operation"] = operation
@@ -437,8 +441,24 @@ func skuSelectorForIntent(intent ModelRequestIntent) map[string]string {
 				selector[canonical] = normalized
 			}
 		}
+		if len(protocols) > 0 {
+			if tier := audioVoiceTierForProtocol(protocols[0], normalizedScalar(intent.Options["audioVoice"])); tier != "" {
+				selector["audioVoiceTier"] = tier
+			}
+		}
 	}
 	return selector
+}
+
+func audioVoiceTierForProtocol(protocol model.ChannelInterfaceType, voice string) string {
+	value := strings.ToLower(strings.TrimSpace(string(protocol)))
+	if value == "tencent-tts" || value == "tencent_tts" {
+		return audiovoices.VoiceTier(value, voice)
+	}
+	if value == "aliyun-cosyvoice" || value == "aliyun_cosyvoice" || value == "doubao-streaming-tts" {
+		return "default"
+	}
+	return ""
 }
 
 // Seedream 5.0 官方 1.5K 尺寸；这些尺寸在 2.36M 像素附近，会被通用阈值误判成 2K。

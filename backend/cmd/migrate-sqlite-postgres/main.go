@@ -469,6 +469,8 @@ func migrations() []tableMigration {
 		migrateTable[model.AssetVersion]("asset_versions"),
 		migrateTable[model.AssetRepresentation]("asset_representations"),
 		migrateTable[model.VoiceProfile]("voice_profiles"),
+		migrateTable[model.AudioVoiceCloneTask]("audio_voice_clone_tasks"),
+		migrateTable[model.AudioVoiceCatalogVersion]("audio_voice_catalog_versions"),
 		migrateTable[model.CharacterVoiceBinding]("character_voice_bindings"),
 		migrateTable[model.Project]("projects"),
 		migrateTable[model.StyleProfile]("style_profiles"),

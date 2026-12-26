@@ -12,11 +12,15 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/coder/websocket"
+	"yingce/backend/internal/audiovoices"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/outbound"
 	"yingce/backend/internal/protocol"
@@ -80,9 +84,6 @@ func runTencentTTSTask(ctx context.Context, input canvasGenerationInput) (map[st
 	if secretID == "" || secretKey == "" {
 		return nil, errors.New("腾讯云 TTS 缺少 SecretId 或 SecretKey")
 	}
-	if !tencentTTSTextWithinLimit(input.Prompt) {
-		return nil, errors.New("腾讯云 TTS 单次仅支持中文 150 字或英文 500 字母，请缩短文本后重试")
-	}
 	voiceType, fastVoiceType, err := tencentTTSVoice(input.Config)
 	if err != nil {
 		return nil, err
@@ -95,15 +96,60 @@ func runTencentTTSTask(ctx context.Context, input canvasGenerationInput) (map[st
 	if region == "" {
 		region = "ap-guangzhou"
 	}
-	sessionID := resumedProviderRequestID(ctx)
-	if sessionID == "" {
-		sessionID = newID()
+	chunks := splitTencentTTSText(input.Prompt)
+	if len(chunks) == 0 {
+		return nil, errors.New("腾讯云 TTS 合成文本不能为空")
 	}
+	limit, err := providerGeneratedFileLimit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	audioChunks := make([][]byte, 0, len(chunks))
+	totalBytes := int64(0)
+	sessionBase := resumedProviderRequestID(ctx)
+	if sessionBase == "" {
+		sessionBase = newID()
+	}
+	for index, chunk := range chunks {
+		audio, err := runTencentTTSChunk(ctx, input.Config, chunk, voiceType, fastVoiceType, format, region, tencentTTSSessionID(sessionBase, index))
+		if err != nil {
+			return nil, err
+		}
+		totalBytes += int64(len(audio))
+		if totalBytes > limit {
+			return nil, fmt.Errorf("腾讯云 TTS 音频结果超过 %s 限制", formatStorageLimit(limit))
+		}
+		audioChunks = append(audioChunks, audio)
+	}
+	audio := audioChunks[0]
+	if len(audioChunks) > 1 {
+		audio, err = mergeTencentTTSChunks(ctx, audioChunks, format)
+		if err != nil {
+			return nil, err
+		}
+	}
+	mimeType, err := validateGeneratedAudio("", audio, format)
+	if err != nil {
+		return nil, fmt.Errorf("腾讯云 TTS 音频校验失败：%w", err)
+	}
+	result := platformAudioResult(audio, mimeType, format)
+	result["segments"] = len(chunks)
+	return result, nil
+}
+
+func tencentTTSSessionID(base string, index int) string {
+	if index <= 0 {
+		return base
+	}
+	return fmt.Sprintf("%s-%03d", base, index+1)
+}
+
+func runTencentTTSChunk(ctx context.Context, config providerConfig, text string, voiceType int64, fastVoiceType, format, region, sessionID string) ([]byte, error) {
 	body := map[string]any{
-		"Text":            input.Prompt,
+		"Text":            text,
 		"SessionId":       sessionID,
 		"Volume":          0,
-		"Speed":           tencentTTSSpeed(parseFloat(input.Config.AudioSpeed, 1)),
+		"Speed":           tencentTTSSpeed(parseFloat(config.AudioSpeed, 1)),
 		"ProjectId":       0,
 		"ModelType":       1,
 		"VoiceType":       voiceType,
@@ -134,7 +180,7 @@ func runTencentTTSTask(ctx context.Context, input canvasGenerationInput) (map[st
 			Region:      region,
 		},
 	}
-	data, _, err := executeProtocolBinaryRequest(ctx, input.Config, spec)
+	data, _, err := executeProtocolBinaryRequest(ctx, config, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +208,10 @@ func runTencentTTSTask(ctx context.Context, input canvasGenerationInput) (map[st
 	if err != nil {
 		return nil, fmt.Errorf("腾讯云 TTS 音频校验失败：%w", err)
 	}
-	return platformAudioResult(audio, mimeType, format), nil
+	if mimeType == "" {
+		return nil, errors.New("腾讯云 TTS 音频类型无效")
+	}
+	return audio, nil
 }
 
 func runAliyunCosyVoiceTask(ctx context.Context, input canvasGenerationInput) (result map[string]interface{}, returnErr error) {
@@ -220,7 +269,7 @@ func runAliyunCosyVoiceTask(ctx context.Context, input canvasGenerationInput) (r
 	}
 	conn.SetReadLimit(limit)
 	taskID := newID()
-	voice := platformAudioVoice(input.Config, "aliyun:", "longanyang")
+	voice := platformAudioVoice(input.Config, "aliyun:", aliyunDefaultVoice(input.Config.Model))
 	rate := clampPlatformFloat(parseFloat(input.Config.AudioSpeed, 1), 0.5, 2)
 	runTask := map[string]any{
 		"header": map[string]any{
@@ -378,6 +427,13 @@ func platformAudioVoice(config providerConfig, prefix, fallback string) string {
 	return value
 }
 
+func aliyunDefaultVoice(modelName string) string {
+	if voices, err := audiovoices.Voices("aliyun", modelName); err == nil && len(voices) > 0 {
+		return voices[0].ID
+	}
+	return "longanyang"
+}
+
 func tencentTTSVoice(config providerConfig) (int64, string, error) {
 	value := platformAudioVoice(config, "tencent:", "101001")
 	parts := strings.Split(value, ":")
@@ -442,19 +498,117 @@ func tencentTTSSpeed(value float64) float64 {
 }
 
 func tencentTTSTextWithinLimit(text string) bool {
-	units := 0.0
-	for _, value := range strings.TrimSpace(text) {
-		if value <= 0x7f {
-			// 官方限制为中文 150 字或英文 500 字母，英文按 0.3 个汉字单位估算。
-			units += 0.3
-		} else {
-			units++
-		}
-		if units > 150 {
-			return false
-		}
+	return len(splitTencentTTSText(text)) <= 1 && strings.TrimSpace(text) != ""
+}
+
+func tencentTTSTextUnits(value rune) float64 {
+	if value <= 0x7f {
+		// 官方限制为中文 150 字或英文 500 字母，英文按 0.3 个汉字单位估算。
+		return 0.3
 	}
-	return true
+	return 1
+}
+
+func tencentTTSBreakRune(value rune) bool {
+	switch value {
+	case '。', '！', '？', '；', '，', '.', '!', '?', ';', ',', ':', '：', '\n':
+		return true
+	default:
+		return false
+	}
+}
+
+// splitTencentTTSText keeps the provider's per-request limit while preferring
+// punctuation boundaries so long scripts can be synthesized and merged.
+func splitTencentTTSText(text string) []string {
+	runes := []rune(strings.TrimSpace(text))
+	if len(runes) == 0 {
+		return nil
+	}
+	const limit = 150.0
+	chunks := make([]string, 0, (len(runes)+149)/150)
+	for start := 0; start < len(runes); {
+		units := 0.0
+		end := start
+		lastBreak := -1
+		for end < len(runes) {
+			weight := tencentTTSTextUnits(runes[end])
+			if units+weight > limit+1e-9 {
+				break
+			}
+			units += weight
+			end++
+			if tencentTTSBreakRune(runes[end-1]) {
+				lastBreak = end
+			}
+		}
+		if end == start {
+			end++
+		}
+		if end < len(runes) && lastBreak > start && lastBreak-start >= 15 {
+			end = lastBreak
+		}
+		chunk := strings.TrimSpace(string(runes[start:end]))
+		if chunk != "" {
+			chunks = append(chunks, chunk)
+		}
+		start = end
+	}
+	return chunks
+}
+
+func mergeTencentTTSChunks(ctx context.Context, chunks [][]byte, format string) ([]byte, error) {
+	if len(chunks) <= 1 {
+		if len(chunks) == 1 {
+			return chunks[0], nil
+		}
+		return nil, errors.New("腾讯云 TTS 没有可合并的音频")
+	}
+	dir, err := os.MkdirTemp("", "yingce-tencent-tts-*")
+	if err != nil {
+		return nil, fmt.Errorf("创建腾讯云 TTS 合并目录失败：%w", err)
+	}
+	defer os.RemoveAll(dir)
+	var list strings.Builder
+	for index, chunk := range chunks {
+		name := fmt.Sprintf("part-%03d.%s", index+1, format)
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, chunk, 0o600); err != nil {
+			return nil, fmt.Errorf("写入腾讯云 TTS 分段失败：%w", err)
+		}
+		fmt.Fprintf(&list, "file '%s'\n", filepath.ToSlash(path))
+	}
+	listPath := filepath.Join(dir, "concat.txt")
+	if err := os.WriteFile(listPath, []byte(list.String()), 0o600); err != nil {
+		return nil, fmt.Errorf("写入腾讯云 TTS 合并清单失败：%w", err)
+	}
+	outputPath := filepath.Join(dir, "merged."+format)
+	args := []string{"-nostdin", "-v", "error", "-xerror", "-f", "concat", "-safe", "0", "-i", listPath, "-vn"}
+	if format == "wav" {
+		args = append(args, "-c:a", "pcm_s16le")
+	} else {
+		args = append(args, "-c:a", "libmp3lame", "-b:a", "128k")
+	}
+	args = append(args, outputPath)
+	command := hideCommandWindow(exec.CommandContext(ctx, "ffmpeg", args...))
+	if output, err := command.CombinedOutput(); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if errors.Is(err, exec.ErrNotFound) {
+			return nil, errors.New("服务端缺少 FFmpeg，无法合并腾讯云 TTS 长文本")
+		}
+		message := strings.TrimSpace(string(output))
+		if message != "" {
+			return nil, fmt.Errorf("腾讯云 TTS 分段合并失败：%s", truncateRunes(message, 300))
+		}
+		return nil, fmt.Errorf("腾讯云 TTS 分段合并失败：%w", err)
+	}
+	data, err := os.ReadFile(outputPath)
+	if err != nil {
+		return nil, fmt.Errorf("读取腾讯云 TTS 合并结果失败：%w", err)
+	}
+	return data, nil
 }
 
 func aliyunCosyVoiceURL(config providerConfig) (string, error) {

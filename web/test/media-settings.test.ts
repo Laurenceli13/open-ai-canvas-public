@@ -296,4 +296,18 @@ describe("媒体模型切换兼容设置", () => {
         ).rejects.toThrow("时长“wrong”待调整");
         expect(created).toBe(0);
     });
+
+    test("音频自动模式只为纯文本朗读的官方协议强制切换，其他音频保留 auto", () => {
+        const audioConfig = (protocol: string, model: string): AiConfig => ({
+            ...defaultConfig,
+            model,
+            audioModel: model,
+            audioMode: "auto",
+            channels: [createModelChannel({ id: `${protocol}-system`, scope: "system", models: [model], interfaceType: protocol })],
+        });
+        expect(resolvedMediaConfig(audioConfig("doubao-streaming-tts", "seed-audio-1.0"), "audio").audioMode).toBe("auto");
+        expect(resolvedMediaConfig(audioConfig("evolink-seed-audio", "seed-audio-1.0"), "audio").audioMode).toBe("auto");
+        expect(resolvedMediaConfig(audioConfig("tencent-tts", "tencent-tts"), "audio").audioMode).toBe("tts");
+        expect(resolvedMediaConfig(audioConfig("aliyun-cosyvoice", "cosyvoice-v3-flash"), "audio").audioMode).toBe("tts");
+    });
 });

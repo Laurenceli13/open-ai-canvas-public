@@ -93,6 +93,20 @@ export function modelProtocolSupportsTokenBilling(capability?: string, protocol?
     return capability === "text" || capability === "video" || (capability === "audio" && protocol === "evolink-qwen-audio-tts");
 }
 
+const officialCharacterBillingAudioProtocols = new Set(["doubao-streaming-tts", "aliyun-cosyvoice", "aliyun_cosyvoice", "tencent-tts", "tencent_tts"]);
+
+export function modelProtocolSupportsCharacterBilling(protocol?: string) {
+    return officialCharacterBillingAudioProtocols.has(
+        String(protocol || "")
+            .trim()
+            .toLowerCase(),
+    );
+}
+
+export function modelProtocolSupportsAudioVoiceClone(protocol?: string) {
+    return modelProtocolSupportsCharacterBilling(protocol);
+}
+
 export function protocolForModelCatalog(_endpointTypes: string[] = []): ModelProtocol | undefined {
     // A provider catalog cannot invent a protocol ID. The channel's selected
     // plugin or an explicit model configuration must supply it.

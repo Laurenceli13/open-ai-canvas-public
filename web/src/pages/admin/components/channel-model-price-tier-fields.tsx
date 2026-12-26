@@ -1,10 +1,10 @@
 import { Alert, Button, Form, Input, InputNumber, Segmented, Switch, type FormInstance } from "antd";
 import { Trash2 } from "lucide-react";
 import type { ModelCapabilityConfig } from "@/lib/model-capabilities";
-import { modelProtocolSupportsTokenBilling, type ModelProtocol } from "@/lib/model-protocols";
+import { modelProtocolSupportsAudioVoiceClone, modelProtocolSupportsCharacterBilling, modelProtocolSupportsTokenBilling, type ModelProtocol } from "@/lib/model-protocols";
 import type { ModelCapabilityChoice as EditableCapability } from "@/components/model-protocol-picker";
 import type { ChannelModelFormValues as FormValues } from "./channel-model-editor-form";
-import { normalizeUpstreamModelKey, priceTierAmountsComplete } from "./channel-model-price-tier-form";
+import { AUDIO_VOICE_TIER_OPTIONS, normalizeUpstreamModelKey, priceTierAmountsComplete } from "./channel-model-price-tier-form";
 import { CreditCostFields } from "./credit-cost-fields";
 import { ImageUsagePriceFields } from "./image-usage-price-fields";
 import { priceCurrencyUnit } from "@/services/api/user-groups";
@@ -52,6 +52,8 @@ export function PriceTierFields({
     const tokenEnabled = modelProtocolSupportsTokenBilling(capability, protocol);
     const isVideo = capability === "video";
     const isAudio = capability === "audio";
+    const characterBillingEnabled = isAudio && modelProtocolSupportsCharacterBilling(protocol);
+    const isTencentAudio = isAudio && (protocol === "tencent-tts" || protocol === "tencent_tts");
     const isDurationPriced = isVideo || isAudio;
     const isImage = capability === "image";
     const referenceVideoBillingValue = Form.useWatch("referenceVideoBilling", form);
@@ -127,7 +129,7 @@ export function PriceTierFields({
                             </div>
                             <div className="admin-price-tier-match-grid">
                                 <Form.Item className="mb-0" name={[index, "operation"]} label="生成方式" rules={[{ required: true, message: "请选择生成方式" }]}>
-                                    <Select options={operationOptions(capability)} />
+                                    <Select options={operationOptions(capability, protocol)} />
                                 </Form.Item>
                                 {isVideo ? (
                                     <Form.Item className="mb-0" name={[index, "resolution"]} label="分辨率" rules={[{ required: true, message: "请选择分辨率" }]}>
@@ -187,6 +189,11 @@ export function PriceTierFields({
                                 <Form.Item className="admin-price-tier-upstream mb-0" name={[index, "providerModelKey"]} label="命中后使用的上游模型 ID">
                                     <Input placeholder="留空则使用模型默认上游 ID" />
                                 </Form.Item>
+                                {isTencentAudio ? (
+                                    <Form.Item className="mb-0" name={[index, "audioVoiceTier"]} label="音色档位" tooltip="官方音色档位由用户所选音色自动推导；留空为任意音色档，可作为兜底价格。">
+                                        <Select options={AUDIO_VOICE_TIER_OPTIONS.map((option) => ({ ...option }))} />
+                                    </Form.Item>
+                                ) : null}
                             </div>
                         </section>
                     )}
@@ -205,6 +212,7 @@ export function PriceTierFields({
                                         { label: "按次", value: "fixed_request" },
                                         ...(isImage ? [{ label: "图片用量", value: "image_usage" }] : []),
                                         { label: "按秒", value: "per_second", disabled: !isDurationPriced },
+                                        ...(characterBillingEnabled ? [{ label: "按字符", value: "per_character" }] : []),
                                         { label: isVideo ? "视频 Token" : "Token", value: "token", disabled: !tokenEnabled },
                                     ]}
                                 />
@@ -242,10 +250,11 @@ export function PriceTierFields({
                                 <Form.Item
                                     className="admin-price-tier-unit-price mb-0"
                                     name={[index, "unitPrice"]}
-                                    label={billingMode === "per_second" ? `每秒售价（${priceUnit}）` : `每次售价（${priceUnit}）`}
+                                    label={billingMode === "per_second" ? `每秒售价（${priceUnit}）` : billingMode === "per_character" ? `每字售价（${priceUnit}）` : `每次售价（${priceUnit}）`}
+                                    tooltip={billingMode === "per_character" ? "按待合成文本去除首尾空白后的 Unicode 字符数计费，每个字符为一个计费单位；单价最多保留 6 位小数。" : undefined}
                                     rules={[{ required: requirePrice, message: "请输入售价" }]}
                                 >
-                                    <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
+                                    <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={billingMode === "per_character" ? 0.0001 : 0.1} />
                                 </Form.Item>
                             )}
                         </div>
@@ -342,11 +351,12 @@ const fpsBandOptions = [
     { label: "60–120fps", value: "le120" },
 ];
 
-function operationOptions(capability: EditableCapability | undefined) {
+function operationOptions(capability: EditableCapability | undefined, protocol?: ModelProtocol) {
     const options = [{ label: "任意生成方式", value: "*" }];
     if (capability === "image") return [...options, { label: "文生图", value: "text_to_image" }, { label: "图生图", value: "image_to_image" }, { label: "分层生成", value: "layered_generation" }, { label: "拆分已有图", value: "layer_decomposition" }];
     if (capability === "video")
         return [...options, { label: "文生视频", value: "text_to_video" }, { label: "图生视频", value: "image_to_video" }, { label: "视频生视频", value: "video_to_video" }, { label: "画质增强", value: "enhance" }, { label: "相对深度", value: "depth" }];
     if (capability === "text") return [...options, { label: "文本生成", value: "text_generation" }];
+    if (capability === "audio" && modelProtocolSupportsAudioVoiceClone(protocol)) return [...options, { label: "声音复刻", value: "voice_clone" }];
     return options;
 }

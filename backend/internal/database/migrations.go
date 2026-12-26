@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 129
+const CurrentSchemaVersion int64 = 130
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -482,6 +482,7 @@ var schemaMigrations = []migration{
 		return tx.AutoMigrate(&model.UserStorageState{})
 	}},
 	{version: 129, name: "reference_image_fee", checksum: "sha256:reference-image-fee-v129-20261223", apply: migrateReferenceImageFee},
+	{version: 130, name: "audio_voice_catalog_and_clone", checksum: "sha256:audio-voice-catalog-clone-v130-20261226", apply: migrateAudioVoice},
 }
 
 func migratePaymentReconciliationBillImport(tx *gorm.DB) error {

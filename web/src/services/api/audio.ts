@@ -11,6 +11,8 @@ import {
     normalizeMuseAudioSpeed,
     normalizeMuseAudioTimeout,
     normalizeMuseAudioVoice,
+    officialAudioVoiceProvider,
+    type OfficialAudioVoiceProvider,
 } from "@/lib/audio-generation";
 import { createChannelTransport } from "@/services/api/channel-transport";
 import { http } from "@/services/api/request";
@@ -21,6 +23,36 @@ import { buildApiUrl, resolveModelRequestConfig, type AiConfig } from "@/stores/
 type RequestOptions = { signal?: AbortSignal };
 const museAudioVoiceCache = new Map<string, { expiresAt: number; catalog: MuseAudioVoiceCatalog }>();
 const MUSE_AUDIO_VOICE_CACHE_TTL = 10 * 60 * 1000;
+const officialAudioVoiceCache = new Map<string, { expiresAt: number; catalog: OfficialAudioVoiceCatalog }>();
+const OFFICIAL_AUDIO_VOICE_CACHE_TTL = 10 * 60 * 1000;
+
+export type OfficialAudioVoice = {
+    provider: OfficialAudioVoiceProvider;
+    model?: string;
+    value: string;
+    voiceId?: string;
+    label: string;
+    name?: string;
+    scene?: string;
+    language?: string;
+    gender?: string;
+    age?: string;
+    trait?: string;
+    voiceType?: string;
+    tier?: string;
+    sampleUrl?: string;
+    region?: string;
+    sampleRate?: string;
+    emotion?: string;
+    search?: string;
+};
+
+export type OfficialAudioVoiceCatalog = {
+    provider: OfficialAudioVoiceProvider;
+    version: number;
+    syncedAt?: string;
+    data: OfficialAudioVoice[];
+};
 
 function aiApiUrl(config: AiConfig, path: string) {
     return buildApiUrl(config.baseUrl, path);
@@ -28,6 +60,68 @@ function aiApiUrl(config: AiConfig, path: string) {
 
 function audioTransport(config: AiConfig) {
     return createChannelTransport(config, "audio");
+}
+
+export function normalizeOfficialAudioVoiceCatalog(payload: unknown, provider: OfficialAudioVoiceProvider): OfficialAudioVoiceCatalog {
+    const source = payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as Record<string, unknown>) : {};
+    const rawItems = Array.isArray(payload) ? payload : Array.isArray(source.data) ? source.data : Array.isArray(source.voices) ? source.voices : [];
+    const data = rawItems.flatMap((item): OfficialAudioVoice[] => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+        const raw = item as Record<string, unknown>;
+        const voiceId = String(raw.voiceId || raw.id || "").trim();
+        const explicitValue = String(raw.value || "").trim();
+        const value = explicitValue || (voiceId ? (provider === "doubao" ? voiceId : `${provider}:${voiceId}`) : "");
+        const label = String(raw.label || raw.name || voiceId || value).trim();
+        if (!value || !label) return [];
+        return [
+            {
+                provider,
+                model: String(raw.model || "").trim() || undefined,
+                value,
+                voiceId: voiceId || undefined,
+                label,
+                name: String(raw.name || "").trim() || undefined,
+                scene: String(raw.scene || "").trim() || undefined,
+                language: String(raw.language || "").trim() || undefined,
+                gender: String(raw.gender || "").trim() || undefined,
+                age: String(raw.age || "").trim() || undefined,
+                trait: String(raw.trait || "").trim() || undefined,
+                voiceType: String(raw.voiceType || "").trim() || undefined,
+                tier: String(raw.tier || "").trim() || undefined,
+                sampleUrl: String(raw.sampleUrl || raw.previewUrl || "").trim() || undefined,
+                region: String(raw.region || "").trim() || undefined,
+                sampleRate: String(raw.sampleRate || "").trim() || undefined,
+                emotion: String(raw.emotion || "").trim() || undefined,
+                search: String(raw.search || "").trim() || undefined,
+            },
+        ];
+    });
+    return {
+        provider,
+        version: Number(source.version) || 1,
+        syncedAt: typeof source.syncedAt === "string" ? source.syncedAt : undefined,
+        data,
+    };
+}
+
+export function requestOfficialAudioVoiceCatalog(config: AiConfig, options?: RequestOptions): Promise<OfficialAudioVoiceCatalog> {
+    const provider = officialAudioVoiceProvider(config);
+    if (!provider) return Promise.reject(new Error("当前模型不是官方音频音色协议"));
+    const requestConfig = resolveModelRequestConfig(config, config.model || config.audioModel);
+    const modelKey = String(requestConfig.model || "")
+        .trim()
+        .replace(/^models\//i, "");
+    const cacheKey = `${provider}:${modelKey}`;
+    const cached = officialAudioVoiceCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.catalog);
+    const promise = http
+        .get<unknown>("/audio/official-voices", {
+            params: { provider, ...(modelKey ? { modelKey } : {}) },
+            signal: options?.signal,
+        })
+        .then((payload) => normalizeOfficialAudioVoiceCatalog(payload, provider));
+    promise.then((catalog) => officialAudioVoiceCache.set(cacheKey, { expiresAt: Date.now() + OFFICIAL_AUDIO_VOICE_CACHE_TTL, catalog })).catch(() => {});
+    return promise;
 }
 
 export function requestMuseAudioVoiceCatalog(config: AiConfig, options?: RequestOptions): Promise<MuseAudioVoiceCatalog> {

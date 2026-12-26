@@ -573,10 +573,10 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 	groupBPS := pricing.MultiplierBPS
 	quantity := int64(1)
 	tokenEstimate := estimateTaskBillingTokens(input, capability)
+	intent := ModelRequestIntentFromTaskInput(input, task.Type, task.Operation)
 	amount := int64(0)
 	switch logicalModel.BillingMode {
 	case imagebilling.Mode:
-		intent := ModelRequestIntentFromTaskInput(input, task.Type, task.Operation)
 		imageInputs, imageOutputs, imageErr := imageBillingReservation(intent, channelModel.ProviderModelKey, channelModel.ModelKey)
 		if imageErr != nil {
 			return nil, imageErr
@@ -588,6 +588,12 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 		quantity = requestedBillingQuantity(capability, config)
 		if (capability != "video" && capability != "audio") || quantity <= 0 {
 			return nil, BadAuthRequest("当前模型按时长计费，但请求未提供有效时长")
+		}
+		amount, err = creditAmount(logicalModel.UnitPriceMicrocredits, quantity, groupBPS)
+	case "per_character":
+		quantity = intent.AudioCharacters
+		if capability != "audio" || quantity <= 0 {
+			return nil, BadAuthRequest("当前模型按正文计费，但请求未提供有效文本")
 		}
 		amount, err = creditAmount(logicalModel.UnitPriceMicrocredits, quantity, groupBPS)
 	case "token":
@@ -637,13 +643,12 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 		}
 		order.Quantity = order.ImageMaxOutputImages
 	}
-	intent := ModelRequestIntentFromTaskInput(input, task.Type, task.Operation)
 	priceTierID, _ := config["priceTierId"].(string)
 	costTier, err := s.channelModelPriceTierForBilling(*channelModel, priceTierID, capability, intent)
 	if err != nil {
 		return nil, err
 	}
-	snapshotCreditCost(order, costTier, requestedBillingQuantity(capability, config), tokenEstimate)
+	snapshotCreditCost(order, costTier, order.Quantity, tokenEstimate)
 	if order.CostBillingMode == imagebilling.Mode && order.BillingMode != imagebilling.Mode {
 		order.ImageInputImages, order.ImageMaxOutputImages, err = imageBillingReservation(intent, channelModel.ProviderModelKey, channelModel.ModelKey)
 		if err != nil {
@@ -763,6 +768,14 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 			quantity += referenceSeconds
 			referenceMillis = millis
 		}
+	case "per_character":
+		if capability != "audio" || item.Capability != "audio" || !supportsCharacterBilling(item.Capability, item.Protocol) {
+			return nil, BadAuthRequest("按字符计费仅适用于官方音频合成模型")
+		}
+		if len(intents) == 0 || intents[0].AudioCharacters <= 0 {
+			return nil, BadAuthRequest("当前模型按正文计费，但请求未提供有效文本")
+		}
+		quantity = intents[0].AudioCharacters
 	case "token":
 		if tokenEstimate.Err != nil {
 			return nil, tokenEstimate.Err
@@ -873,7 +886,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 	if order.TokenPriceRulesJSON, err = model.EncodeBillingTokenPriceRules(tokenRules); err != nil {
 		return nil, err
 	}
-	snapshotCreditCost(order, tier, requestedQuantity, costEstimate)
+	snapshotCreditCost(order, tier, quantity, costEstimate)
 	if order.CostBillingMode == imagebilling.Mode && order.BillingMode != imagebilling.Mode {
 		if len(intents) == 0 {
 			return nil, BadAuthRequest("图片用量成本缺少实际请求规格")
@@ -993,6 +1006,11 @@ func (s *Service) channelModelPriceTierForBilling(channelModel model.ChannelMode
 					if matched, _ := matchSKUSelector(selector, imagePriceSelectorForParameters(specs[0].ImageParameters, intent)); !matched {
 						return nil, BadAuthRequest("价格档与实际图片参数不一致")
 					}
+				} else if normalizeCapability(channelModel.Capability) == "audio" {
+					requested := skuSelectorForIntent(intent, channelModel.Protocol)
+					if matched, _ := matchSKUSelector(skuSelectorForTier(*tier), requested); !matched {
+						return nil, BadAuthRequest("价格档与实际请求规格不一致")
+					}
 				}
 				return tier, nil
 			}
@@ -1101,7 +1119,9 @@ func billingQuantity(capability string, value any) int64 {
 // returned the generated media. Audio output length is not known at request
 // time, so an audio per-second order uses one second as the minimum
 // preauthorization unless the caller explicitly supplied audioSeconds.
-// Settlement must replace this estimate with the measured output duration.
+// Official TTS per-character orders use ModelRequestIntent.AudioCharacters
+// instead, because their provider cost is based on input text rather than
+// generated output duration.
 func requestedBillingQuantity(capability string, config map[string]any) int64 {
 	if capability == "audio" {
 		if config == nil {

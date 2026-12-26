@@ -15,6 +15,12 @@ type (
 	AudioVoiceCloneInput                   = app.AudioVoiceCloneInput
 	AudioVoiceCloneStatusInput             = app.AudioVoiceCloneStatusInput
 	AudioVoiceCloneResult                  = app.AudioVoiceCloneResult
+	AudioVoiceProfileFilter                = app.AudioVoiceProfileFilter
+	UpdateAudioVoiceProfileRequest         = app.UpdateAudioVoiceProfileRequest
+	AudioVoiceCloneConfig                  = app.AudioVoiceCloneConfig
+	AudioVoiceClonePolicy                  = app.AudioVoiceClonePolicy
+	AudioVoiceCloneProviderPolicy          = app.AudioVoiceCloneProviderPolicy
+	AudioVoiceCatalogSummary               = app.AudioVoiceCatalogSummary
 	SaveEcommerceProjectRequest            = app.SaveEcommerceProjectRequest
 	EcommerceCreativeDirectionsRequest     = app.EcommerceCreativeDirectionsRequest
 	EcommerceStyleChoice                   = app.EcommerceStyleChoice

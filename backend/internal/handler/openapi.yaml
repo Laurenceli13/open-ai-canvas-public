@@ -7130,6 +7130,12 @@ components:
             format: int64
             minimum: 1
             maximum: 3600000
+        audioCharacters:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000
+          description: 仅音频报价使用；官方 TTS 按字符计费时的正文 Unicode 字符数。真实任务始终由服务端根据最终 prompt 重新计算
     ImagePricing:
       type: object
       required: [inputPriceMicrocredits, freeInputImages, outputTiers]
@@ -7160,12 +7166,12 @@ components:
           description: 前台逻辑模型 ID；直接查询系统渠道模型时为空字符串
         billingMode:
           type: string
-          enum: [fixed_request, per_second, token, image_usage]
+          enum: [fixed_request, per_second, per_character, token, image_usage]
         quantity:
           type: integer
           format: int64
           minimum: 1
-          description: 按次为 1，按秒为生成秒数，按 Token 为预留用量（视频含平台预留余量），图片用量模式为最多输出张数
+          description: 按次为 1，按秒为生成秒数，按字符为输入正文 Unicode 字符数，按 Token 为预留用量（视频含平台预留余量），图片用量模式为最多输出张数
         amountMicrocredits:
           type: integer
           format: int64

@@ -42,7 +42,7 @@ func snapshotCreditCost(order *model.BillingOrder, tier *model.ChannelModelPrice
 	order.CostBillingMode = tier.BillingMode
 	order.CostQuantity = 1
 	order.CostReferenceImageCount = order.ReferenceImageCount
-	if tier.BillingMode == "per_second" {
+	if tier.BillingMode == "per_second" || tier.BillingMode == "per_character" {
 		order.CostQuantity = quantity
 	}
 	if tier.BillingMode == "token" && estimate.Video != nil {
@@ -73,7 +73,7 @@ func billingCreditCost(order model.BillingOrder) (*int64, error) {
 	switch order.CostBillingMode {
 	case imagebilling.Mode:
 		amount, err = imagebilling.Amount(cost.ImagePricing, order.ImageUsage, 10_000)
-	case "fixed_request", "per_second":
+	case "fixed_request", "per_second", "per_character":
 		amount, err = creditAmount(cost.UnitPriceMicrocredits, order.CostQuantity, 10_000)
 		if err == nil && order.CostReferenceImageCount > 0 && cost.ReferenceImageUnitPriceMicrocredits > 0 {
 			var referenceAmount int64

@@ -57,6 +57,9 @@ func (s *Service) QuoteChannelModel(userID string, req ChannelModelQuoteRequest)
 	config = input["config"].(map[string]any)
 	estimate := estimateTaskBillingTokens(input, req.Intent.Capability)
 	intent := ModelRequestIntentFromTaskInput(input, "canvas_"+req.Intent.Capability, req.Intent.Operation)
+	if req.Intent.AudioCharacters > 0 {
+		intent.AudioCharacters = req.Intent.AudioCharacters
+	}
 	order, err := s.newBillingOrderWithPriceTier(userID, "", "quote", req.ChannelID, req.ModelKey, req.Intent.Capability, "model_quote", requestedBillingQuantity(req.Intent.Capability, config), estimate, stringValue(config["priceTierId"]), intent)
 	if err != nil {
 		return nil, err
@@ -72,6 +75,9 @@ func validateQuoteIntent(intent ModelRequestIntent) error {
 		if count < 0 || count > 128 {
 			return BadAuthRequest("报价参考素材数量必须为 0 到 128 的整数")
 		}
+	}
+	if intent.AudioCharacters < 0 || intent.AudioCharacters > 1_000_000 {
+		return BadAuthRequest("报价正文字符数必须为 0 到 1000000 的整数")
 	}
 	if durations := intent.ReferenceVideoDurationsMs; len(durations) > 0 {
 		if len(durations) != intent.Inputs["video"] {
@@ -230,6 +236,12 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 	case "per_second":
 		if (capability != "video" && capability != "audio") || quantity <= 0 {
 			return nil, BadAuthRequest("当前模型按时长计费，但请求未提供有效时长")
+		}
+		amount, err = creditAmount(routed.LogicalModel.UnitPriceMicrocredits, quantity, groupBPS)
+	case "per_character":
+		quantity = resolvedIntent.AudioCharacters
+		if capability != "audio" || quantity <= 0 {
+			return nil, BadAuthRequest("当前模型按正文计费，但请求未提供有效文本")
 		}
 		amount, err = creditAmount(routed.LogicalModel.UnitPriceMicrocredits, quantity, groupBPS)
 	case "token":

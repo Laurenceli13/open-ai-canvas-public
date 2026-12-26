@@ -83,7 +83,7 @@ func (s *Service) CopyOfficialCharacter(userID, id string, req CopyOfficialChara
 		if e != nil {
 			return CharacterAssetSummary{}, e
 		}
-		profile = &model.VoiceProfile{ID: newID(), UserID: userID, Name: original.Name, Provider: "official_copy", VoiceKey: original.VoiceKey, Language: original.Language, Timbre: original.Timbre, SampleResourceID: original.SampleResourceID, CompatibleModelsJSON: string(compatible), Status: "active", CreatedAt: now, UpdatedAt: now}
+		profile = &model.VoiceProfile{ID: newID(), UserID: userID, Name: original.Name, Provider: "official_copy", VoiceKey: original.VoiceKey, Source: "official", Language: original.Language, Timbre: original.Timbre, SampleResourceID: original.SampleResourceID, CompatibleModelsJSON: string(compatible), Status: "active", CreatedAt: now, UpdatedAt: now}
 		voice = &model.CharacterVoiceBinding{ID: newID(), AssetVersionID: versionID, VoiceProfileID: profile.ID, Instructions: snapshot.Voice.Instructions, CreatedAt: now, UpdatedAt: now}
 	}
 	if err := s.repo.CreateOfficialCharacterCopy(&asset, &version, reps, profile, voice); err != nil {

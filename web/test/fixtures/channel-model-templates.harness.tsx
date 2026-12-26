@@ -1169,3 +1169,31 @@ test("完整模型编辑器：keep_source 三档帧率保存为模板后复用�
         await fixture.close();
     }
 });
+
+test("音频定价界面只对豆包、阿里和腾讯官方协议显示按字符与声音复刻", async () => {
+    for (const [protocol, visible] of [
+        ["doubao-streaming-tts", true],
+        ["muse2api-audio", false],
+    ] as const) {
+        const values = {
+            ...draft(),
+            capability: "audio" as const,
+            protocol,
+            modelKey: protocol === "muse2api-audio" ? "muse-audio" : protocol,
+            providerModelKey: protocol === "muse2api-audio" ? "muse-audio" : protocol,
+            capabilityConfig: defaultModelCapabilityConfig(protocol, protocol === "muse2api-audio" ? "muse-audio" : protocol),
+            priceTiers: [defaultPriceTier("advanced")],
+        };
+        const fixture = await mount(values, [{ ...protocols[0], value: protocol, capability: "audio", imageParameters: undefined }]);
+        try {
+            expect(fixture.host.textContent?.includes("按字符")).toBe(visible);
+            const operationSelect = [...fixture.host.querySelectorAll(".ant-select")].find((element) => element.closest(".ant-form-item")?.textContent?.includes("生成方式"));
+            expect(operationSelect).toBeTruthy();
+            await act(async () => operationSelect!.querySelector("input")!.dispatchEvent(new dom.MouseEvent("mousedown", { bubbles: true })));
+            const labels = [...document.querySelectorAll(".ant-select-item-option")].map((node) => node.textContent);
+            expect(labels.includes("声音复刻")).toBe(visible);
+        } finally {
+            await fixture.close();
+        }
+    }
+});

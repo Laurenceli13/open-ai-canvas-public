@@ -8,8 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 func TestDoubaoAudioVoiceCloneCreateAndQuery(t *testing.T) {
@@ -263,13 +265,37 @@ func TestAudioVoiceCloneFormat(t *testing.T) {
 	}
 }
 
-func TestAudioVoiceCloneServiceRequiresAdministrator(t *testing.T) {
-	service := &Service{}
-	user := &model.User{ID: "user", Role: model.UserRoleUser}
-	if _, err := service.CreateAudioVoiceClone(context.Background(), user, AudioVoiceCloneInput{Consent: true, Data: []byte("audio"), Name: "voice"}); err == nil || !strings.Contains(err.Error(), "仅管理员") {
-		t.Fatalf("non-admin create error = %v", err)
+func TestAudioVoiceCloneDefaultPolicyOpensAliyunFirst(t *testing.T) {
+	policy := defaultAudioVoiceClonePolicy()
+	if !policy.Providers["aliyun"].Enabled {
+		t.Fatal("Aliyun should be the first provider open to ordinary users")
 	}
-	if _, err := service.AudioVoiceCloneStatus(context.Background(), user, AudioVoiceCloneStatusInput{Provider: audioVoiceCloneProviderTencent, TaskID: "task"}); err == nil || !strings.Contains(err.Error(), "仅管理员") {
-		t.Fatalf("non-admin status error = %v", err)
+	if policy.Providers["tencent"].Enabled || policy.Providers["doubao"].Enabled {
+		t.Fatalf("expensive providers should stay admin-only by default: %#v", policy.Providers)
+	}
+}
+
+func TestAudioVoiceCloneIdempotencyReturnsBeforeQuotaAndRouting(t *testing.T) {
+	db := newSQLiteTestDB(t)
+	if err := db.AutoMigrate(&model.AudioVoiceCloneTask{}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	existing := model.AudioVoiceCloneTask{
+		ID: "existing-task", UserID: "user-1", IdempotencyKey: "same-key", Provider: "tencent",
+		Name: "已有音色", Status: model.AudioVoiceCloneStatusReady, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := db.Create(&existing).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{repo: repository.New(db)}
+	result, err := svc.CreateAudioVoiceClone(context.Background(), &model.User{ID: "user-1", Role: model.UserRoleUser}, AudioVoiceCloneInput{
+		Consent: true, Data: []byte("audio"), Provider: "tencent", Name: "新请求", IdempotencyKey: "same-key",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ID != existing.ID || result.Name != existing.Name {
+		t.Fatalf("idempotent result = %#v", result)
 	}
 }

@@ -37,6 +37,8 @@ export type CanvasAudioSettingKey =
     | "audioEmotionCalm";
 type AudioPopoverProps = {
     config: AiConfig & { audioVoiceBindings?: CanvasAudioVoiceBinding[] };
+    prompt?: string;
+    estimatedCredits?: number | null;
     referenceAudioLabels?: string[];
     references?: CanvasResourceReference[];
     onBindingsChange?: (bindings: CanvasAudioVoiceBinding[]) => void;
@@ -45,7 +47,7 @@ type AudioPopoverProps = {
     placement?: CanvasSettingsPlacement;
 };
 
-export function CanvasAudioSettingsPopover({ config, referenceAudioLabels = [], references, onBindingsChange, onConfigChange, ...popover }: AudioPopoverProps) {
+export function CanvasAudioSettingsPopover({ config, prompt, estimatedCredits, referenceAudioLabels = [], references, onBindingsChange, onConfigChange, ...popover }: AudioPopoverProps) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
     const source = canvasAudioSource(config, referenceAudioLabels);
@@ -53,7 +55,17 @@ export function CanvasAudioSettingsPopover({ config, referenceAudioLabels = [], 
     const parts = [source.label, audioFormatLabelForConfig(config, config.audioFormat), ...(referenceVoice ? [] : [audioSpeedLabel(config.audioSpeed)])];
     return (
         <CanvasSettingsPopover {...popover} label={t("canvasA.audioSettings.label")} summary={parts.join(" · ")}>
-            <AudioSettingsPanel config={{ ...config, audioMode: source.mode }} referenceAudioLabels={referenceAudioLabels} references={references} onBindingsChange={onBindingsChange} onConfigChange={onConfigChange} theme={theme} className="space-y-4" />
+            <AudioSettingsPanel
+                config={{ ...config, audioMode: source.mode }}
+                prompt={prompt}
+                estimatedCredits={estimatedCredits}
+                referenceAudioLabels={referenceAudioLabels}
+                references={references}
+                onBindingsChange={onBindingsChange}
+                onConfigChange={onConfigChange}
+                theme={theme}
+                className="space-y-4"
+            />
         </CanvasSettingsPopover>
     );
 }

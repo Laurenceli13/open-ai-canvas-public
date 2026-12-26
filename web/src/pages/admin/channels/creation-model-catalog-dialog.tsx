@@ -32,6 +32,7 @@ const catalogOptions = (Object.keys(catalogModes) as CreationMode[]).map((value)
 const billingModeLabels: Record<LogicalModelQuote["billingMode"], string> = {
     fixed_request: "按次计费",
     per_second: "按秒计费",
+    per_character: "按字符计费",
     token: "按 Token 计费",
     image_usage: "按图片用量计费",
 };

@@ -140,3 +140,30 @@ test("视频时长档进入价格选择器并在表单回显", () => {
     const echoed = priceTierToForm({ ...(payload as unknown as ChannelModelPriceTier), resolution: "768p", selector: payload.selector } as ChannelModelPriceTier);
     assert.equal(echoed.videoSecondsBand, "gt15");
 });
+
+test("音频按字符价格保留每字单价并提交音色档位选择器", () => {
+    const tier = {
+        ...defaultPriceTier("advanced"),
+        billingMode: "per_character" as const,
+        audioVoiceTier: "premium",
+        unitPrice: 0.0625,
+        costConfigured: true,
+        costUnitPrice: 0.0125,
+    };
+    const payload = priceTierPayloadFromForm("audio", tier, "tencent-tts");
+    assert.equal(payload.billingMode, "per_character");
+    assert.equal(payload.unitPriceMicrocredits, 62_500);
+    assert.equal(payload.costPricing.unitPriceMicrocredits, 12_500);
+    assert.deepEqual(payload.selector, { audioVoiceTier: "premium" });
+
+    const echoed = priceTierToForm({ ...(payload as unknown as ChannelModelPriceTier), selector: payload.selector } as ChannelModelPriceTier);
+    assert.equal(echoed.billingMode, "per_character");
+    assert.equal(echoed.audioVoiceTier, "premium");
+    assert.equal(echoed.matchMode, "advanced");
+});
+
+test("音频默认价格不提交通配音色档位", () => {
+    const payload = priceTierPayloadFromForm("audio", { ...defaultPriceTier(), billingMode: "per_character", unitPrice: 0.05 }, "cosyvoice-v3-flash");
+    assert.equal(payload.billingMode, "per_character");
+    assert.deepEqual(payload.selector, {});
+});

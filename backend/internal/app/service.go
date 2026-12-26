@@ -219,6 +219,7 @@ func (s *Service) StartWorker() {
 	s.startEcommerceSkillSyncWorker(ctx)
 	s.startPaymentWorker(ctx)
 	s.startBillingAutoRefundWorker()
+	s.startAudioVoiceCloneWorker()
 	s.startBackupWorker()
 	s.startArkPortraitWorker()
 	s.startDramaScheduler()

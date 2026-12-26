@@ -28,6 +28,8 @@ export type ModelRequestIntent = {
     operation?: string;
     inputs?: Record<string, number>;
     options?: Record<string, unknown>;
+    /** 仅音频按字符计费：服务端仍会用真实提示词覆盖，这里供报价与预授权使用。 */
+    audioCharacters?: number;
     /** 仅报价：按顺序给出参考视频时长（毫秒），长度必须等于 inputs.video；真实任务由后端实测。 */
     referenceVideoDurationsMs?: number[];
 };
@@ -42,7 +44,7 @@ export type PublicLogicalModel = {
     protocol?: ModelProtocol;
     sortOrder: number;
     pricePolicy: "channel" | "unified";
-    billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
+    billingMode: "fixed_request" | "per_second" | "per_character" | "token" | "image_usage";
     unitPriceMicrocredits: number;
     inputPriceMicrocredits: number;
     outputPriceMicrocredits: number;
@@ -61,7 +63,7 @@ export type PublicLogicalModelPriceTier = {
     selector: Record<string, string>;
     resolution: string;
     videoSeconds: number;
-    billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
+    billingMode: "fixed_request" | "per_second" | "per_character" | "token" | "image_usage";
     unitPriceMicrocredits: number;
     inputTokenPriceMicrocredits: number;
     outputTokenPriceMicrocredits: number;

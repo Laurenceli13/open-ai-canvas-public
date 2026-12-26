@@ -224,6 +224,9 @@ func (s *Service) buildAdminLogicalModel(item model.LogicalModel, graph *reposit
 			projectionRoutes = append(projectionRoutes, cachedLogicalRoute{Route: route, CapabilitySpec: capabilitySpec, ChannelModel: channelModel})
 		}
 		billingAvailable := item.PricePolicy != "unified" || item.BillingMode != "token" || supportsTokenBilling(item.Capability, channelModel.Protocol)
+		if item.PricePolicy == "unified" && item.BillingMode == "per_character" {
+			billingAvailable = supportsCharacterBilling(item.Capability, channelModel.Protocol)
+		}
 		available := structurallyAvailable && billingAvailable && (item.PricePolicy != "channel" || channelModel.PriceConfigured)
 		admin.Routes = append(admin.Routes, AdminLogicalRoute{ID: route.ID, ChannelModelID: channelModel.ID, ChannelID: channelModel.ChannelID, ChannelModelKey: channelModel.ModelKey, ChannelModelName: channelModel.DisplayName, Enabled: route.Enabled, Priority: route.Priority, Weight: route.Weight, Available: available, structurallyAvailable: structurallyAvailable, CapabilitySpec: capabilitySpec})
 	}
@@ -488,11 +491,14 @@ func (s *Service) logicalModelBundle(actor *model.User, id string, req LogicalMo
 	if pricePolicy == "channel" {
 		billingMode = "fixed_request"
 		req.UnitPriceMicrocredits, req.InputPriceMicrocredits, req.OutputPriceMicrocredits, req.CachedPriceMicrocredits, req.CacheWritePriceMicrocredits = 0, 0, 0, 0, 0
-	} else if billingMode != "fixed_request" && billingMode != "per_second" && billingMode != "token" && billingMode != imagebilling.Mode {
-		return nil, nil, nil, false, BadAuthRequest("前台模型计费方式仅支持按次、按秒、Token 或图片用量")
+	} else if billingMode != "fixed_request" && billingMode != "per_second" && billingMode != "per_character" && billingMode != "token" && billingMode != imagebilling.Mode {
+		return nil, nil, nil, false, BadAuthRequest("前台模型计费方式仅支持按次、按秒、按字符、Token 或图片用量")
 	}
 	if pricePolicy == "unified" && billingMode == "per_second" && capability != "video" && capability != "audio" {
 		return nil, nil, nil, false, BadAuthRequest("只有视频或音频前台模型可以按秒计费")
+	}
+	if pricePolicy == "unified" && billingMode == "per_character" && capability != "audio" {
+		return nil, nil, nil, false, BadAuthRequest("只有音频前台模型可以按字符计费")
 	}
 	if pricePolicy == "unified" && billingMode == "token" {
 		if err := validateTokenPrices(capability, req.InputPriceMicrocredits, req.OutputPriceMicrocredits, req.CachedPriceMicrocredits, req.CacheWritePriceMicrocredits); err != nil {
@@ -604,6 +610,9 @@ func (s *Service) logicalModelBundle(actor *model.User, id string, req LogicalMo
 			return nil, nil, nil, false, BadAuthRequest("Token 计费仅支持文本和视频前台模型")
 		}
 	}
+	if pricePolicy == "unified" && billingMode == "per_character" && !supportsLogicalModelCharacterBilling(capability, enabledRouteProtocols) {
+		return nil, nil, nil, false, BadAuthRequest("按字符计费仅支持豆包、阿里云和腾讯云官方音频合成线路")
+	}
 	if capability == "image" && len(structuralRouteSpecs) > 0 {
 		// Rebuild labels, types and pricing eligibility from current routes. The
 		// frontend may restrict values, but cannot invent provider capabilities.
@@ -644,6 +653,18 @@ func supportsLogicalModelTokenBilling(capability string, enabledRouteProtocols [
 	}
 	for _, protocol := range enabledRouteProtocols {
 		if !supportsTokenBilling(capability, protocol) {
+			return false
+		}
+	}
+	return true
+}
+
+func supportsLogicalModelCharacterBilling(capability string, enabledRouteProtocols []model.ChannelInterfaceType) bool {
+	if capability != "audio" || len(enabledRouteProtocols) == 0 {
+		return false
+	}
+	for _, protocol := range enabledRouteProtocols {
+		if !supportsCharacterBilling(capability, protocol) {
 			return false
 		}
 	}
@@ -858,7 +879,11 @@ func computeModelPriceDisplay(model model.LogicalModel, priceTiers []PublicLogic
 			tier := priceTiers[0]
 			price := getTierDisplayPrice(tier)
 			if price > 0 {
-				return "provider", &price, ""
+				label := ""
+				if tier.BillingMode == "per_character" {
+					label = "按字符"
+				}
+				return "provider", &price, label
 			}
 		}
 		// 多个价格档或价格为0，显示"按渠道规格计费"
@@ -874,6 +899,10 @@ func computeModelPriceDisplay(model model.LogicalModel, priceTiers []PublicLogic
 		price := model.UnitPriceMicrocredits
 		return "unified", &price, "按秒"
 	}
+	if model.BillingMode == "per_character" && model.UnitPriceMicrocredits > 0 {
+		price := model.UnitPriceMicrocredits
+		return "unified", &price, "按字符"
+	}
 	if model.BillingMode == "token" {
 		// Token 计费显示输入/输出价格
 		if model.InputPriceMicrocredits > 0 || model.OutputPriceMicrocredits > 0 {
@@ -886,7 +915,7 @@ func computeModelPriceDisplay(model model.LogicalModel, priceTiers []PublicLogic
 
 // getTierDisplayPrice 获取价格档的展示价格
 func getTierDisplayPrice(tier PublicLogicalModelPriceTier) int64 {
-	if tier.BillingMode == "fixed_request" || tier.BillingMode == "per_second" {
+	if tier.BillingMode == "fixed_request" || tier.BillingMode == "per_second" || tier.BillingMode == "per_character" {
 		return tier.UnitPriceMicrocredits
 	}
 	// Token 计费返回输出价格（如果有）

@@ -12,20 +12,20 @@ import { dramaSegmentVideoRequirements } from "../src/pages/projects/studio/segm
 import type { DramaSegmentRequest } from "../src/services/api/drama";
 
 function systemConfig(input: {
-    capability?: "image" | "video";
+    capability?: "image" | "video" | "audio";
     logicalModelId?: string;
     model?: string;
     protocol?: string;
     tiers: Array<{
         selector: Record<string, string>;
-        billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
+        billingMode: "fixed_request" | "per_second" | "per_character" | "per_10k_chars" | "token" | "image_usage";
         unitPriceMicrocredits: number;
         outputTokenPriceMicrocredits?: number;
         referenceImageUnitPriceMicrocredits?: number;
     }>;
 }) {
     const capability = input.capability || "video";
-    const model = input.model || (capability === "video" ? "agnes-video-2.5" : "image-model");
+    const model = input.model || (capability === "video" ? "agnes-video-2.5" : capability === "audio" ? "tencent-tts" : "image-model");
     const channel = createModelChannel({
         id: "system-channel",
         name: "系统渠道",
@@ -38,6 +38,7 @@ function systemConfig(input: {
             {
                 model,
                 capability,
+                protocol: input.protocol,
                 pricePolicy: "channel",
                 billingMode: input.tiers[0]?.billingMode || "fixed_request",
                 unitPriceMicrocredits: input.tiers[0]?.unitPriceMicrocredits || 0,
@@ -61,6 +62,8 @@ function systemConfig(input: {
             model: `${channel.id}::${model}`,
             imageModel: capability === "image" ? `${channel.id}::${model}` : defaultConfig.imageModel,
             videoModel: capability === "video" ? `${channel.id}::${model}` : defaultConfig.videoModel,
+            audioModel: capability === "audio" ? `${channel.id}::${model}` : defaultConfig.audioModel,
+            audioVoice: capability === "audio" ? "tencent:101001" : defaultConfig.audioVoice,
             quality: "high",
             size: "16:9",
             vquality: "720P",
@@ -409,5 +412,46 @@ describe("model request pricing", () => {
         expect(modelQuoteRequest(config, config.model, "video", requirements)?.intent.options).not.toHaveProperty("videoGenerateAudio");
         expect(modelQuoteRequest(config, config.model, "video", requirements)?.logicalModelID).toBeUndefined();
         expect(modelQuoteRequest(config, config.model, "image", requirements)).toBeUndefined();
+    });
+
+    test("prices audio by characters and matches the Tencent voice tier", () => {
+        const config = systemConfig({
+            capability: "audio",
+            protocol: "tencent-tts",
+            tiers: [
+                { selector: {}, billingMode: "per_character", unitPriceMicrocredits: 325_000 },
+                { selector: { audioVoiceTier: "premium" }, billingMode: "per_character", unitPriceMicrocredits: 15_000 },
+                { selector: { audioVoiceTier: "super_natural_2" }, billingMode: "per_character", unitPriceMicrocredits: 62_500 },
+            ],
+        });
+        const requirements: ModelRequirements = { capability: "audio", options: { audioCharacters: 151 } };
+        expect(requestCreditCost({ channelMode: "remote", modelCosts: resolveModelChannel(config, config.model).modelCosts, model: "tencent-tts", capability: "audio", config, requirements })).toBeCloseTo(2.265, 8);
+        expect(requestCreditCost({ channelMode: "remote", modelCosts: resolveModelChannel(config, config.model).modelCosts, model: "tencent-tts", capability: "audio", config: { ...config, audioVoice: "tencent:402000" }, requirements })).toBeCloseTo(
+            9.4375,
+            8,
+        );
+        expect(requestCreditCost({ channelMode: "remote", modelCosts: resolveModelChannel(config, config.model).modelCosts, model: "tencent-tts", capability: "audio", config, requirements: { capability: "audio" } })).toBeNull();
+        expect(priceTierSummaryLabel(resolveModelChannel(config, config.model).modelCosts![0]!.logicalPriceTiers!, "audio")).toContain("积分/字符");
+        expect(modelQuoteRequest(config, config.model, "audio", requirements)).toMatchObject({
+            channelId: "system-channel",
+            modelKey: "tencent-tts",
+            intent: { capability: "audio", audioCharacters: 151, options: { audioVoice: "tencent:101001" } },
+        });
+
+        const unsupportedLegacyMode = systemConfig({
+            capability: "audio",
+            protocol: "tencent-tts",
+            tiers: [{ selector: { audioVoiceTier: "premium" }, billingMode: "per_10k_chars", unitPriceMicrocredits: 150_000_000 }],
+        });
+        expect(
+            requestCreditCost({
+                channelMode: "remote",
+                modelCosts: resolveModelChannel(unsupportedLegacyMode, unsupportedLegacyMode.model).modelCosts,
+                model: "tencent-tts",
+                capability: "audio",
+                config: unsupportedLegacyMode,
+                requirements,
+            }),
+        ).toBeNull();
     });
 });

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"yingce/backend/internal/model"
 	"yingce/backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -21,10 +20,6 @@ func RegisterAudioVoiceCloneRoutes(r *gin.RouterGroup, svc *service.Service) {
 		user, err := currentUser(c, svc)
 		if err != nil {
 			failService(c, err)
-			return
-		}
-		if user.Role != model.UserRoleAdmin {
-			failService(c, service.Forbidden("声音复刻当前仅管理员可用"))
 			return
 		}
 		if !enforceRateLimit(c, "audio-voice-clone-create:"+user.ID, 3, time.Minute) {
@@ -52,7 +47,12 @@ func RegisterAudioVoiceCloneRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("请先确认已获得声音授权"))
 			return
 		}
+		idempotencyKey := strings.TrimSpace(c.PostForm("idempotencyKey"))
+		if idempotencyKey == "" {
+			idempotencyKey = strings.TrimSpace(c.GetHeader("Idempotency-Key"))
+		}
 		result, err := svc.CreateAudioVoiceClone(c.Request.Context(), user, service.AudioVoiceCloneInput{
+			IdempotencyKey: idempotencyKey,
 			Provider:       c.PostForm("provider"),
 			ChannelID:      c.PostForm("channelId"),
 			ModelKey:       c.PostForm("modelKey"),
@@ -82,15 +82,12 @@ func RegisterAudioVoiceCloneRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		if user.Role != model.UserRoleAdmin {
-			failService(c, service.Forbidden("声音复刻当前仅管理员可用"))
-			return
-		}
 		if !enforceRateLimit(c, "audio-voice-clone-status:"+user.ID, 60, time.Minute) {
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 		var request struct {
+			CloneTaskID     string `json:"cloneTaskId"`
 			Provider        string `json:"provider"`
 			ChannelID       string `json:"channelId"`
 			ModelKey        string `json:"modelKey"`
@@ -105,6 +102,7 @@ func RegisterAudioVoiceCloneRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		result, err := svc.AudioVoiceCloneStatus(c.Request.Context(), user, service.AudioVoiceCloneStatusInput{
+			CloneTaskID:     request.CloneTaskID,
 			Provider:        request.Provider,
 			ChannelID:       request.ChannelID,
 			ModelKey:        request.ModelKey,
@@ -114,6 +112,51 @@ func RegisterAudioVoiceCloneRoutes(r *gin.RouterGroup, svc *service.Service) {
 			SpeakerID:       request.SpeakerID,
 			CustomSpeakerID: request.CustomSpeakerID,
 		})
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, result)
+	})
+
+	r.GET("/audio/voice-clones/tasks", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		tasks, err := svc.AudioVoiceCloneTasks(user.ID, 30)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"tasks": tasks})
+	})
+
+	r.GET("/audio/voice-clones/tasks/:id", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		task, err := svc.AudioVoiceCloneTask(user.ID, c.Param("id"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, task)
+	})
+
+	r.POST("/audio/voice-clones/tasks/:id/refresh", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if !enforceRateLimit(c, "audio-voice-clone-refresh:"+user.ID, 120, time.Minute) {
+			return
+		}
+		result, err := svc.AudioVoiceCloneStatus(c.Request.Context(), user, service.AudioVoiceCloneStatusInput{CloneTaskID: c.Param("id")})
 		if err != nil {
 			failService(c, err)
 			return

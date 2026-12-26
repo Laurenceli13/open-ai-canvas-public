@@ -2,6 +2,7 @@ package handler
 
 import (
 	"fmt"
+	"net/http"
 
 	"strconv"
 
@@ -19,12 +20,49 @@ func RegisterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		profiles, err := svc.ListVoiceProfiles(user.ID)
+		targetModel := c.Query("targetModel")
+		if targetModel == "" {
+			targetModel = c.Query("model")
+		}
+		profiles, err := svc.AudioVoiceProfiles(user.ID, service.AudioVoiceProfileFilter{
+			Source: c.Query("source"), Provider: c.Query("provider"), TargetModel: targetModel,
+			Favorite: c.Query("favorite") == "true", Query: c.Query("q"),
+		})
 		if err != nil {
 			failService(c, err)
 			return
 		}
 		ok(c, gin.H{"profiles": profiles})
+	})
+	r.PATCH("/voice-profiles/:id", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var request service.UpdateAudioVoiceProfileRequest
+		if err := c.ShouldBindJSON(&request); err != nil {
+			fail(c, http.StatusBadRequest, fmt.Errorf("音色更新参数无效"))
+			return
+		}
+		profile, err := svc.UpdateAudioVoiceProfile(user.ID, c.Param("id"), request)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"profile": profile})
+	})
+	r.DELETE("/voice-profiles/:id", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err := svc.DeleteAudioVoiceProfile(user.ID, c.Param("id")); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"id": c.Param("id")})
 	})
 	registerCharacterLibraryRoutes(r, svc)
 }

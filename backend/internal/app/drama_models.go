@@ -169,6 +169,8 @@ func dramaSinglePriceLabel(label, mode string, unit, input, output int64) string
 		return formatCreditAmount(unit) + " 积分/次"
 	case "per_second":
 		return formatCreditAmount(unit) + " 积分/秒"
+	case "per_character":
+		return formatCreditAmount(unit) + " 积分/字符"
 	case "token":
 		return fmt.Sprintf("基础价 输入 %s / 输出 %s 积分/百万 Token", formatCreditAmount(input), formatCreditAmount(output))
 	default:

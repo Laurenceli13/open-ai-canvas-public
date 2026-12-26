@@ -2,9 +2,9 @@ import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 import { imageHostControls, imageParameterAccepts, initializeImageRatioDefaults, resolveImageParameters, type ImageParameter } from "@/lib/image-parameters";
 import { imageResolutionTiers } from "@/lib/image-size-presets";
 import { normalizeTierResolution } from "@/lib/model-pricing";
-import { modelProtocolSupportsTokenBilling, type ModelProtocolDefinition } from "@/lib/model-protocols";
+import { modelProtocolSupportsAudioVoiceClone, modelProtocolSupportsCharacterBilling, modelProtocolSupportsTokenBilling, type ModelProtocolDefinition } from "@/lib/model-protocols";
 import type { ChannelModelFormValues } from "./channel-model-editor-form";
-import { defaultPriceTier, skuSelectorFromForm, type PriceTierFormValues } from "./channel-model-price-tier-form";
+import { AUDIO_VOICE_TIER_OPTIONS, defaultPriceTier, skuSelectorFromForm, type PriceTierFormValues } from "./channel-model-price-tier-form";
 
 // 固定版本的能力预设。来源仅用于构造默认参数，不要求安装来源协议，也不限定目标型号。
 const gptImageParameters: ImageParameter[] = [
@@ -77,11 +77,12 @@ export function applyCapabilityTemplate(id: string, values: ChannelModelFormValu
     };
 }
 
-export type PricingTemplateId = "fixed" | "specification" | "seconds" | "tokens";
+export type PricingTemplateId = "fixed" | "specification" | "seconds" | "characters" | "tokens";
 export const pricingTemplates = [
     { id: "fixed", name: "统一按次", billingMode: "fixed_request", unit: "每次" },
     { id: "specification", name: "按规格按次", billingMode: "fixed_request", unit: "每次" },
     { id: "seconds", name: "视频 / 音频按秒", billingMode: "per_second", unit: "每秒" },
+    { id: "characters", name: "音频按字符", billingMode: "per_character", unit: "每字" },
     { id: "tokens", name: "按 Token", billingMode: "token", unit: "每百万 Token" },
 ] as const;
 export const MAX_TEMPLATE_PRICE_TIERS = 48;
@@ -133,12 +134,24 @@ export function pricingDimensions(values: PricingContext): PricingDimension[] {
         // fpsOptions 只限制用户可选的输出帧率，keep_source 不需要提供该列表。
         if (video.processing && video.defaultOperation !== "depth") add("fpsBand", "输出帧率档", ["le30", "le60", "le120"]);
     }
+    if (values.capability === "audio") {
+        if (modelProtocolSupportsAudioVoiceClone(values.protocol)) add("operation", "生成方式", ["voice_clone"]);
+        if (values.protocol === "tencent-tts" || values.protocol === "tencent_tts") {
+            add(
+                "audioVoiceTier",
+                "音色档位",
+                AUDIO_VOICE_TIER_OPTIONS.map((option) => option.value).filter((value) => value !== "*"),
+            );
+        }
+    }
     return dimensions;
 }
 
 export function pricingTemplateReason(id: string, values: PricingContext) {
     if (!pricingTemplates.some((item) => item.id === id)) return "请选择定价模板";
     if (id === "seconds" && values.capability !== "video" && values.capability !== "audio") return "按秒模板只适用于视频或音频能力";
+    if (id === "characters" && values.capability !== "audio") return "按字符模板只适用于音频能力";
+    if (id === "characters" && !modelProtocolSupportsCharacterBilling(values.protocol)) return "按字符模板仅适用于豆包、阿里云和腾讯云官方音频合成模型";
     if (id === "tokens" && !modelProtocolSupportsTokenBilling(values.capability, values.protocol)) return "当前能力不支持 Token 计费";
     if (id === "specification" && !pricingDimensions(values).length) return "当前能力没有已开启的可枚举计价维度";
     return "";
@@ -223,6 +236,16 @@ export function priceSelectorProblems(values: PricingContext & { priceTiers: Pri
                     if (specific(tier[field]) && !dimensions.find((item) => item.id === field)?.values.includes(field === "resolution" ? normalizeTierResolution(tier[field]) : tier[field])) fail(`条件 ${field}=${tier[field]} 不受当前参数支持`);
                 }
             }
+            if (values.capability === "audio" && specific(tier.audioVoiceTier)) {
+                if (values.protocol !== "tencent-tts" && values.protocol !== "tencent_tts") {
+                    fail("音色档位仅适用于腾讯云 TTS 模型");
+                } else if (!AUDIO_VOICE_TIER_OPTIONS.some((option) => option.value === tier.audioVoiceTier)) {
+                    fail(`音色档位 ${tier.audioVoiceTier} 不受当前模型支持`);
+                }
+            }
+            if (values.capability === "audio" && tier.operation === "voice_clone" && !modelProtocolSupportsAudioVoiceClone(values.protocol)) {
+                fail("声音复刻仅适用于豆包、阿里云和腾讯云官方音频合成模型");
+            }
         }
         return skuSelectorFromForm(values.capability, tier, values.capabilityConfig);
     });
@@ -238,8 +261,23 @@ export function priceSelectorProblems(values: PricingContext & { priceTiers: Pri
 }
 
 export function priceTierTemplateSummary(tier: PriceTierFormValues) {
-    const conditions = Object.entries({ operation: tier.operation, ...(tier.imageSelector || {}), imageResolution: tier.imageResolution, quality: tier.quality, size: tier.size, resolution: tier.resolution, fpsBand: tier.fpsBand }).filter(
-        ([, value]) => value && value !== "*",
-    );
-    return tier.matchMode === "default" ? "所有规格" : conditions.map(([key, value]) => `${key}=${value}`).join(" · ");
+    const conditions = Object.entries({
+        operation: tier.operation,
+        audioVoiceTier: tier.audioVoiceTier,
+        ...(tier.imageSelector || {}),
+        imageResolution: tier.imageResolution,
+        quality: tier.quality,
+        size: tier.size,
+        resolution: tier.resolution,
+        fpsBand: tier.fpsBand,
+    }).filter(([, value]) => value && value !== "*");
+    return tier.matchMode === "default"
+        ? "所有规格"
+        : conditions
+              .map(([key, value]) => {
+                  if (key === "audioVoiceTier") return `音色档位=${AUDIO_VOICE_TIER_OPTIONS.find((option) => option.value === value)?.label || value}`;
+                  if (key === "operation" && value === "voice_clone") return "生成方式=声音复刻";
+                  return `${key}=${value}`;
+              })
+              .join(" · ");
 }

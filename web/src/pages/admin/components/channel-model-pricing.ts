@@ -32,7 +32,14 @@ export function modelPriceFields(tier: ChannelModelPriceTier, capability: Channe
             { key: "unitPriceMicrocredits" as const, label: "", unit: "秒" },
             { key: "referenceImageUnitPriceMicrocredits" as const, label: "参考图", unit: "张" },
         ];
-    if (tier.billingMode !== "token") return [{ key: "unitPriceMicrocredits" as const, label: "", unit: tier.billingMode === "per_second" ? "秒" : "次" }];
+    if (tier.billingMode !== "token")
+        return [
+            {
+                key: "unitPriceMicrocredits" as const,
+                label: "",
+                unit: tier.billingMode === "per_second" ? "秒" : tier.billingMode === "per_character" ? "字" : "次",
+            },
+        ];
     if (capability === "video") return [{ key: "outputTokenPriceMicrocredits" as const, label: "视频", unit: "百万视频 Token" }];
     return [
         { key: "inputTokenPriceMicrocredits" as const, label: "输入", unit: "百万 Token" },
@@ -50,7 +57,6 @@ export function previewModelRepricing(items: ChannelModel[], markupPercent: numb
     if (!items.length || items.length > 100) throw new Error("请选择 1 到 100 个模型");
     if (!Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 6) throw new Error("请选择保留 0 到 6 位小数");
     const multiplier = BigInt(10_000 + Math.round(markupPercent * 100));
-    const quantum = BigInt(10 ** (6 - decimalPlaces));
     return items.map((item) => {
         if (!item.priceTiers.some((tier) => tier.enabled)) throw new Error(`${item.displayName || item.modelKey} 没有已启用规格`);
         return {
@@ -61,6 +67,9 @@ export function previewModelRepricing(items: ChannelModel[], markupPercent: numb
                 const name = `${item.displayName || item.modelKey}（${tier.selectorKey}）`;
                 if (!tier.id || !tier.priceConfigured || !tier.costPricing?.configured) throw new Error(`${name}：请先保存完整的规格成本价和销售价配置`);
                 const next = { ...tier };
+                // Per-character audio prices are commonly below 0.01 credits. Always
+                // preserve microcredit precision so a bulk markup never rounds them to zero.
+                const quantum = BigInt(10 ** (6 - (tier.billingMode === "per_character" ? 6 : decimalPlaces)));
                 for (const { key } of modelPriceFields(tier, item.capability, item.referenceVideoBilling)) {
                     const cost = tier.costPricing[key] ?? (key.startsWith("referenceVideo") || key === "referenceImageUnitPriceMicrocredits" ? 0 : undefined);
                     if (!validPrice(cost) || cost > 1_000_000_000_000) throw new Error(`${name}：成本价无效`);
@@ -68,7 +77,7 @@ export function previewModelRepricing(items: ChannelModel[], markupPercent: numb
                     const numerator = BigInt(cost) * multiplier;
                     const divisor = BigInt(10_000) * quantum;
                     const sale = Number(((numerator * BigInt(2) + divisor) / (divisor * BigInt(2))) * quantum);
-                    if (!validPrice(sale) || (tier.billingMode === "token" && sale > 1_000_000_000_000)) throw new Error(`${name}：调整后售价超过上限`);
+                    if (!validPrice(sale) || ((tier.billingMode === "token" || tier.billingMode === "per_character") && sale > 1_000_000_000_000)) throw new Error(`${name}：调整后售价超过上限`);
                     next[key] = sale;
                 }
                 return next;
@@ -133,7 +142,7 @@ export function modelRepricePayload(items: ChannelModel[], rows: ModelRepriceRow
                     const cost = tier.costPricing[key] ?? (key.startsWith("referenceVideo") || key === "referenceImageUnitPriceMicrocredits" ? 0 : undefined);
                     if (!validPrice(cost) || cost > 1_000_000_000_000) throw new Error(`${item.displayName || item.modelKey}：成本价无效`);
                     const sale = parseSaleInput(byKey.get(`${tier.id}:${key}`)?.sale ?? null);
-                    if (tier.billingMode === "token" && sale > 1_000_000_000_000) throw new Error("Token 售价不能超过 1,000,000 积分");
+                    if ((tier.billingMode === "token" || tier.billingMode === "per_character") && sale > 1_000_000_000_000) throw new Error("售价不能超过 1,000,000 积分");
                     prices[key] = sale;
                 }
                 if (item.capability === "video" && item.referenceVideoBilling) {

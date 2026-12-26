@@ -310,26 +310,30 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 ## 豆包、阿里与腾讯官方音色
 
-音频设置内置三家的官方系统音色目录，不读取也不下发渠道密钥：
+三家官方音色由版本化后端目录提供，接口为 `GET /api/audio/official-voices?provider=<doubao|aliyun|tencent>&modelKey=<model>`，需要登录且不下发渠道密钥。管理员在「渠道与模型 → 音频音色与复刻」手动同步新版本：
 
 - 豆包 TTS 2.0：301 个音色，按音色 ID 去重；仍可手动填写官方或复刻音色 ID。
-- 腾讯云实时语音合成：61 个音色；默认音色保持 `tencent:101001`，避免升级目录后改变既有默认生成与计费行为。
+- 腾讯云实时语音合成：61 个音色，分超自然 2.0、超自然 1.0、大模型、精品四档；默认音色保持 `tencent:101001`。
 - 阿里 CosyVoice：190 个系统音色，按模型显示 `cosyvoice-v3-flash` 85 个、`cosyvoice-v3-plus` 2 个、`cosyvoice-v2` 103 个；官方样本音频可直接试听。
 
-三家统一使用现有音色输入框的可搜索自动完成控件。手动输入只在失焦后归一化，腾讯数字 ID 会保存为 `tencent:<VoiceType>`，复刻音色保存为 `tencent:<VoiceType>:<FastVoiceType>`；阿里音色保存为 `aliyun:<voice_id>`。
+三家统一使用现有音色输入框的可搜索自动完成控件，并可通过「音色库」按语言、性别、场景、年龄、音色档、收藏和最近使用筛选。手动输入只在失焦后归一化，腾讯数字 ID 会保存为 `tencent:<VoiceType>`，复刻音色保存为 `tencent:<VoiceType>:<FastVoiceType>`；阿里音色保存为 `aliyun:<voice_id>`。
 
-声音复刻当前仅管理员可用，避免在尚未配置独立“复刻价格档”时由普通用户直接消耗管理员的上游账户：
+官方 TTS 使用 `per_character` 价格档，服务端从真实提示词计算 Unicode 字符数；腾讯音色档由 `audioVoiceTier` 选择器自动命中。腾讯长文本自动按 150 汉字 / 500 英文字母权重分段，调用后由服务端合并为一个音频。阿里与腾讯仅支持文本朗读，`unified_edit` 或参考音频会在 admission 阶段直接拒绝。
+
+声音复刻默认仅对阿里开放普通用户，腾讯和豆包默认管理员专用；管理员可通过 `GET/PUT /api/admin/audio-voice-clone-settings` 调整供应商开关和每用户音色上限。复刻任务先按 `operation=voice_clone` 的固定价格档预授权，明确失败自动退款，结果不明确进入待核对：
 
 | 接口 | 说明 |
 | --- | --- |
-| `POST /api/audio/voice-clones` | 登录管理员 multipart 提交 `provider`、`file`、`name`、`consent=true` 及可选渠道、模型、语言、试听文本等字段；每分钟最多 3 次。服务端只使用当前管理员可访问的已启用系统渠道，不接受用户自定义渠道密钥 |
-| `POST /api/audio/voice-clones/status` | 登录管理员查询复刻状态；每分钟最多 60 次。返回 `processing`、`ready` 或 `failed`，`ready` 时返回可直接写入音色字段的 `voiceValue` 和可选试听 URL |
+| `GET /api/audio/voice-clones/config` | 返回供应商开放状态、每用户上限、已用/剩余数量、当前模型复刻价格和可用积分 |
+| `POST /api/audio/voice-clones` | 登录用户 multipart 提交 `provider`、`file`、`name`、`consent=true`、`idempotencyKey` 及可选渠道、模型、语言、试听文本等字段；每分钟最多 3 次。服务端只使用当前用户分组可访问的已启用系统渠道 |
+| `GET /api/audio/voice-clones/tasks` · `GET /api/audio/voice-clones/tasks/:id` | 列出或读取当前用户的复刻任务；后台 worker 会继续轮询未完成任务 |
+| `POST /api/audio/voice-clones/tasks/:id/refresh` | 立即刷新任务状态；成功后自动保存到「我的音色」，失败退回预授权 |
+| `GET/PATCH/DELETE /api/voice-profiles` | 读取、收藏/重命名/标记最近使用、删除当前用户的音色；仅自己复刻且未被角色卡引用的音色可删除 |
+| `GET /api/admin/audio-voice-catalogs` · `POST /api/admin/audio-voice-catalogs/:provider/sync` | 管理员查看目录版本、差异并手动同步 |
 
 豆包调用官方 V3 `voice_clone` / `get_voice`，样本最大 10 MB；旧版 `openspeech.bytedance.com` 使用顶层 `text` 传样本转写，新版 `voice.cn-beijing.volces.com` 使用 `extra_params.prompt_text`。阿里调用百炼 `voice-enrollment` 的 `create_voice` / `query_voice`，目标模型必须与后续合成模型一致。腾讯调用 VRS `DetectEnvAndSoundQuality`、`CreateVRSTask`、`DescribeVRSTaskStatus`，一句话复刻样本最大 2 MB、仅支持 `wav/mp3/aac/m4a`，并把返回的 `FastVoiceType` 写入后续 TextToVoice 请求。
 
 试听能力按供应商区分：豆包可填写 `demo_text`，上游返回 `demo_audio` 时在画布中播放，试听可能产生上游合成费用；阿里只创建和查询音色，不生成试听音频，也不把 `resource_link` 当作试听结果；腾讯只训练并返回音色 ID，不生成试听音频。三家复刻完成后，点击“使用此音色”只写入音色配置；正式生成时仍按所选音频模型计费。
-
-复刻请求本身不创建平台积分订单；复刻完成后的音色用于正常音频生成时，继续按所选音频模型的既有价格档预授权、结算和退款。
 
 `changes` 可包含 `capability`（仅初始化未设置类型的模型）、`protocol`、`protocolRelease`（指定目标插件发行版 SHA-256，传空串切换到当前发行版，省略沿用原行为）、`displayName`、`description`、`enabled`、`pricingEnabled`、`capabilityTemplate`、`pricingTemplate`。省略字段保持原值，不接受以 `null` 隐式清空或设置为零。`capabilityTemplate` 只需 `{capabilityConfig}`，不能用模板内容隐式切换协议；`pricingTemplate` 为 `{priceCurrency,referenceVideoBilling,priceTiers}`，金额和开关按价格档合同明确提供。
 
@@ -827,7 +831,7 @@ CANVAS_BACKEND_DATA_DIR=/明确的数据目录 ./migrate-schema repair-canvas-re
 | `POST /model-catalog/quote` | `{ channelId, modelKey, intent }`，仅允许启用的系统渠道与可用模型，复用任务准入、默认参数和价格档选择 |
 | `POST /models/:id/quote` | 直接提交 `intent`，按前台逻辑模型当前可用线路和价格策略报价 |
 
-`intent` 包含 `capability`（`text/image/video/audio`）、`operation`、`inputs`（素材类型到数量的映射）和 `options`（请求规格）。素材数量必须为 0–128 的整数，再按模型能力限制校验。视频规格包括 `vquality`、`size`、`videoSeconds`、布尔值 `videoGenerateAudio`，显式 `false` 必须保留。
+`intent` 包含 `capability`（`text/image/video/audio`）、`operation`、`inputs`（素材类型到数量的映射）、`options`（请求规格）和音频报价专用的 `audioCharacters`（0–1,000,000）。素材数量必须为 0–128 的整数，再按模型能力限制校验。视频规格包括 `vquality`、`size`、`videoSeconds`、布尔值 `videoGenerateAudio`，显式 `false` 必须保留；官方 TTS 的 `audioCharacters` 仅用于报价，真实任务始终由服务端根据最终 `prompt` 重算。
 
 报价包含 `logicalModelId`（系统渠道直连为空）、`billingMode`、`quantity`、`amountMicrocredits`、`estimated`。视频 Token 报价另有 `videoTokenEstimate`：`formulaTokens`、`reservedTokens`、`outputWidth`、`outputHeight`、`framesPerSecond`、`outputSeconds`、`referenceSeconds`、`referenceDurationEstimated`、`dimensionsEstimated`、`reservationMarginPercent`。
 

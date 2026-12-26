@@ -93,6 +93,39 @@ describe("canvas audio settings", () => {
         expect(html).toContain("龙安洋");
     });
 
+    test("hides unsupported dubbing mode and exposes the voice library for official TTS", () => {
+        for (const [protocol, model] of [
+            ["aliyun-cosyvoice", "cosyvoice-v3-flash"],
+            ["tencent-tts", "tencent-tts"],
+        ] as const) {
+            const html = renderToStaticMarkup(<AudioSettingsPanel config={systemConfig(protocol, model)} theme={theme} onConfigChange={() => {}} />);
+            expect(html).toContain("文本朗读");
+            expect(html).not.toContain(">配音<");
+            expect(html).toContain("音色库");
+        }
+    });
+
+    test("shows prompt character count, Tencent split count and estimated credits", () => {
+        const html = renderToStaticMarkup(<AudioSettingsPanel config={systemConfig("tencent-tts", "tencent-tts")} prompt={"中".repeat(151)} estimatedCredits={9.375} theme={theme} onConfigChange={() => {}} />);
+        expect(html).toContain("正文 151 字");
+        expect(html).toContain("自动分成 2 段合成并合并");
+        expect(html).toContain("预计 9.375 积分");
+    });
+
+    test("keeps character billing details scoped to the three official audio providers", () => {
+        const museChannel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
+        const muse = {
+            ...defaultConfig,
+            model: "muse-audio",
+            audioModel: "muse-audio",
+            channels: [museChannel],
+        };
+        const html = renderToStaticMarkup(<AudioSettingsPanel config={muse} prompt={"中".repeat(151)} estimatedCredits={12.5} theme={theme} onConfigChange={() => {}} />);
+        expect(html).not.toContain('aria-label="音频计费信息"');
+        expect(html).not.toContain("正文 151 字");
+        expect(html).not.toContain("预计 12.5 积分");
+    });
+
     test("keeps voice cloning hidden for non-admin accounts", () => {
         const html = renderToStaticMarkup(<AudioSettingsPanel config={systemConfig("tencent-tts", "tencent-tts")} theme={theme} onConfigChange={() => {}} />);
         expect(html).toContain("61 个官方音色");

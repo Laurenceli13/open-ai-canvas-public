@@ -3,6 +3,7 @@ import { imageHostControls, imageParameterAccepts, type ImageParameter } from "@
 import { modelOptionName, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 import type { ModelProtocol } from "@/lib/model-protocols";
 import { currentGenerationBatchLimit } from "@/lib/generation-batch-limit";
+import { supportsAudioUnifiedEdit } from "@/lib/audio-generation";
 
 export type ImageSettings = Pick<Partial<AiConfig>, "size" | "quality" | "imageResolution" | "imageParameters" | "count" | "transparentBackground">;
 type VideoSettings = { seconds?: string; ratio?: string; resolution?: string };
@@ -298,6 +299,9 @@ export function resolvedMediaConfig(config: AiConfig, capability: string, model 
             videoGenerateAudio: videoGenerateAudioBlockedByFrames(protocol, model, inputImageCount) ? "false" : preserveVideoBoolean(profile.video.generateAudio.supported, profile.video.generateAudio.default, config.videoGenerateAudio),
             videoWatermark: preserveVideoBoolean(profile.video.watermark.supported, profile.video.watermark.default, config.videoWatermark),
         };
+    }
+    if (capability === "audio" && !supportsAudioUnifiedEdit({ ...config, model })) {
+        return { ...config, model, audioMode: "tts" };
     }
     return config;
 }

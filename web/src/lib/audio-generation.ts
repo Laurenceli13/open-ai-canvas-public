@@ -7,6 +7,13 @@ import type { AiConfig } from "@/stores/use-config-store";
 export { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice };
 export { aliyunCosyVoiceOptions, tencentAudioVoiceOptions };
 
+export type OfficialAudioVoiceProvider = "doubao" | "aliyun" | "tencent";
+export type AudioModeOption = { value: "tts" | "unified_edit"; label: string };
+export type TencentAudioVoiceTier = "super_natural_2" | "super_natural_1" | "large_model" | "premium" | "clone_2" | "clone_1" | "clone_basic" | "default";
+
+const TENCENT_TTS_UNIT_LIMIT = 150;
+const TENCENT_TTS_BREAK_CHARS = new Set(["。", "！", "？", "；", "，", "、", ".", "!", "?", ";", ",", ":", "：", "\n"]);
+
 export const openAIAudioVoiceOptions = [
     { value: "alloy", label: "Alloy" },
     { value: "ash", label: "Ash" },
@@ -122,9 +129,9 @@ export const aliyunAudioVoiceOptions = aliyunCosyVoiceOptions.filter((item) => i
 export function aliyunAudioVoiceOptionsForModel(model: string) {
     const normalized = String(model || "")
         .trim()
-        .toLowerCase();
-    const options = aliyunCosyVoiceOptions.filter((item) => item.model === normalized);
-    return options.length ? options : aliyunAudioVoiceOptions;
+        .toLowerCase()
+        .replace(/^models\//, "");
+    return aliyunCosyVoiceOptions.filter((item) => item.model === normalized);
 }
 
 export function audioVoiceOptionSearchText(option: { value?: string; label?: string; search?: string; scene?: string; language?: string; name?: string; voiceType?: string; trait?: string; age?: string }) {
@@ -217,6 +224,103 @@ export function isAliyunCosyVoiceConfig(config: AiConfig) {
     return interfaceType === "aliyun-cosyvoice" || interfaceType === "aliyun_cosyvoice";
 }
 
+export function officialAudioVoiceProvider(config: AiConfig): OfficialAudioVoiceProvider | null {
+    if (isDoubaoAudioConfig(config)) return "doubao";
+    if (isTencentTTSConfig(config)) return "tencent";
+    if (isAliyunCosyVoiceConfig(config)) return "aliyun";
+    return null;
+}
+
+export function supportsAudioUnifiedEdit(config: AiConfig) {
+    return !isTencentTTSConfig(config) && !isAliyunCosyVoiceConfig(config);
+}
+
+export function audioModeOptionsForConfig(config: AiConfig): AudioModeOption[] {
+    if (!supportsAudioUnifiedEdit(config)) return [{ value: "tts", label: "文本朗读" }];
+    return [
+        { value: "tts", label: "朗读" },
+        { value: "unified_edit", label: "配音" },
+    ];
+}
+
+export function normalizeAudioModeForConfig(config: AiConfig, value: string | undefined, hasReferenceAudio = false): "tts" | "unified_edit" {
+    if (!supportsAudioUnifiedEdit(config)) return "tts";
+    if (value === "tts" || value === "unified_edit") return value;
+    return hasReferenceAudio ? "unified_edit" : "tts";
+}
+
+function tencentTTSWeight(value: string) {
+    return (value.codePointAt(0) ?? 0) <= 0x7f ? 0.3 : 1;
+}
+
+/**
+ * 腾讯云基础 TTS 单次最多中文 150 字或英文 500 字母。这里使用与后端一致的
+ * 混合权重切分：ASCII 记 0.3，其余字符记 1，超限前优先在标点处断开。
+ */
+export function tencentTTSSegments(prompt: string) {
+    const runes = Array.from(String(prompt || "").trim());
+    if (!runes.length) return [];
+    const chunks: string[] = [];
+    let start = 0;
+    while (start < runes.length) {
+        let end = start;
+        let units = 0;
+        let lastBreak = -1;
+        while (end < runes.length) {
+            const weight = tencentTTSWeight(runes[end]);
+            if (units + weight > TENCENT_TTS_UNIT_LIMIT + 1e-9) break;
+            units = Math.round((units + weight) * 10) / 10;
+            end += 1;
+            if (TENCENT_TTS_BREAK_CHARS.has(runes[end - 1])) lastBreak = end;
+        }
+        if (end === start) end += 1;
+        if (end < runes.length && lastBreak > start && lastBreak - start >= 15) end = lastBreak;
+        const chunk = runes.slice(start, end).join("").trim();
+        if (chunk) chunks.push(chunk);
+        start = end;
+    }
+    return chunks;
+}
+
+export function audioTextStats(prompt: string, provider?: OfficialAudioVoiceProvider | string | null) {
+    const text = String(prompt || "").trim();
+    const characters = Array.from(text).length;
+    const chunks = provider === "tencent" ? tencentTTSSegments(text) : [];
+    return {
+        characters,
+        segments: provider === "tencent" ? Math.max(1, chunks.length) : 1,
+        chunks,
+    };
+}
+
+export function tencentAudioVoiceTier(value: string): TencentAudioVoiceTier {
+    const raw = String(value || "").trim();
+    if (!raw || raw.toLowerCase() === "alloy") return "default";
+    const normalized = raw.toLowerCase().startsWith("tencent:") ? raw : /^\d+$/.test(raw) ? `tencent:${raw}` : raw;
+    const parts = normalized.replace(/^tencent:/i, "").split(":");
+    if (parts.length > 2) return "default";
+    const id = Number(parts[0]?.trim() || "");
+    if (!Number.isSafeInteger(id)) return "default";
+    if (parts.length === 2) {
+        if (!parts[1]?.trim()) return "default";
+        if (id >= 200_000_000 && id < 300_000_000) return "clone_2";
+        if (id >= 100_000_000 && id < 200_000_000) return "clone_1";
+        return "clone_basic";
+    }
+    if (id >= 402_000 && id < 405_000) return "super_natural_2";
+    if (id >= 502_000 && id < 503_000) return "super_natural_1";
+    if (id >= 501_000 && id < 502_000) return "large_model";
+    if (id >= 101_000 && id < 102_000) return "premium";
+    if (id >= 300_000_000) return "clone_basic";
+    if (id >= 200_000_000) return "clone_2";
+    if (id >= 100_000_000) return "clone_1";
+    return "default";
+}
+
+export function audioVoiceTierForConfig(config: AiConfig, value: string) {
+    return isTencentTTSConfig(config) ? tencentAudioVoiceTier(value) : "";
+}
+
 export function audioVoiceOptionsForConfig(config: AiConfig) {
     return isMuse2APIAudioConfig(config)
         ? []
@@ -281,7 +385,7 @@ export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
             !doubaoAudioVoiceOptions.some((item) => item.value === normalized)
         )
             return `aliyun:${normalized}`;
-        return aliyunAudioVoiceOptions[0].value;
+        return options[0]?.value || "";
     }
     if (options.some((item) => item.value === normalized)) return normalized;
     return normalized || "alloy";
@@ -309,7 +413,7 @@ export function audioVoiceLabelForConfig(config: AiConfig, value: string) {
 }
 
 export function canvasAudioSource(config: AiConfig, referenceLabels: string[]) {
-    const mode = config.audioMode === "tts" || config.audioMode === "unified_edit" ? config.audioMode : referenceLabels.length ? "unified_edit" : "tts";
+    const mode = normalizeAudioModeForConfig(config, config.audioMode, referenceLabels.length > 0);
     if (mode === "unified_edit" && referenceLabels.length) {
         return { mode, label: referenceLabels.length === 1 ? `参考音色：${referenceLabels[0]}` : `参考音色：${referenceLabels.length} 段` };
     }

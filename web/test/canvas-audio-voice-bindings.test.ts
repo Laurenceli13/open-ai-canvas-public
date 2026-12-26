@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { canvasReferenceDisplayName } from "../src/lib/canvas/canvas-resource-references";
-import { compileCanvasAudioVoiceBindings, normalizeCanvasAudioVoiceBindings } from "../src/lib/canvas/canvas-audio-voice-bindings";
+import { compileCanvasAudioVoiceBindings, normalizeCanvasAudioVoiceBindings, previewCanvasAudioPrompt } from "../src/lib/canvas/canvas-audio-voice-bindings";
 
 describe("canvas audio voice bindings", () => {
     test("uses live titles without changing stable node identities", () => {
@@ -20,5 +20,16 @@ describe("canvas audio voice bindings", () => {
                 { characterNodeId: "character", audioNodeId: "audio2" },
             ]),
         ).toHaveLength(1);
+    });
+
+    test("includes connected text and compiled voice bindings in the billing preview", () => {
+        const references = [
+            { nodeId: "text", kind: "text", label: "文本1", text: "上游旁白", active: true },
+            { nodeId: "character", kind: "character", title: "陈默", label: "角色1", active: true },
+            { nodeId: "audio", kind: "audio", label: "音频2", active: true },
+        ];
+        expect(previewCanvasAudioPrompt("台词", references, [{ characterNodeId: "character", audioNodeId: "audio" }])).toBe("台词\n\n上游旁白\n\n【角色音色对应】陈默 → @音频2");
+        expect(previewCanvasAudioPrompt("参考 @文本1", references, [])).toBe("参考 @文本1\n\n【文本1】\n上游旁白");
+        expect(previewCanvasAudioPrompt("台词", references, [{ characterNodeId: "character", audioNodeId: "missing" }])).toBe("台词\n\n上游旁白");
     });
 });

@@ -1,5 +1,5 @@
 import { mediaSettingIssues } from "@/lib/media-settings";
-import { hasMuse2APIAudioContent } from "@/lib/audio-generation";
+import { audioTextStats, hasMuse2APIAudioContent, officialAudioVoiceProvider } from "@/lib/audio-generation";
 import { modelCapabilityConfigFor, videoDraftCapabilityFor, videoProfileForOperation } from "@/lib/model-capabilities";
 import { InputNumber } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -33,7 +33,7 @@ import { CanvasAudioSettingsPopover } from "./canvas-audio-settings-popover";
 import { buildAssetMentionReferences, canvasPromptAssetMentionIds, canvasReferenceDisplayName } from "@/lib/canvas/canvas-resource-references";
 import { splitMentionText } from "./canvas-mention-editable";
 import { useAssetStore } from "@/stores/use-asset-store";
-import { canvasAudioVoiceBindings } from "@/lib/canvas/canvas-audio-voice-bindings";
+import { canvasAudioVoiceBindings, previewCanvasAudioPrompt } from "@/lib/canvas/canvas-audio-voice-bindings";
 import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "./canvas-resource-mention-textarea";
 import { layeredGenerationCapability } from "@/lib/canvas/canvas-image-layers";
 import { CanvasVideoSettingsPopover } from "./canvas-video-settings-popover";
@@ -255,6 +255,9 @@ export function CanvasNodePromptPanel({
         ),
     };
     const config = buildNodeConfig(globalConfig, node, mode, requirements, referenceImageSize);
+    const audioProvider = mode === "audio" ? officialAudioVoiceProvider(config) : null;
+    const audioPreviewPrompt = mode === "audio" ? previewCanvasAudioPrompt(prompt, activeReferences, config.audioMode === "tts" ? [] : canvasAudioVoiceBindings(node.metadata)) : prompt;
+    const audioCharacters = mode === "audio" ? audioTextStats(audioPreviewPrompt, audioProvider).characters : undefined;
     // 只有后台为当前渠道模型显式开启分层生成时才暴露入口；其他模型保持普通参数栏。
     const imageLayeringCapability = mode === "image" ? layeredGenerationCapability(config, config.model) : undefined;
     const layeredGenerationEnabled = Boolean(imageLayeringCapability && node.metadata?.layeredGeneration?.enabled);
@@ -275,6 +278,7 @@ export function CanvasNodePromptPanel({
         ...(layeredGenerationEnabled ? { operation: "layered_generation", options: { ...modelRequestOptions(config, mode), layerCount: layeredLayerCount } } : { options: modelRequestOptions(config, mode) }),
         videoSeconds: mode === "video" ? config.videoSeconds : undefined,
     };
+    if (mode === "audio") resolvedRequirements.options = { ...modelRequestOptions(config, mode), audioCharacters };
     const videoProfile = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
     const singleFrame = videoProfile?.modeLimits?.image_to_video?.maxImages === 1;
     const promptOptimizerProvider = useMemo(() => {
@@ -290,6 +294,7 @@ export function CanvasNodePromptPanel({
         model: modelOptionName(config.model),
         count: mode === "image" ? generationCount : 1,
         seconds: mode === "video" ? config.videoSeconds : 1,
+        characters: mode === "audio" ? audioCharacters : undefined,
         capability: mode,
         config,
         requirements: resolvedRequirements,
@@ -832,6 +837,8 @@ export function CanvasNodePromptPanel({
                     ) : mode === "audio" ? (
                         <CanvasAudioSettingsPopover
                             config={{ ...config, audioVoiceBindings: canvasAudioVoiceBindings(node.metadata) }}
+                            prompt={audioPreviewPrompt}
+                            estimatedCredits={credits}
                             references={activeReferences}
                             referenceAudioLabels={activeReferences.filter((reference) => reference.kind === "audio").map(canvasReferenceDisplayName)}
                             onBindingsChange={(bindings) => onConfigChange(node.id, { audioVoiceBindings: bindings })}

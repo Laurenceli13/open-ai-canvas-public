@@ -31,3 +31,19 @@ export function compileCanvasAudioVoiceBindings(prompt: string, bindings: Canvas
     const basePrompt = prompt.replace(/\n*【角色音色对应】[^\n]*/g, "").trim();
     return `${basePrompt}\n\n${blocks.join("\n")}`;
 }
+
+const EXPLICIT_AUDIO_PREVIEW_MENTION = /@\[(?:node|asset):[^\]]+\]|@(?:图片|视频|音频|文本|角色|绘图)\d+/g;
+
+/** Mirrors the connected-text and voice-binding compilation used by the audio executor for billing preview. */
+export function previewCanvasAudioPrompt(prompt: string, references: Array<{ nodeId: string; kind: string; title?: string; label: string; text?: string; active?: boolean }>, bindings: CanvasAudioVoiceBinding[]) {
+    const textReferences = references.filter((reference) => reference.active !== false && reference.kind === "text" && String(reference.text || "").trim());
+    const hasExplicitMention = new RegExp(EXPLICIT_AUDIO_PREVIEW_MENTION.source, "u").test(prompt);
+    const includedText = hasExplicitMention ? textReferences.filter((reference) => prompt.includes(`@[node:${reference.nodeId}]`) || prompt.includes(`@${reference.label}`)) : textReferences;
+    const blocks = includedText.map((reference) => (hasExplicitMention ? `【${reference.label}】\n${reference.text}` : String(reference.text)));
+    const composed = [prompt.trim(), ...blocks].filter(Boolean).join("\n\n");
+    try {
+        return compileCanvasAudioVoiceBindings(composed, bindings, references);
+    } catch {
+        return composed;
+    }
+}

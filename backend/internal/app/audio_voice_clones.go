@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"path"
@@ -12,8 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
+	"yingce/backend/internal/repository"
 )
 
 const (
@@ -28,6 +31,7 @@ const (
 var tencentVoiceCloneBaseURL = "https://vrs.tencentcloudapi.com"
 
 type AudioVoiceCloneInput struct {
+	IdempotencyKey string
 	Provider       string
 	ChannelID      string
 	ModelKey       string
@@ -46,6 +50,7 @@ type AudioVoiceCloneInput struct {
 }
 
 type AudioVoiceCloneStatusInput struct {
+	CloneTaskID     string
 	Provider        string
 	ChannelID       string
 	ModelKey        string
@@ -57,22 +62,34 @@ type AudioVoiceCloneStatusInput struct {
 }
 
 type AudioVoiceCloneResult struct {
-	Provider        string `json:"provider"`
-	Status          string `json:"status"`
-	TaskID          string `json:"taskId,omitempty"`
-	VoiceID         string `json:"voiceId,omitempty"`
-	VoiceValue      string `json:"voiceValue,omitempty"`
-	CustomSpeakerID string `json:"customSpeakerId,omitempty"`
-	VoiceType       int64  `json:"voiceType,omitempty"`
-	FastVoiceType   string `json:"fastVoiceType,omitempty"`
-	DemoAudioURL    string `json:"demoAudioUrl,omitempty"`
-	Message         string `json:"message,omitempty"`
+	ID                   string     `json:"id,omitempty"`
+	Name                 string     `json:"name,omitempty"`
+	CloneTaskID          string     `json:"cloneTaskId,omitempty"`
+	VoiceProfileID       string     `json:"voiceProfileId,omitempty"`
+	BillingOrderID       string     `json:"billingOrderId,omitempty"`
+	Provider             string     `json:"provider"`
+	Status               string     `json:"status"`
+	TaskID               string     `json:"taskId,omitempty"`
+	VoiceID              string     `json:"voiceId,omitempty"`
+	VoiceValue           string     `json:"voiceValue,omitempty"`
+	CustomSpeakerID      string     `json:"customSpeakerId,omitempty"`
+	VoiceType            int64      `json:"voiceType,omitempty"`
+	FastVoiceType        string     `json:"fastVoiceType,omitempty"`
+	DemoAudioURL         string     `json:"demoAudioUrl,omitempty"`
+	Message              string     `json:"message,omitempty"`
+	BillingStatus        string     `json:"billingStatus,omitempty"`
+	PriceMicrocredits    int64      `json:"priceMicrocredits,omitempty"`
+	ChargedMicrocredits  *int64     `json:"chargedMicrocredits,omitempty"`
+	RefundedMicrocredits int64      `json:"refundedMicrocredits,omitempty"`
+	CreatedAt            *time.Time `json:"createdAt,omitempty"`
+	UpdatedAt            *time.Time `json:"updatedAt,omitempty"`
 }
 
 type audioVoiceCloneRoute struct {
-	channel  *model.ModelChannel
-	protocol model.ChannelInterfaceType
-	modelKey string
+	channel      *model.ModelChannel
+	channelModel *model.ChannelModel
+	protocol     model.ChannelInterfaceType
+	modelKey     string
 }
 
 func audioVoiceCloneProtocol(provider string) (model.ChannelInterfaceType, error) {
@@ -111,7 +128,8 @@ func (s *Service) audioVoiceCloneRoute(access *userGroupAccess, provider, channe
 			if channelErr != nil || !channel.Enabled || !access.allowsChannel(channel.ID) {
 				continue
 			}
-			return &audioVoiceCloneRoute{channel: channel, protocol: protocolID, modelKey: firstNonEmpty(strings.TrimSpace(route.ChannelModel.ProviderModelKey), strings.TrimSpace(route.ChannelModel.ModelKey))}, nil
+			channelModel := route.ChannelModel
+			return &audioVoiceCloneRoute{channel: channel, channelModel: &channelModel, protocol: protocolID, modelKey: firstNonEmpty(strings.TrimSpace(channelModel.ProviderModelKey), strings.TrimSpace(channelModel.ModelKey))}, nil
 		}
 		return nil, BadAuthRequest("当前模型未配置可用的声音克隆线路")
 	}
@@ -138,7 +156,39 @@ func (s *Service) audioVoiceCloneRoute(access *userGroupAccess, provider, channe
 		if modelKey != "" && item.ModelKey != modelKey && item.ProviderModelKey != modelKey {
 			continue
 		}
-		return &audioVoiceCloneRoute{channel: channel, protocol: protocolID, modelKey: firstNonEmpty(strings.TrimSpace(item.ProviderModelKey), strings.TrimSpace(item.ModelKey))}, nil
+		channelModel := item
+		return &audioVoiceCloneRoute{channel: channel, channelModel: &channelModel, protocol: protocolID, modelKey: firstNonEmpty(strings.TrimSpace(item.ProviderModelKey), strings.TrimSpace(item.ModelKey))}, nil
+	}
+	return nil, BadAuthRequest("当前渠道未配置可用的声音克隆模型")
+}
+
+func (s *Service) defaultAudioVoiceCloneRoute(access *userGroupAccess, provider string) (*audioVoiceCloneRoute, error) {
+	protocolID, err := audioVoiceCloneProtocol(provider)
+	if err != nil {
+		return nil, err
+	}
+	channels, err := s.repo.SystemChannels(false)
+	if err != nil {
+		return nil, err
+	}
+	for _, channel := range channels {
+		if !access.allowsChannel(channel.ID) {
+			continue
+		}
+		models, modelErr := s.repo.ChannelModels(channel.ID, false)
+		if modelErr != nil {
+			return nil, modelErr
+		}
+		for _, item := range models {
+			if !item.Enabled || item.Protocol != protocolID {
+				continue
+			}
+			channelModel := item
+			return &audioVoiceCloneRoute{
+				channel: &channel, channelModel: &channelModel, protocol: protocolID,
+				modelKey: firstNonEmpty(strings.TrimSpace(item.ProviderModelKey), strings.TrimSpace(item.ModelKey)),
+			}, nil
+		}
 	}
 	return nil, BadAuthRequest("当前渠道未配置可用的声音克隆模型")
 }
@@ -146,9 +196,6 @@ func (s *Service) audioVoiceCloneRoute(access *userGroupAccess, provider, channe
 func (s *Service) CreateAudioVoiceClone(ctx context.Context, user *model.User, input AudioVoiceCloneInput) (*AudioVoiceCloneResult, error) {
 	if user == nil || strings.TrimSpace(user.ID) == "" {
 		return nil, Unauthorized("请先登录")
-	}
-	if user.Role != model.UserRoleAdmin {
-		return nil, Forbidden("声音复刻当前仅管理员可用")
 	}
 	if !input.Consent {
 		return nil, BadAuthRequest("请先确认已获得声音授权")
@@ -178,6 +225,17 @@ func (s *Service) CreateAudioVoiceClone(ctx context.Context, user *model.User, i
 	default:
 		return nil, BadAuthRequest("不支持的声音克隆供应商")
 	}
+	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
+	if input.IdempotencyKey == "" {
+		input.IdempotencyKey = newID()
+	} else if len(input.IdempotencyKey) > 160 || strings.ContainsAny(input.IdempotencyKey, "\r\n\t") {
+		return nil, BadAuthRequest("声音复刻请求标识无效")
+	}
+	if existing, lookupErr := s.repo.AudioVoiceCloneTaskByIdempotency(user.ID, input.IdempotencyKey); lookupErr == nil {
+		return s.existingAudioVoiceCloneResult(existing), nil
+	} else if !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+		return nil, lookupErr
+	}
 	access, err := s.userGroupAccess(user.ID)
 	if err != nil {
 		return nil, err
@@ -186,15 +244,94 @@ func (s *Service) CreateAudioVoiceClone(ctx context.Context, user *model.User, i
 	if err != nil {
 		return nil, err
 	}
+	policy, err := s.audioVoiceClonePolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if user.Role != model.UserRoleAdmin {
+		providerPolicy := policy.Providers[provider]
+		if !providerPolicy.Enabled {
+			return nil, Forbidden("该供应商的声音复刻尚未向普通用户开放")
+		}
+		used, countErr := s.repo.CountAudioVoiceProfiles(user.ID, provider, "voice_clone")
+		if countErr != nil {
+			return nil, countErr
+		}
+		if int(used) >= providerPolicy.MaxVoicesPerUser {
+			return nil, BadAuthRequest("我的音色数量已达上限，请先删除不再使用的音色")
+		}
+	}
+	taskID := newID()
+	order, err := s.audioVoiceCloneBillingOrder(user.ID, taskID, input.IdempotencyKey, route)
+	if err != nil {
+		return nil, err
+	}
+	if order != nil {
+		if err := s.repo.ReserveBillingOrder(order); err != nil {
+			if errors.Is(err, repository.ErrInsufficientCredits) {
+				return nil, BadAuthRequest("积分不足，请先充值后再创建复刻音色")
+			}
+			return nil, err
+		}
+	}
+	task := &model.AudioVoiceCloneTask{
+		ID: taskID, UserID: user.ID, IdempotencyKey: input.IdempotencyKey, Provider: provider,
+		ChannelID: route.channel.ID, ChannelModelID: route.channelModel.ID, ModelKey: route.channelModel.ModelKey,
+		LogicalModelID: input.LogicalModelID, Name: input.Name, Status: model.AudioVoiceCloneStatusProcessing,
+		CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	if order != nil {
+		task.BillingOrderID = order.ID
+	}
+	if err := s.repo.CreateAudioVoiceCloneTask(task); err != nil {
+		if order != nil {
+			_ = s.RefundBilling(order.ID, "声音复刻任务创建失败")
+		}
+		if existing, lookupErr := s.repo.AudioVoiceCloneTaskByIdempotency(user.ID, input.IdempotencyKey); lookupErr == nil {
+			return s.existingAudioVoiceCloneResult(existing), nil
+		}
+		return nil, err
+	}
+	if order != nil {
+		if err := s.MarkBillingRunning(order.ID); err != nil {
+			_ = s.repo.UpdateAudioVoiceCloneTask(task.ID, map[string]any{"status": model.AudioVoiceCloneStatusFailed, "error": "声音复刻计费状态更新失败"})
+			_ = s.RefundBilling(order.ID, "声音复刻计费状态更新失败")
+			return nil, err
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, audioVoiceCloneTimeout)
 	defer cancel()
 	ctx = context.WithValue(ctx, providerProxyURLKey{}, route.channel.ProxyURL)
+	result, err := s.createAudioVoiceCloneUpstream(ctx, route, input)
+	if err != nil {
+		if billingFailureUncertain(err) {
+			_ = s.repo.UpdateAudioVoiceCloneTask(task.ID, map[string]any{"status": model.AudioVoiceCloneStatusUncertain, "error": truncateRunes(err.Error(), 1000)})
+			if order != nil {
+				_ = s.MarkBillingUncertain(order.ID, err.Error())
+			}
+		} else {
+			_ = s.failAudioVoiceCloneTask(task, err.Error())
+		}
+		return nil, err
+	}
+	result = annotateAudioVoiceCloneResult(task, result)
+	_ = s.repo.UpdateAudioVoiceCloneTask(task.ID, audioVoiceCloneTaskUpdates(result))
+	if result.Status == model.AudioVoiceCloneStatusReady {
+		return s.completeAudioVoiceCloneTask(task, result)
+	}
+	if result.Status == model.AudioVoiceCloneStatusFailed {
+		_ = s.failAudioVoiceCloneTask(task, firstNonEmpty(result.Message, "声音复刻失败"))
+	}
+	return result, nil
+}
+
+func (s *Service) createAudioVoiceCloneUpstream(ctx context.Context, route *audioVoiceCloneRoute, input AudioVoiceCloneInput) (*AudioVoiceCloneResult, error) {
 	headers, err := ParseOutboundHeadersJSON(route.channel.HeadersJSON)
 	if err != nil {
 		return nil, err
 	}
 	config := providerConfig{BaseURL: route.channel.BaseURL, APIKey: route.channel.APIKey, SecretKey: route.channel.SecretKey, Headers: headers}
-	switch provider {
+	switch input.Provider {
 	case audioVoiceCloneProviderDoubao:
 		return createDoubaoAudioVoiceClone(ctx, config, input)
 	case audioVoiceCloneProviderAliyun:
@@ -210,8 +347,18 @@ func (s *Service) AudioVoiceCloneStatus(ctx context.Context, user *model.User, i
 	if user == nil || strings.TrimSpace(user.ID) == "" {
 		return nil, Unauthorized("请先登录")
 	}
+	if taskID := strings.TrimSpace(input.CloneTaskID); taskID != "" {
+		task, err := s.repo.AudioVoiceCloneTaskForUser(user.ID, taskID)
+		if err != nil {
+			return nil, err
+		}
+		if task.Status == model.AudioVoiceCloneStatusReady || task.Status == model.AudioVoiceCloneStatusFailed {
+			return audioVoiceCloneResultFromTask(task), nil
+		}
+		return s.refreshAudioVoiceCloneTask(ctx, task)
+	}
 	if user.Role != model.UserRoleAdmin {
-		return nil, Forbidden("声音复刻当前仅管理员可用")
+		return nil, BadAuthRequest("查询声音复刻状态需要提供任务 ID")
 	}
 	access, err := s.userGroupAccess(user.ID)
 	if err != nil {
@@ -239,6 +386,246 @@ func (s *Service) AudioVoiceCloneStatus(ctx context.Context, user *model.User, i
 		return queryTencentAudioVoiceClone(ctx, config, input)
 	default:
 		return nil, BadAuthRequest("不支持的声音克隆供应商")
+	}
+}
+
+func (s *Service) audioVoiceCloneBillingOrder(userID, taskID, idempotencyKey string, route *audioVoiceCloneRoute) (*model.BillingOrder, error) {
+	enabled, err := s.FeatureEnabled(FeatureCredits)
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		return nil, nil
+	}
+	if route == nil || route.channel == nil || route.channelModel == nil {
+		return nil, BadAuthRequest("声音复刻线路无效")
+	}
+	order, err := s.newBillingOrderWithPriceTier(
+		userID, taskID, "audio-clone:"+idempotencyKey, route.channel.ID, route.channelModel.ModelKey,
+		"audio", "audio_voice_clone", 1, tokenBillingEstimate{}, "",
+		ModelRequestIntent{Capability: "audio", Operation: "voice_clone"},
+	)
+	if err != nil {
+		return nil, err
+	}
+	selector := model.DecodeSKUSelector(order.PriceSelectorJSON)
+	if selector["operation"] != "voice_clone" {
+		return nil, BadAuthRequest("当前音频模型未配置声音复刻价格，请联系管理员")
+	}
+	return order, nil
+}
+
+func (s *Service) refreshAudioVoiceCloneTask(ctx context.Context, task *model.AudioVoiceCloneTask) (*AudioVoiceCloneResult, error) {
+	route, err := s.storedAudioVoiceCloneRoute(task)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, audioVoiceCloneTimeout)
+	defer cancel()
+	ctx = context.WithValue(ctx, providerProxyURLKey{}, route.channel.ProxyURL)
+	headers, err := ParseOutboundHeadersJSON(route.channel.HeadersJSON)
+	if err != nil {
+		return nil, err
+	}
+	config := providerConfig{BaseURL: route.channel.BaseURL, APIKey: route.channel.APIKey, SecretKey: route.channel.SecretKey, Headers: headers}
+	statusInput := AudioVoiceCloneStatusInput{
+		Provider: task.Provider, TaskID: task.UpstreamTaskID, VoiceID: task.VoiceID,
+		SpeakerID: task.VoiceID, CustomSpeakerID: task.CustomSpeakerID,
+	}
+	var result *AudioVoiceCloneResult
+	switch task.Provider {
+	case audioVoiceCloneProviderDoubao:
+		result, err = queryDoubaoAudioVoiceClone(ctx, config, statusInput)
+	case audioVoiceCloneProviderAliyun:
+		result, err = queryAliyunAudioVoiceClone(ctx, config, statusInput)
+	case audioVoiceCloneProviderTencent:
+		result, err = queryTencentAudioVoiceClone(ctx, config, statusInput)
+	default:
+		err = BadAuthRequest("不支持的声音克隆供应商")
+	}
+	now := time.Now()
+	if err != nil {
+		_ = s.repo.UpdateAudioVoiceCloneTask(task.ID, map[string]any{"last_checked_at": &now})
+		return nil, err
+	}
+	result = annotateAudioVoiceCloneResult(task, result)
+	updates := audioVoiceCloneTaskUpdates(result)
+	updates["last_checked_at"] = &now
+	_ = s.repo.UpdateAudioVoiceCloneTask(task.ID, updates)
+	if result.Status == model.AudioVoiceCloneStatusReady {
+		return s.completeAudioVoiceCloneTask(task, result)
+	}
+	if result.Status == model.AudioVoiceCloneStatusFailed {
+		message := firstNonEmpty(result.Message, "声音复刻失败")
+		_ = s.failAudioVoiceCloneTask(task, message)
+		result.Message = message
+		return result, nil
+	}
+	return result, nil
+}
+
+func (s *Service) storedAudioVoiceCloneRoute(task *model.AudioVoiceCloneTask) (*audioVoiceCloneRoute, error) {
+	channel, err := s.repo.AdminSystemChannel(task.ChannelID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.decryptSystemChannelSecrets(channel); err != nil {
+		return nil, err
+	}
+	channelModel, err := s.repo.ChannelModel(task.ChannelModelID)
+	if err != nil {
+		return nil, err
+	}
+	protocol, err := audioVoiceCloneProtocol(task.Provider)
+	if err != nil {
+		return nil, err
+	}
+	return &audioVoiceCloneRoute{
+		channel: channel, channelModel: channelModel, protocol: protocol,
+		modelKey: firstNonEmpty(strings.TrimSpace(channelModel.ProviderModelKey), strings.TrimSpace(channelModel.ModelKey)),
+	}, nil
+}
+
+func (s *Service) completeAudioVoiceCloneTask(task *model.AudioVoiceCloneTask, result *AudioVoiceCloneResult) (*AudioVoiceCloneResult, error) {
+	profile, err := s.saveClonedAudioVoiceProfile(task.UserID, task, result, []string{task.ModelKey})
+	if err != nil {
+		_ = s.repo.UpdateAudioVoiceCloneTask(task.ID, map[string]any{"status": model.AudioVoiceCloneStatusUncertain, "error": truncateRunes(err.Error(), 1000)})
+		if task.BillingOrderID != "" {
+			_ = s.MarkBillingUncertain(task.BillingOrderID, err.Error())
+		}
+		return nil, err
+	}
+	if task.BillingOrderID != "" {
+		if err := s.SettleBilling(task.BillingOrderID, ""); err != nil {
+			_ = s.repo.UpdateAudioVoiceCloneTask(task.ID, map[string]any{"status": model.AudioVoiceCloneStatusUncertain, "error": truncateRunes(err.Error(), 1000), "voice_profile_id": profile.ID})
+			_ = s.MarkBillingUncertain(task.BillingOrderID, err.Error())
+			return nil, err
+		}
+	}
+	now := time.Now()
+	updates := audioVoiceCloneTaskUpdates(result)
+	updates["status"] = model.AudioVoiceCloneStatusReady
+	updates["voice_profile_id"] = profile.ID
+	updates["completed_at"] = &now
+	updates["error"] = ""
+	if err := s.repo.UpdateAudioVoiceCloneTask(task.ID, updates); err != nil {
+		return nil, err
+	}
+	result.Status = model.AudioVoiceCloneStatusReady
+	result.VoiceProfileID = profile.ID
+	result.CloneTaskID = task.ID
+	result.BillingOrderID = task.BillingOrderID
+	return result, nil
+}
+
+func (s *Service) failAudioVoiceCloneTask(task *model.AudioVoiceCloneTask, message string) error {
+	now := time.Now()
+	message = truncateRunes(strings.TrimSpace(message), 1000)
+	if err := s.repo.UpdateAudioVoiceCloneTask(task.ID, map[string]any{
+		"status": model.AudioVoiceCloneStatusFailed, "error": message, "completed_at": &now,
+	}); err != nil {
+		return err
+	}
+	if task.BillingOrderID != "" {
+		return s.RefundBilling(task.BillingOrderID, firstNonEmpty(message, "声音复刻失败"))
+	}
+	return nil
+}
+
+func audioVoiceCloneTaskUpdates(result *AudioVoiceCloneResult) map[string]any {
+	return map[string]any{
+		"status": result.Status, "upstream_task_id": result.TaskID, "voice_id": result.VoiceID,
+		"voice_value": result.VoiceValue, "custom_speaker_id": result.CustomSpeakerID,
+		"voice_type": result.VoiceType, "fast_voice_type": result.FastVoiceType,
+		"demo_audio_url": result.DemoAudioURL, "error": result.Message,
+	}
+}
+
+func annotateAudioVoiceCloneResult(task *model.AudioVoiceCloneTask, result *AudioVoiceCloneResult) *AudioVoiceCloneResult {
+	if result == nil {
+		result = &AudioVoiceCloneResult{Provider: task.Provider, Status: model.AudioVoiceCloneStatusFailed, Message: "上游未返回结果"}
+	}
+	result.Provider = firstNonEmpty(result.Provider, task.Provider)
+	result.Status = firstNonEmpty(result.Status, model.AudioVoiceCloneStatusProcessing)
+	result.CloneTaskID = task.ID
+	result.ID = task.ID
+	result.Name = task.Name
+	result.BillingOrderID = task.BillingOrderID
+	createdAt, updatedAt := task.CreatedAt, task.UpdatedAt
+	result.CreatedAt = &createdAt
+	result.UpdatedAt = &updatedAt
+	return result
+}
+
+func audioVoiceCloneResultFromTask(task *model.AudioVoiceCloneTask) *AudioVoiceCloneResult {
+	status := task.Status
+	if status == model.AudioVoiceCloneStatusUncertain {
+		status = model.AudioVoiceCloneStatusProcessing
+	}
+	return &AudioVoiceCloneResult{
+		ID: task.ID, Name: task.Name, CloneTaskID: task.ID, VoiceProfileID: task.VoiceProfileID, BillingOrderID: task.BillingOrderID,
+		Provider: task.Provider, Status: status, TaskID: task.UpstreamTaskID, VoiceID: task.VoiceID,
+		VoiceValue: task.VoiceValue, CustomSpeakerID: task.CustomSpeakerID, VoiceType: task.VoiceType,
+		FastVoiceType: task.FastVoiceType, DemoAudioURL: task.DemoAudioURL, Message: task.Error,
+		CreatedAt: &task.CreatedAt, UpdatedAt: &task.UpdatedAt,
+	}
+}
+
+func (s *Service) existingAudioVoiceCloneResult(task *model.AudioVoiceCloneTask) *AudioVoiceCloneResult {
+	result := audioVoiceCloneResultFromTask(task)
+	if task.BillingOrderID != "" {
+		if order, err := s.repo.BillingOrder(task.BillingOrderID); err == nil {
+			annotateAudioVoiceCloneBilling(result, *order)
+		}
+	}
+	return result
+}
+
+func (s *Service) AudioVoiceCloneTasks(userID string, limit int) ([]AudioVoiceCloneResult, error) {
+	tasks, err := s.repo.AudioVoiceCloneTasks(userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]AudioVoiceCloneResult, 0, len(tasks))
+	orderIDs := make([]string, 0, len(tasks))
+	for _, task := range tasks {
+		if task.BillingOrderID != "" {
+			orderIDs = append(orderIDs, task.BillingOrderID)
+		}
+	}
+	orders, _ := s.repo.BillingOrdersByIDs(orderIDs)
+	for index := range tasks {
+		item := audioVoiceCloneResultFromTask(&tasks[index])
+		annotateAudioVoiceCloneBilling(item, orders[tasks[index].BillingOrderID])
+		result = append(result, *item)
+	}
+	return result, nil
+}
+
+func (s *Service) AudioVoiceCloneTask(userID, id string) (*AudioVoiceCloneResult, error) {
+	task, err := s.repo.AudioVoiceCloneTaskForUser(userID, strings.TrimSpace(id))
+	if err != nil {
+		return nil, err
+	}
+	result := audioVoiceCloneResultFromTask(task)
+	if task.BillingOrderID != "" {
+		if order, orderErr := s.repo.BillingOrder(task.BillingOrderID); orderErr == nil {
+			annotateAudioVoiceCloneBilling(result, *order)
+		}
+	}
+	return result, nil
+}
+
+func annotateAudioVoiceCloneBilling(result *AudioVoiceCloneResult, order model.BillingOrder) {
+	if result == nil || order.ID == "" {
+		return
+	}
+	result.BillingStatus = string(order.Status)
+	result.PriceMicrocredits = order.AmountMicrocredits
+	result.RefundedMicrocredits = order.RefundedAmountMicrocredits
+	if order.Status == model.BillingStatusSettled {
+		charged := order.ActualAmountMicrocredits
+		result.ChargedMicrocredits = &charged
 	}
 }
 

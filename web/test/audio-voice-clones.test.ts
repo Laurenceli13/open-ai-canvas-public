@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { audioVoiceCloneCapabilities, audioVoiceCloneProvider } from "../src/services/api/audio-voice-clones";
+import { normalizeOfficialAudioVoiceCatalog } from "../src/services/api/audio";
 import { createModelChannel, defaultConfig } from "../src/stores/use-config-store";
 
 function config(protocol: string, scope: "system" | "user") {
@@ -25,5 +26,18 @@ describe("audio voice clone provider", () => {
         expect(audioVoiceCloneCapabilities("doubao")).toEqual({ demoAudio: true, sampleTranscript: true });
         expect(audioVoiceCloneCapabilities("aliyun")).toEqual({ demoAudio: false, sampleTranscript: false });
         expect(audioVoiceCloneCapabilities("tencent")).toEqual({ demoAudio: false, sampleTranscript: false });
+    });
+
+    test("normalizes versioned official voice catalogs", () => {
+        const catalog = normalizeOfficialAudioVoiceCatalog(
+            {
+                version: 3,
+                syncedAt: "2026-12-26T00:00:00Z",
+                data: [{ id: "longanyang", label: "龙安洋", language: "中文", sampleUrl: "https://example.com/a.mp3" }],
+            },
+            "aliyun",
+        );
+        expect(catalog).toMatchObject({ provider: "aliyun", version: 3, syncedAt: "2026-12-26T00:00:00Z" });
+        expect(catalog.data[0]).toMatchObject({ value: "aliyun:longanyang", voiceId: "longanyang", label: "龙安洋", language: "中文" });
     });
 });

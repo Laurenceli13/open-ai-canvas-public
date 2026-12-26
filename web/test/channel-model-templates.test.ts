@@ -4,7 +4,7 @@ import { imageParameterRequest } from "../src/lib/image-parameters";
 import type { ModelProtocolDefinition } from "../src/lib/model-protocols";
 import { initialChannelModelValues, validateChannelModelPrices } from "../src/pages/admin/components/channel-model-editor-form";
 import { defaultPriceTier, priceTierAmountsComplete, priceTierPayloadFromForm, priceTierToForm } from "../src/pages/admin/components/channel-model-price-tier-form";
-import { applyCapabilityTemplate, buildPricingTemplate, capabilityTemplateReason, priceSelectorIssues, pricingDimensions } from "../src/pages/admin/components/channel-model-templates";
+import { applyCapabilityTemplate, buildPricingTemplate, capabilityTemplateReason, priceSelectorIssues, pricingDimensions, pricingTemplateReason } from "../src/pages/admin/components/channel-model-templates";
 import type { ChannelModelPriceTier } from "../src/services/api/wallet";
 
 const protocols: ModelProtocolDefinition[] = await Promise.all(
@@ -162,4 +162,49 @@ test("视频处理计价帧率档遵循固定合同，keep_source 无 fpsOptions
     expect(pricingDimensions(values).some((dimension) => dimension.id === "fpsBand")).toBe(false);
     expect(() => buildPricingTemplate("seconds", ["fpsBand"], values)).toThrow("维度已变更");
     expect(() => validateChannelModelPrices({ ...values, priceTiers: configured })).toThrow("不受当前参数支持");
+});
+
+test("音频按字符模板按官方音色档位展开价格档", () => {
+    const values = {
+        ...initialChannelModelValues(null, protocols),
+        capability: "audio" as const,
+        protocol: "tencent-tts",
+        modelKey: "tencent-tts",
+        providerModelKey: "tencent-tts",
+    };
+    const dimensions = pricingDimensions(values);
+    expect(dimensions.find((item) => item.id === "audioVoiceTier")?.values).toContain("premium");
+    expect(dimensions.find((item) => item.id === "operation")?.values).toEqual(["voice_clone"]);
+    const tiers = buildPricingTemplate("characters", [], values);
+    expect(tiers).toHaveLength(1);
+    expect(tiers[0]).toMatchObject({ billingMode: "per_character", audioVoiceTier: "*", unitPrice: null });
+    const voiced = buildPricingTemplate("specification", ["audioVoiceTier"], values);
+    expect(voiced.map((tier) => tier.audioVoiceTier)).toEqual(["default", "super_natural_2", "super_natural_1", "large_model", "premium", "clone_2", "clone_1", "clone_basic"]);
+});
+
+test("音频按字符与声音复刻定价仅对豆包、阿里和腾讯官方协议开放", () => {
+    for (const protocol of ["doubao-streaming-tts", "aliyun-cosyvoice", "aliyun_cosyvoice", "tencent-tts", "tencent_tts"]) {
+        const values = {
+            ...initialChannelModelValues(null, protocols),
+            capability: "audio" as const,
+            protocol,
+            modelKey: protocol,
+            providerModelKey: protocol,
+        };
+        expect(pricingTemplateReason("characters", values)).toBe("");
+        expect(pricingDimensions(values).find((item) => item.id === "operation")?.values).toEqual(["voice_clone"]);
+    }
+    for (const protocol of ["muse2api-audio", "openai-audio"]) {
+        const values = {
+            ...initialChannelModelValues(null, protocols),
+            capability: "audio" as const,
+            protocol,
+            modelKey: protocol,
+            providerModelKey: protocol,
+        };
+        expect(pricingTemplateReason("characters", values)).toContain("豆包、阿里云和腾讯云");
+        expect(() => buildPricingTemplate("characters", [], values)).toThrow("豆包、阿里云和腾讯云");
+        expect(pricingDimensions(values)).toEqual([]);
+        expect(priceSelectorIssues({ ...values, priceTiers: [{ ...defaultPriceTier("advanced"), operation: "voice_clone" }] }).join()).toContain("声音复刻仅适用于豆包、阿里云和腾讯云官方音频合成模型");
+    }
 });

@@ -57,8 +57,19 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 		"GET /api/resources":                                                false,
 		"GET /api/skills/presets":                                           false,
 		"GET /api/audio/muse-voices":                                        false,
+		"GET /api/audio/official-voices":                                    false,
 		"POST /api/audio/voice-clones":                                      false,
+		"GET /api/audio/voice-clones/config":                                false,
+		"GET /api/audio/voice-clones/tasks":                                 false,
+		"GET /api/audio/voice-clones/tasks/:id":                             false,
+		"POST /api/audio/voice-clones/tasks/:id/refresh":                    false,
 		"POST /api/audio/voice-clones/status":                               false,
+		"PATCH /api/voice-profiles/:id":                                     false,
+		"DELETE /api/voice-profiles/:id":                                    false,
+		"GET /api/admin/audio-voice-catalogs":                               false,
+		"POST /api/admin/audio-voice-catalogs/:provider/sync":               false,
+		"GET /api/admin/audio-voice-clone-settings":                         false,
+		"PUT /api/admin/audio-voice-clone-settings":                         false,
 		"GET /api/agent/skills/usage":                                       false,
 		"GET /api/admin/request-protocols":                                  false,
 		"POST /api/admin/request-protocols":                                 false,
@@ -75,7 +86,7 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 			t.Errorf("route %s is not registered", route)
 		}
 	}
-	for _, path := range []string{"/api/audio/voice-clones", "/api/audio/voice-clones/status"} {
+	for _, path := range []string{"/api/audio/voice-clones", "/api/audio/voice-clones/status", "/api/audio/voice-clones/tasks/:id/refresh"} {
 		if !storageReadOnlyExempt(http.MethodPost, path) {
 			t.Errorf("voice clone route %s must remain available while storage is read-only", path)
 		}

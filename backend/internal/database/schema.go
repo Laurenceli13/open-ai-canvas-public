@@ -120,6 +120,8 @@ func Models() []any {
 		&model.AssetVersion{},
 		&model.AssetRepresentation{},
 		&model.VoiceProfile{},
+		&model.AudioVoiceCloneTask{},
+		&model.AudioVoiceCatalogVersion{},
 		&model.CharacterVoiceBinding{},
 		&model.Project{},
 		&model.EcommerceProject{},

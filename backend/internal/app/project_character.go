@@ -63,15 +63,29 @@ type CharacterRepresentationSummary struct {
 }
 
 type VoiceProfileSummary struct {
-	ID               string   `json:"id"`
-	Name             string   `json:"name"`
-	Provider         string   `json:"provider"`
-	VoiceKey         string   `json:"voiceKey"`
-	Language         string   `json:"language"`
-	Timbre           string   `json:"timbre"`
-	SampleResourceID string   `json:"sampleResourceId,omitempty"`
-	CompatibleModels []string `json:"compatibleModels"`
-	Status           string   `json:"status"`
+	ID               string         `json:"id"`
+	Name             string         `json:"name"`
+	Provider         string         `json:"provider"`
+	VoiceKey         string         `json:"voiceKey"`
+	Source           string         `json:"source"`
+	ChannelID        string         `json:"channelId,omitempty"`
+	ChannelModelID   string         `json:"channelModelId,omitempty"`
+	TargetModel      string         `json:"targetModel,omitempty"`
+	Language         string         `json:"language"`
+	Timbre           string         `json:"timbre"`
+	Gender           string         `json:"gender,omitempty"`
+	Scene            string         `json:"scene,omitempty"`
+	Age              string         `json:"age,omitempty"`
+	Tier             string         `json:"tier,omitempty"`
+	DemoAudioURL     string         `json:"demoAudioUrl,omitempty"`
+	DemoExpiresAt    *time.Time     `json:"demoExpiresAt,omitempty"`
+	SampleResourceID string         `json:"sampleResourceId,omitempty"`
+	CompatibleModels []string       `json:"compatibleModels"`
+	ProviderData     map[string]any `json:"providerData,omitempty"`
+	Favorite         bool           `json:"favorite"`
+	LastUsedAt       *time.Time     `json:"lastUsedAt,omitempty"`
+	ExpiresAt        *time.Time     `json:"expiresAt,omitempty"`
+	Status           string         `json:"status"`
 }
 
 type CharacterVoiceSummary struct {
@@ -115,7 +129,7 @@ func (s *Service) ListVoiceProfiles(userID string) ([]VoiceProfileSummary, error
 	for _, key := range builtinVoiceNames {
 		profiles = append(profiles, model.VoiceProfile{
 			ID: newID(), UserID: userID, Name: strings.ToUpper(key[:1]) + key[1:], Provider: "openai_compatible", VoiceKey: key,
-			Language: "多语言", CompatibleModelsJSON: "[]", Status: "active", CreatedAt: now, UpdatedAt: now,
+			Source: "builtin", Language: "多语言", CompatibleModelsJSON: "[]", Status: "active", CreatedAt: now, UpdatedAt: now,
 		})
 	}
 	if err := s.repo.EnsureVoiceProfiles(profiles); err != nil {
@@ -566,7 +580,7 @@ func (s *Service) resolveVoiceProfile(userID, voiceProfileID, sampleResourceID, 
 			if name == "" {
 				name = "上传声音 · " + sampleResourceID[:min(8, len(sampleResourceID))]
 			}
-			profile = &model.VoiceProfile{ID: newID(), UserID: userID, Name: name, Provider: "user_upload", VoiceKey: "sample:" + sampleResourceID, Language: "按样本使用", Timbre: "用户上传样本", SampleResourceID: sampleResourceID, CompatibleModelsJSON: "[]", Status: "active", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+			profile = &model.VoiceProfile{ID: newID(), UserID: userID, Name: name, Provider: "user_upload", VoiceKey: "sample:" + sampleResourceID, Source: "user_upload", Language: "按样本使用", Timbre: "用户上传样本", SampleResourceID: sampleResourceID, CompatibleModelsJSON: "[]", Status: "active", CreatedAt: time.Now(), UpdatedAt: time.Now()}
 			if err := s.repo.CreateVoiceProfile(profile); err != nil {
 				return nil, err
 			}
@@ -838,7 +852,7 @@ func (s *Service) characterVoiceForResource(userID, resourceID, voiceName, instr
 		if voiceName == "" {
 			voiceName = "上传声音 · " + resourceID[:min(8, len(resourceID))]
 		}
-		profile = &model.VoiceProfile{ID: newID(), UserID: userID, Name: voiceName, Provider: "user_upload", VoiceKey: "sample:" + resourceID, Language: "按样本使用", Timbre: "用户上传样本", SampleResourceID: resourceID, CompatibleModelsJSON: "[]", Status: "active", CreatedAt: now, UpdatedAt: now}
+		profile = &model.VoiceProfile{ID: newID(), UserID: userID, Name: voiceName, Provider: "user_upload", VoiceKey: "sample:" + resourceID, Source: "user_upload", Language: "按样本使用", Timbre: "用户上传样本", SampleResourceID: resourceID, CompatibleModelsJSON: "[]", Status: "active", CreatedAt: now, UpdatedAt: now}
 		if err := s.repo.CreateVoiceProfile(profile); err != nil {
 			return nil, err
 		}
@@ -894,7 +908,24 @@ func characterAssetPayload(assetID string, versionID string, name string, defini
 func voiceProfileSummary(profile model.VoiceProfile) VoiceProfileSummary {
 	compatible := []string{}
 	_ = json.Unmarshal([]byte(profile.CompatibleModelsJSON), &compatible)
-	return VoiceProfileSummary{ID: profile.ID, Name: profile.Name, Provider: profile.Provider, VoiceKey: profile.VoiceKey, Language: profile.Language, Timbre: profile.Timbre, SampleResourceID: profile.SampleResourceID, CompatibleModels: compatible, Status: profile.Status}
+	providerData := map[string]any{}
+	_ = json.Unmarshal([]byte(profile.ProviderDataJSON), &providerData)
+	source := profile.Source
+	if source == "" {
+		if profile.Provider == "user_upload" {
+			source = "user_upload"
+		} else {
+			source = "builtin"
+		}
+	}
+	return VoiceProfileSummary{
+		ID: profile.ID, Name: profile.Name, Provider: profile.Provider, VoiceKey: profile.VoiceKey, Source: source,
+		ChannelID: profile.ChannelID, ChannelModelID: profile.ChannelModelID, TargetModel: profile.TargetModel,
+		Language: profile.Language, Timbre: profile.Timbre, Gender: profile.Gender, Scene: profile.Scene,
+		Age: profile.Age, Tier: profile.Tier, DemoAudioURL: profile.DemoAudioURL, DemoExpiresAt: profile.DemoExpiresAt,
+		SampleResourceID: profile.SampleResourceID, CompatibleModels: compatible, ProviderData: providerData,
+		Favorite: profile.Favorite, LastUsedAt: profile.LastUsedAt, ExpiresAt: profile.ExpiresAt, Status: profile.Status,
+	}
 }
 
 func validCharacterRepresentationRole(role string) bool {

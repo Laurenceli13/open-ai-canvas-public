@@ -6,6 +6,18 @@ import { imagePricingToForm, imagePricingPayload, validImagePricingForm, type Im
 
 export type PriceTierMatchMode = "default" | "advanced";
 
+export const AUDIO_VOICE_TIER_OPTIONS = [
+    { label: "任意音色档", value: "*" },
+    { label: "默认兜底", value: "default" },
+    { label: "超自然 2.0", value: "super_natural_2" },
+    { label: "超自然 1.0", value: "super_natural_1" },
+    { label: "大模型", value: "large_model" },
+    { label: "精品", value: "premium" },
+    { label: "复刻 2.0", value: "clone_2" },
+    { label: "复刻 1.0", value: "clone_1" },
+    { label: "基础复刻", value: "clone_basic" },
+] as const;
+
 /** 分时与上下文规则的表单值；价格单位与所在价格档的售价单位一致（积分或 USD/CNY）。 */
 export type TokenPriceRuleFormValues = {
     enabled: boolean;
@@ -112,6 +124,8 @@ export type PriceTierFormValues = {
     videoSeconds: number;
     videoSecondsBand: string;
     videoGenerateAudio: string;
+    /** 仅音频模型：按供应商官方音色档位区分价格；由后端根据所选音色推导。 */
+    audioVoiceTier: string;
     /** 视频处理输出帧率档：le30 / le60 / le120，* 表示任意。 */
     fpsBand: string;
     imageCount: number;
@@ -157,6 +171,7 @@ export function defaultPriceTier(matchMode: PriceTierMatchMode = "default"): Pri
         videoSeconds: 0,
         videoSecondsBand: "*",
         videoGenerateAudio: "*",
+        audioVoiceTier: "*",
         fpsBand: "*",
         imageCount: 0,
         providerModelKey: "",
@@ -197,7 +212,9 @@ export function priceTierToForm(tier: ChannelModelPriceTier, image?: ImageCapabi
         delete selector.quality;
         delete selector.resolution;
     }
-    const candidates = image?.parameters ? Object.values(selector) : [selector.operation, selector.imageResolution, selector.quality, selector.resolution, selector.size, selector.videoSeconds, selector.videoSecondsBand, selector.fpsBand];
+    const candidates = image?.parameters
+        ? Object.values(selector)
+        : [selector.operation, selector.imageResolution, selector.quality, selector.resolution, selector.size, selector.videoSeconds, selector.videoSecondsBand, selector.fpsBand, selector.audioVoiceTier];
     const hasSpecificMatch = candidates.some((value) => value && value !== "*") || (tier.resolution && tier.resolution !== "*");
     return {
         imagePricing: imagePricingToForm(tier.imagePricing),
@@ -212,6 +229,7 @@ export function priceTierToForm(tier: ChannelModelPriceTier, image?: ImageCapabi
         videoSeconds: Number(selector.videoSeconds || tier.videoSeconds || 0),
         videoSecondsBand: selector.videoSecondsBand || "*",
         videoGenerateAudio: selector.videoGenerateAudio || "*",
+        audioVoiceTier: selector.audioVoiceTier || "*",
         fpsBand: selector.fpsBand || "*",
         imageCount: Number(selector.imageCount || 0),
         providerModelKey: tier.providerModelKey || "",
@@ -285,6 +303,9 @@ export function skuSelectorFromForm(capability: ModelCapabilityChoice, tier: Pri
             selector.quality = tier.quality;
         }
         if (tier.size && tier.size !== "*") selector.size = tier.size;
+    }
+    if (capability === "audio" && tier.audioVoiceTier && tier.audioVoiceTier !== "*") {
+        selector.audioVoiceTier = tier.audioVoiceTier;
     }
     return selector;
 }

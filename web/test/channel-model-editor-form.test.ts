@@ -120,7 +120,7 @@ test("仅切换视频协议保留显式能力和已有价格", () => {
     expect(next.priceTiers).toEqual(values.priceTiers);
 });
 const protocols = [definition("disabled-text", "text", false), definition("text", "text"), definition("image", "image"), definition("video", "video")];
-const protocolsWithAudio = [...protocols, definition("audio", "audio")];
+const protocolsWithAudio = [...protocols, definition("audio", "audio"), definition("tencent-tts", "audio")];
 
 describe("channel model editor drafts", () => {
     test("new drafts use 未分类 and imported drafts display the upstream ID without overwriting custom names", () => {
@@ -310,10 +310,25 @@ describe("pricing write validation", () => {
         const audioDraft = {
             ...initialChannelModelValues(null, protocolsWithAudio),
             capability: "audio" as const,
-            protocol: "audio",
+            protocol: "tencent-tts",
             priceTiers: [{ ...defaultPriceTier(), billingMode: "per_second" as const, unitPrice: 1 }],
         };
         expect(() => validateChannelModelPrices(audioDraft)).not.toThrow();
+    });
+    test("accepts audio per-character pricing with official voice tiers", () => {
+        const audioDraft = {
+            ...initialChannelModelValues(null, protocolsWithAudio),
+            capability: "audio" as const,
+            protocol: "tencent-tts",
+            priceTiers: [{ ...defaultPriceTier("advanced"), billingMode: "per_character" as const, unitPrice: 0.0625, audioVoiceTier: "premium" }],
+        };
+        expect(() => validateChannelModelPrices(audioDraft)).not.toThrow();
+        expect(() => validateChannelModelPrices({ ...draft, capability: "text", priceTiers: [{ ...defaultPriceTier(), billingMode: "per_character" as const, unitPrice: 0.05 }] })).toThrow("按字符");
+        expect(() => validateChannelModelPrices({ ...audioDraft, protocol: "audio", priceTiers: [{ ...defaultPriceTier(), billingMode: "per_character" as const, unitPrice: 0.05 }] })).toThrow("豆包、阿里云和腾讯云");
+        expect(() => validateChannelModelPrices({ ...audioDraft, priceTiers: [{ ...defaultPriceTier("advanced"), audioVoiceTier: "premium" }] })).not.toThrow();
+        expect(() => validateChannelModelPrices({ ...audioDraft, priceTiers: [{ ...defaultPriceTier("advanced"), audioVoiceTier: "default" }] })).not.toThrow();
+        expect(() => validateChannelModelPrices({ ...audioDraft, priceTiers: [{ ...defaultPriceTier("advanced"), audioVoiceTier: "unknown" }] })).toThrow("音色档位");
+        expect(() => validateChannelModelPrices({ ...audioDraft, protocol: "audio", priceTiers: [{ ...defaultPriceTier("advanced"), audioVoiceTier: "premium" }] })).toThrow("腾讯云");
     });
     test("requires prices and exactly one or zero fallback tiers", () => {
         expect(() => validateChannelModelPrices({ ...draft, priceTiers: [] })).toThrow("至少");

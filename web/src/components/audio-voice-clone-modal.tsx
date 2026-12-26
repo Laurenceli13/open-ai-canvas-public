@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Button, Checkbox, Input, Modal, Select, Upload } from "antd";
 import { Mic, RefreshCw, UploadCloud } from "lucide-react";
-import { audioVoiceCloneCapabilities, createAudioVoiceClone, getAudioVoiceCloneStatus, type AudioVoiceCloneProvider, type AudioVoiceCloneResult } from "@/services/api/audio-voice-clones";
+import { audioVoiceCloneCapabilities, createAudioVoiceClone, getAudioVoiceCloneStatus, type AudioVoiceCloneProvider, type AudioVoiceCloneProviderPolicy, type AudioVoiceCloneResult } from "@/services/api/audio-voice-clones";
 import type { AiConfig } from "@/stores/use-config-store";
 
 type AudioVoiceCloneModalProps = {
     open: boolean;
     provider: AudioVoiceCloneProvider;
     config: AiConfig;
+    isAdmin?: boolean;
+    policy?: AudioVoiceCloneProviderPolicy;
     onClose: () => void;
-    onCreated: (voiceValue: string) => void;
+    onCreated: (voiceValue: string, result?: AudioVoiceCloneResult) => void;
 };
 
 const providerNames: Record<AudioVoiceCloneProvider, string> = {
@@ -78,7 +80,12 @@ function doubaoVoiceIDError(value: string) {
     return "";
 }
 
-export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreated }: AudioVoiceCloneModalProps) {
+function formatCloneCredits(value?: number) {
+    if (!Number.isFinite(Number(value))) return "0";
+    return (Number(value) / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
+}
+
+export function AudioVoiceCloneModal({ open, provider, config, isAdmin = false, policy, onClose, onCreated }: AudioVoiceCloneModalProps) {
     const [file, setFile] = useState<File | null>(null);
     const [name, setName] = useState("");
     const [language, setLanguage] = useState(provider === "aliyun" ? "zh" : provider === "tencent" ? "1" : "0");
@@ -92,6 +99,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
     const [error, setError] = useState("");
     const [status, setStatus] = useState("");
     const [result, setResult] = useState<AudioVoiceCloneResult | null>(null);
+    const [idempotencyKey, setIdempotencyKey] = useState("");
     const capabilities = audioVoiceCloneCapabilities(provider);
 
     const maxBytes = provider === "tencent" ? 2 * 1024 * 1024 : 10 * 1024 * 1024;
@@ -113,6 +121,10 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
         setStatus("");
         setResult((current) => (current?.provider === provider ? current : null));
     }, [open, provider]);
+
+    useEffect(() => {
+        setIdempotencyKey("");
+    }, [file, name, language, gender, engine, sampleRate, demoText, promptText]);
 
     const languageOptions = useMemo(
         () =>
@@ -153,7 +165,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
     const finish = (next: AudioVoiceCloneResult) => {
         if (next.status === "ready" && next.voiceValue) {
             setResult(next);
-            setStatus("声音复刻完成，请先试听再使用");
+            setStatus("声音复刻完成，已自动保存到“我的音色”");
             return true;
         }
         if (next.status === "failed") {
@@ -162,7 +174,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
             return true;
         }
         setResult(next);
-        setStatus("声音复刻处理中");
+        setStatus("声音复刻处理中，可关闭窗口后在我的音色中继续查看");
         return false;
     };
 
@@ -177,6 +189,9 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
         setResult(null);
         setStatus("正在提交声音样本");
         try {
+            const requestKey =
+                idempotencyKey || (globalThis.crypto && "randomUUID" in globalThis.crypto && typeof globalThis.crypto.randomUUID === "function" ? globalThis.crypto.randomUUID() : `clone-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+            if (!idempotencyKey) setIdempotencyKey(requestKey);
             let current = await createAudioVoiceClone(
                 config,
                 {
@@ -188,6 +203,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
                     ...(capabilities.demoAudio ? { demoText } : {}),
                     ...(capabilities.sampleTranscript ? { promptText } : {}),
                     consent,
+                    idempotencyKey: requestKey,
                 },
                 file!,
             );
@@ -220,6 +236,10 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
 
     const ready = result?.status === "ready" && Boolean(result.voiceValue);
     const processing = result?.status === "processing";
+    const cloneTaskId = result?.cloneTaskId || result?.taskId;
+    const billingText = policy?.priceMicrocredits && policy.priceMicrocredits > 0 ? `本次平台预授权 ${formatCloneCredits(policy.priceMicrocredits)} 积分，上游明确失败会自动退回。` : "本次平台不额外收取音色创建费。";
+    const availableText = policy?.availableCredits !== undefined ? `当前可用 ${formatCloneCredits(policy.availableCredits)} 积分。` : "";
+    const quotaText = !isAdmin && policy && Number.isFinite(Number(policy.remaining)) && Number.isFinite(Number(policy.maxVoicesPerUser)) ? `当前账号还可创建 ${Math.max(0, Number(policy.remaining))} / ${Number(policy.maxVoicesPerUser)} 个音色。` : "";
 
     return (
         <Modal open={open} title={providerNames[provider]} onCancel={submitting ? undefined : onClose} mask={{ closable: !submitting }} keyboard={!submitting} footer={null} destroyOnHidden width={560}>
@@ -227,8 +247,8 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
                 <Alert
                     type="warning"
                     showIcon
-                    message="声音复刻可能产生上游费用"
-                    description={`当前仅管理员可创建复刻音色。样本仅用于本次复刻请求，不会写入公开日志。${providerBillingNotes[provider]}请确认声音本人已授权，并核对上游账户余额与音色配额。`}
+                    message={isAdmin ? "管理员声音复刻" : "声音复刻会消耗平台音色额度"}
+                    description={`${isAdmin ? "管理员创建的复刻音色同样会保存到“我的音色”。" : "复刻成功后会自动保存到“我的音色”，之后可在音频节点直接选择。"}${billingText}${availableText}${quotaText}${providerBillingNotes[provider]}样本仅用于本次复刻请求，不会写入公开日志，请确认声音本人已授权。`}
                 />
                 {!ready && !processing ? (
                     <>
@@ -332,7 +352,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
                         type="info"
                         showIcon
                         message="声音复刻处理中"
-                        description={result?.taskId ? `任务 ID：${result.taskId}` : "上游仍在训练或审核音色"}
+                        description={cloneTaskId ? `任务 ID：${cloneTaskId}。可关闭窗口，稍后在“音色库 → 复刻任务”中继续查看。` : "上游仍在训练或审核音色，可关闭窗口后稍后在“我的音色”中继续查看。"}
                         action={
                             <Button size="small" icon={<RefreshCw className="size-3.5" />} loading={submitting} onClick={() => void refresh()}>
                                 刷新状态
@@ -342,7 +362,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
                 ) : null}
                 {ready ? (
                     <div className="space-y-3">
-                        <Alert type="success" showIcon message="声音复刻完成" description={`音色值：${result?.voiceValue}`} />
+                        <Alert type="success" showIcon message="声音复刻完成" description={`已自动保存到“我的音色”${result?.voiceProfileId ? `（${result.voiceProfileId}）` : ""}。音色值：${result?.voiceValue}`} />
                         {result?.demoAudioUrl ? (
                             <audio className="w-full" controls preload="none" src={result.demoAudioUrl} />
                         ) : (
@@ -368,7 +388,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
                             >
                                 重新复刻
                             </Button>
-                            <Button type="primary" onClick={() => result?.voiceValue && onCreated(result.voiceValue)} disabled={submitting}>
+                            <Button type="primary" onClick={() => result?.voiceValue && onCreated(result.voiceValue, result)} disabled={submitting}>
                                 使用此音色
                             </Button>
                         </>

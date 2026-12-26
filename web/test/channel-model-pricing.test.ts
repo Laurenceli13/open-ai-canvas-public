@@ -48,6 +48,24 @@ test("video token adjusts only output; per-second adjusts unit price", () => {
     expect(previewModelRepricing([video], 20)[0]!.priceTiers[0]!.unitPriceMicrocredits).toBe(1_200_000);
 });
 
+test("audio per-character prices reprice by the same unit", () => {
+    const audio = {
+        ...item,
+        capability: "audio" as const,
+        priceTiers: [
+            {
+                ...item.priceTiers[0]!,
+                billingMode: "per_character" as const,
+                unitPriceMicrocredits: 62_500,
+                costPricing: { ...item.priceTiers[0]!.costPricing!, unitPriceMicrocredits: 12_500 },
+            },
+        ],
+    };
+    const preview = previewModelRepricing([audio], 20);
+    expect(preview[0]!.priceTiers[0]!.unitPriceMicrocredits).toBe(15_000);
+    expect(modelRepriceRows(preview)[0]!.field.unit).toBe("字");
+});
+
 test("reference video sales participate in markup, manual edits and final validation", () => {
     for (const billingMode of ["per_second", "token"] as const) {
         const baseKey = billingMode === "token" ? "outputTokenPriceMicrocredits" : "unitPriceMicrocredits";

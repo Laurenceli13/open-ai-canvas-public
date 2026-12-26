@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"yingce/backend/internal/imagebilling"
 	"yingce/backend/internal/model"
 )
@@ -20,6 +22,29 @@ func validateTokenPrices(capability string, inputPrice, outputPrice, cachedPrice
 	return nil
 }
 
+// Official TTS providers bill synthesis by input characters. Keep this list
+// narrow so character billing cannot be attached to arbitrary audio protocols.
+func supportsCharacterBilling(capability string, protocol model.ChannelInterfaceType) bool {
+	if normalizeCapability(capability) != "audio" {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(string(protocol))) {
+	case "tencent-tts", "tencent_tts", "aliyun-cosyvoice", "aliyun_cosyvoice", "doubao-streaming-tts":
+		return true
+	default:
+		return false
+	}
+}
+
+func isOfficialTextOnlyAudioProtocol(protocol string) bool {
+	switch strings.ToLower(strings.TrimSpace(protocol)) {
+	case "tencent-tts", "tencent_tts", "aliyun-cosyvoice", "aliyun_cosyvoice":
+		return true
+	default:
+		return false
+	}
+}
+
 // ValidateChannelModelPrice 校验渠道模型价格配置的有效性
 // 根据 billingMode 检查必要的价格字段是否已配置
 func ValidateChannelModelPrice(billingMode string, capability string, protocol model.ChannelInterfaceType, unitPrice, inputPrice, outputPrice, cachedPrice, cacheWritePrice int64) bool {
@@ -30,6 +55,16 @@ func ValidateChannelModelPrice(billingMode string, capability string, protocol m
 	case "per_second":
 		// 按秒计费：0 表示免费，负数无效。
 		return unitPrice >= 0
+	case "per_character":
+		// 按输入字符计费：仅官方 TTS 协议可用；0 表示免费，负数无效。
+		if unitPrice < 0 {
+			return false
+		}
+		// 统一价前台模型校验没有具体供应协议，能力类型由上层约束为 audio。
+		if capability == "" && protocol == "" {
+			return true
+		}
+		return supportsCharacterBilling(capability, protocol)
 	case "token":
 		if validateTokenPrices(capability, inputPrice, outputPrice, cachedPrice, cacheWritePrice) != nil {
 			return false

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +80,15 @@ func TestAliyunCosyVoiceURLUsesWorkspaceHeader(t *testing.T) {
 	}
 }
 
+func TestAliyunDefaultVoiceFollowsSelectedModel(t *testing.T) {
+	if got := aliyunDefaultVoice("cosyvoice-v2"); got == "longanyang" || got == "" {
+		t.Fatalf("v2 default voice = %q", got)
+	}
+	if got := aliyunDefaultVoice("cosyvoice-v3-flash"); got != "longanyang" {
+		t.Fatalf("v3-flash default voice = %q", got)
+	}
+}
+
 func TestTencentTTSTextLimit(t *testing.T) {
 	if !tencentTTSTextWithinLimit(strings.Repeat("中", 150)) {
 		t.Fatal("150 Chinese characters should be accepted")
@@ -91,6 +101,78 @@ func TestTencentTTSTextLimit(t *testing.T) {
 	}
 	if tencentTTSTextWithinLimit(strings.Repeat("a", 501)) {
 		t.Fatal("501 ASCII letters should be rejected")
+	}
+}
+
+func TestSplitTencentTTSTextKeepsProviderLimitAndBoundaries(t *testing.T) {
+	long := strings.Repeat("这是第一句。", 35)
+	chunks := splitTencentTTSText(long)
+	if len(chunks) < 2 {
+		t.Fatalf("chunks = %d", len(chunks))
+	}
+	joined := strings.Join(chunks, "")
+	if joined != strings.TrimSpace(long) {
+		t.Fatal("chunking dropped or reordered text")
+	}
+	for _, chunk := range chunks {
+		if !tencentTTSTextWithinLimit(chunk) {
+			t.Fatalf("chunk exceeds provider limit: %q", chunk)
+		}
+	}
+	english := splitTencentTTSText(strings.Repeat("a", 501))
+	if len(english) != 2 {
+		t.Fatalf("501 ASCII letters chunks = %d, want 2", len(english))
+	}
+}
+
+func TestTencentTTSSessionIDStaysStableForResumeAndChunks(t *testing.T) {
+	if got := tencentTTSSessionID("resume-1", 0); got != "resume-1" {
+		t.Fatalf("first session ID = %q", got)
+	}
+	if got := tencentTTSSessionID("resume-1", 1); got != "resume-1-002" {
+		t.Fatalf("second session ID = %q", got)
+	}
+}
+
+func TestRunTencentTTSTaskSplitsAndMergesLongText(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg unavailable")
+	}
+	allowLoopbackProviderTest(t)
+	audio, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "0.2", "-c:a", "libmp3lame", "-b:a", "32k", "-f", "mp3", "pipe:1").Output()
+	if err != nil || len(audio) == 0 {
+		t.Fatalf("generate test mp3: %v", err)
+	}
+	sessionIDs := []string{}
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		sessionIDs = append(sessionIDs, strings.TrimSpace(body["SessionId"].(string)))
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(`{"Response":{"Audio":"` + base64.StdEncoding.EncodeToString(audio) + `","RequestId":"req-1"}}`))
+	}))
+	defer server.Close()
+
+	result, err := runTencentTTSTask(context.Background(), canvasGenerationInput{
+		Mode:   "audio",
+		Prompt: strings.Repeat("中", 151),
+		Config: providerConfig{
+			BaseURL: server.URL, APIKey: "secret-id", SecretKey: "secret-key",
+			InterfaceType: string(model.ChannelInterfaceTencentTTS), Model: "tencent-tts",
+			AudioVoice: "tencent:101001", AudioFormat: "mp3", AudioSpeed: "1",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessionIDs) != 2 || sessionIDs[1] != sessionIDs[0]+"-002" {
+		t.Fatalf("session IDs = %#v, want stable base and -002 suffix", sessionIDs)
+	}
+	if result["segments"] != 2 {
+		t.Fatalf("segments = %#v", result["segments"])
 	}
 }
 

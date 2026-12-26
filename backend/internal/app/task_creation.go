@@ -106,6 +106,11 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if prompt == "" && !allowEmptyMusePrompt {
 		return nil, errors.New("prompt is required")
 	}
+	// 官方 TTS 按输入正文计费。服务端必须先固化最终 prompt，再由计费与报价
+	// 共用同一份 Unicode 字符数，不能信任客户端单独提交的字符数。
+	if normalizeCapability(stringValue(normalizedInput["mode"])) == "audio" || taskType == "canvas_audio" {
+		normalizedInput["prompt"] = prompt
+	}
 	// Fail admission before queueing or charging; the worker validates again in
 	// case a tool is deleted or its visibility changes while queued.
 	toolMode, _ := normalizedInput["mode"].(string)
@@ -258,7 +263,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 			return nil, BadAuthRequest("模型调用报价超过本轮 Agent 积分上限，尚未创建任务或扣费")
 		}
 		switch billingOrder.BillingMode {
-		case "fixed_request", "per_second", "token", imagebilling.Mode:
+		case "fixed_request", "per_second", "per_character", "token", imagebilling.Mode:
 			billingOrder.ChargeLimitSet = true
 			billingOrder.ChargeLimitMicrocredits = billingOrder.AmountMicrocredits
 			task.AuthorizedChargeMicrocredits = billingOrder.AmountMicrocredits

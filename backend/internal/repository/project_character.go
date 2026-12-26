@@ -167,6 +167,14 @@ func (r *Repository) VoiceProfileBySampleResource(userID string, resourceID stri
 	return &profile, nil
 }
 
+func (r *Repository) VoiceProfileByKey(userID, provider, voiceKey string) (*model.VoiceProfile, error) {
+	var profile model.VoiceProfile
+	if err := r.db.First(&profile, "user_id = ? AND provider = ? AND voice_key = ? AND status = ?", userID, provider, voiceKey, "active").Error; err != nil {
+		return nil, err
+	}
+	return &profile, nil
+}
+
 func (r *Repository) CreateUserCharacter(asset *model.Asset, version *model.AssetVersion, representations []model.AssetRepresentation, voice *model.CharacterVoiceBinding) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(asset).Error; err != nil {

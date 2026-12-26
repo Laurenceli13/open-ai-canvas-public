@@ -170,6 +170,9 @@ func (s *Service) routedModelForTaskSelection(task *model.Task) (*RoutedModel, e
 	if logicalModel.PricePolicy == "unified" && logicalModel.BillingMode == "token" && !supportsTokenBilling(logicalModel.Capability, channelModel.Protocol) {
 		return nil, errors.New("任务使用的模型服务不再支持当前 Token 计费配置")
 	}
+	if logicalModel.PricePolicy == "unified" && logicalModel.BillingMode == "per_character" && !supportsCharacterBilling(logicalModel.Capability, channelModel.Protocol) {
+		return nil, errors.New("任务使用的模型服务不再支持当前按字符计费配置")
+	}
 	routed := &RoutedModel{LogicalModel: *logicalModel, Revision: *revision, Route: *route, ChannelModel: *channelModel, CapabilitySpec: capabilitySpec, Defaults: defaults}
 	return routed, nil
 }
@@ -315,7 +318,12 @@ func (s *Service) switchTaskToNextRoute(task *model.Task, attempts []model.Route
 	} else if task.BillingOrderID != "" {
 		config, _ := nextInput["config"].(map[string]any)
 		capability := selected.ChannelModel.Capability
-		snapshotCreditCost(&costOrder, channelModelPriceTierForIntent(selected.ChannelModel, intent, selected.CapabilitySpec), requestedBillingQuantity(capability, config), estimateTaskBillingTokens(nextInput, capability))
+		tier := channelModelPriceTierForIntent(selected.ChannelModel, intent, selected.CapabilitySpec)
+		quantity := requestedBillingQuantity(capability, config)
+		if tier != nil && tier.BillingMode == "per_character" {
+			quantity = intent.AudioCharacters
+		}
+		snapshotCreditCost(&costOrder, tier, quantity, estimateTaskBillingTokens(nextInput, capability))
 	}
 	if err := s.repo.SwitchTaskLogicalRoute(task.ID, previousRouteID, selected.Route.ID, string(encoded), task.BillingOrderID, selected.ChannelModel.ChannelID, selected.ChannelModel.ID, replacement, costOrder.BillingCostSnapshot, binding); err != nil {
 		if errors.Is(err, repository.ErrInsufficientCredits) {

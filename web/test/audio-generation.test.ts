@@ -4,6 +4,8 @@ import {
     aliyunAudioVoiceOptions,
     aliyunAudioVoiceOptionsForModel,
     aliyunCosyVoiceOptions,
+    audioModeOptionsForConfig,
+    audioTextStats,
     audioVoiceOptionSearchText,
     audioVoiceOptionsForConfig,
     doubaoAudioVoiceOptions,
@@ -12,6 +14,7 @@ import {
     isMuse2APIAudioConfig,
     isTencentTTSConfig,
     normalizeAudioFormatForConfig,
+    normalizeAudioModeForConfig,
     normalizeAudioSpeedForConfig,
     normalizeAudioSpeedValue,
     normalizeAudioVoiceForConfig,
@@ -23,6 +26,8 @@ import {
     normalizeMuseAudioTimeout,
     normalizeMuseAudioVoice,
     resolveOfficialAudioVoiceSelection,
+    tencentAudioVoiceTier,
+    tencentTTSSegments,
     tencentAudioFormatOptions,
     tencentAudioVoiceOptions,
 } from "../src/lib/audio-generation";
@@ -109,6 +114,45 @@ describe("audio voice protocol handling", () => {
         expect(normalizeAudioFormatForConfig(aliyun, "wav")).toBe("wav");
         expect(normalizeAudioSpeedForConfig(aliyun, "4")).toBe("2");
         expect(aliyunAudioFormatOptions.map((item) => item.value)).toEqual(["mp3", "wav"]);
+    });
+
+    test("never falls back to another Aliyun model voice catalog", () => {
+        const v35 = { ...config("aliyun-cosyvoice"), model: "cosyvoice-v3.5-flash", audioModel: "cosyvoice-v3.5-flash" } as any;
+        expect(aliyunAudioVoiceOptionsForModel("cosyvoice-v3.5-flash")).toEqual([]);
+        expect(audioVoiceOptionsForConfig(v35)).toEqual([]);
+        expect(normalizeAudioVoiceForConfig(v35, "alloy")).toBe("");
+        expect(normalizeAudioVoiceForConfig(v35, "custom_voice")).toBe("aliyun:custom_voice");
+    });
+
+    test("keeps Aliyun and Tencent text-only while Doubao supports dubbing", () => {
+        const aliyun = { ...config("aliyun-cosyvoice"), model: "cosyvoice-v3-flash", audioModel: "cosyvoice-v3-flash" } as any;
+        const tencent = { ...config("tencent-tts"), model: "tencent-tts", audioModel: "tencent-tts" } as any;
+        const doubao = { ...config("doubao-streaming-tts"), model: "seed-audio-1.0", audioModel: "seed-audio-1.0" } as any;
+        expect(audioModeOptionsForConfig(aliyun).map((item) => item.value)).toEqual(["tts"]);
+        expect(audioModeOptionsForConfig(tencent).map((item) => item.value)).toEqual(["tts"]);
+        expect(normalizeAudioModeForConfig(aliyun, "unified_edit", true)).toBe("tts");
+        expect(normalizeAudioModeForConfig(tencent, "auto", true)).toBe("tts");
+        expect(audioModeOptionsForConfig(doubao).map((item) => item.value)).toEqual(["tts", "unified_edit"]);
+        expect(normalizeAudioModeForConfig(doubao, "auto", true)).toBe("unified_edit");
+    });
+
+    test("calculates Tencent auto-splitting with Chinese and ASCII limits", () => {
+        expect(tencentTTSSegments("中".repeat(150))).toHaveLength(1);
+        expect(tencentTTSSegments("中".repeat(151))).toHaveLength(2);
+        expect(tencentTTSSegments("a".repeat(500))).toHaveLength(1);
+        expect(tencentTTSSegments("a".repeat(501))).toHaveLength(2);
+        expect(tencentTTSSegments(`${"中".repeat(100)}。${"中".repeat(100)}`)[0].endsWith("。")).toBe(true);
+        expect(audioTextStats("你好，世界", "tencent")).toMatchObject({ characters: 5, segments: 1 });
+        expect(audioTextStats("中".repeat(151), "tencent").segments).toBe(2);
+    });
+
+    test("maps Tencent official voice tiers and cloned voices", () => {
+        expect(tencentAudioVoiceTier("tencent:402000")).toBe("super_natural_2");
+        expect(tencentAudioVoiceTier("tencent:101001")).toBe("premium");
+        expect(tencentAudioVoiceTier("tencent:200000400:WCHN-demo")).toBe("clone_2");
+        expect(tencentAudioVoiceTier("tencent:100000001")).toBe("clone_1");
+        expect(tencentAudioVoiceTier("tencent:300000001")).toBe("clone_basic");
+        expect(tencentAudioVoiceTier("unknown")).toBe("default");
     });
 
     test("searches official voice metadata", () => {

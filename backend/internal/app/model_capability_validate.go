@@ -335,6 +335,10 @@ func (s *Service) ValidateTaskCapability(input map[string]any) error {
 	}
 	// 普通音频模型沿用主线的能力校验路径；当前专用能力表只覆盖图片和视频。
 	if taskInput.Mode == "audio" {
+		if isOfficialTextOnlyAudioProtocol(taskInput.Config.InterfaceType) &&
+			(strings.EqualFold(strings.TrimSpace(taskInput.Config.AudioMode), "unified_edit") || len(taskInput.ReferenceAudios) > 0) {
+			return BadAuthRequest("腾讯云 TTS 和阿里云 CosyVoice 当前仅支持文本朗读，不支持参考音频或全能配音")
+		}
 		return nil
 	}
 	channelID := strings.TrimSpace(taskInput.Config.ChannelID)

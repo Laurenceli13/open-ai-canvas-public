@@ -349,6 +349,32 @@ func normalizeChannelModelTierSelector(capability string, input ChannelModelPric
 			if value != "le30" && value != "le60" && value != "le120" {
 				return nil, "", 0, BadAuthRequest("视频价格档帧率条件必须为 le30、le60、le120 或 *")
 			}
+		case "audioVoiceTier":
+			if capability != "audio" {
+				return nil, "", 0, BadAuthRequest("只有音频模型可以按音色档配置价格档")
+			}
+			if value == "*" {
+				continue
+			}
+			value = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(value)), "-", "_")
+			switch value {
+			case "supernatural_2.0", "supernatural_2_0", "supernatural_2", "super_natural_2":
+				value = "super_natural_2"
+			case "supernatural_1.0", "supernatural_1_0", "supernatural_1", "super_natural_1":
+				value = "super_natural_1"
+			case "large_model", "large":
+				value = "large_model"
+			case "premium":
+			case "vrs_2.0", "vrs_2_0", "vrs_2", "clone_2":
+				value = "clone_2"
+			case "vrs_1.0", "vrs_1_0", "vrs_1", "clone_1":
+				value = "clone_1"
+			case "vrs_basic", "clone_basic":
+				value = "clone_basic"
+			case "default":
+			default:
+				return nil, "", 0, BadAuthRequest("音频价格档音色条件无效")
+			}
 		default:
 			if capability != "image" {
 				return nil, "", 0, BadAuthRequest("价格档不支持规格字段：" + key)
@@ -415,11 +441,14 @@ func validateChannelModelTierPricing(capability string, protocol model.ChannelIn
 	} else if input.ImagePricing != nil {
 		return BadAuthRequest("图片用量价格仅用于图片用量计费模式")
 	}
-	if billingMode != "fixed_request" && billingMode != "per_second" && billingMode != "token" && billingMode != imagebilling.Mode {
-		return BadAuthRequest("模型计费方式仅支持按次、按秒、Token 或图片用量")
+	if billingMode != "fixed_request" && billingMode != "per_second" && billingMode != "per_character" && billingMode != "token" && billingMode != imagebilling.Mode {
+		return BadAuthRequest("模型计费方式仅支持按次、按秒、按字符、Token 或图片用量")
 	}
 	if billingMode == "per_second" && capability != "video" && capability != "audio" {
 		return BadAuthRequest("只有视频或音频模型可以按秒计费")
+	}
+	if billingMode == "per_character" && !supportsCharacterBilling(capability, protocol) {
+		return BadAuthRequest("按字符计费仅适用于豆包、阿里云和腾讯云官方音频合成模型")
 	}
 	if billingMode == "token" && !supportsTokenBilling(capability, protocol) {
 		return BadAuthRequest("Token 计费仅支持文本、视频和 EvoLink Qwen TTS 音频模型")

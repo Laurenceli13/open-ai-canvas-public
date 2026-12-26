@@ -188,18 +188,32 @@ type AssetRepresentation struct {
 
 // VoiceProfile 是可复用的声音身份；试听音频只是表现资源，不等同于声音本身。
 type VoiceProfile struct {
-	ID                   string    `json:"id" gorm:"primaryKey;size:36"`
-	UserID               string    `json:"userId" gorm:"index;size:36;uniqueIndex:idx_voice_profiles_user_provider_key,priority:1"`
-	Name                 string    `json:"name" gorm:"size:160"`
-	Provider             string    `json:"provider" gorm:"size:48;uniqueIndex:idx_voice_profiles_user_provider_key,priority:2"`
-	VoiceKey             string    `json:"voiceKey" gorm:"size:160;uniqueIndex:idx_voice_profiles_user_provider_key,priority:3"`
-	Language             string    `json:"language" gorm:"size:80"`
-	Timbre               string    `json:"timbre" gorm:"size:240"`
-	SampleResourceID     string    `json:"sampleResourceId,omitempty" gorm:"index;size:36"`
-	CompatibleModelsJSON string    `json:"compatibleModelsJson" gorm:"type:text"`
-	Status               string    `json:"status" gorm:"index;size:24"`
-	CreatedAt            time.Time `json:"createdAt"`
-	UpdatedAt            time.Time `json:"updatedAt"`
+	ID                   string     `json:"id" gorm:"primaryKey;size:36"`
+	UserID               string     `json:"userId" gorm:"index;size:36;uniqueIndex:idx_voice_profiles_user_provider_key,priority:1"`
+	Name                 string     `json:"name" gorm:"size:160"`
+	Provider             string     `json:"provider" gorm:"size:48;uniqueIndex:idx_voice_profiles_user_provider_key,priority:2"`
+	VoiceKey             string     `json:"voiceKey" gorm:"size:160;uniqueIndex:idx_voice_profiles_user_provider_key,priority:3"`
+	Source               string     `json:"source" gorm:"size:24;index;not null;default:'builtin'"`
+	ChannelID            string     `json:"channelId,omitempty" gorm:"size:36;index"`
+	ChannelModelID       string     `json:"channelModelId,omitempty" gorm:"size:36;index"`
+	TargetModel          string     `json:"targetModel,omitempty" gorm:"size:120;index"`
+	Language             string     `json:"language" gorm:"size:80"`
+	Timbre               string     `json:"timbre" gorm:"size:240"`
+	Gender               string     `json:"gender,omitempty" gorm:"size:24"`
+	Scene                string     `json:"scene,omitempty" gorm:"size:120"`
+	Age                  string     `json:"age,omitempty" gorm:"size:48"`
+	Tier                 string     `json:"tier,omitempty" gorm:"size:48"`
+	DemoAudioURL         string     `json:"demoAudioUrl,omitempty" gorm:"type:text"`
+	DemoExpiresAt        *time.Time `json:"demoExpiresAt,omitempty"`
+	SampleResourceID     string     `json:"sampleResourceId,omitempty" gorm:"index;size:36"`
+	CompatibleModelsJSON string     `json:"compatibleModelsJson" gorm:"type:text"`
+	ProviderDataJSON     string     `json:"-" gorm:"type:text"`
+	Favorite             bool       `json:"favorite" gorm:"index;not null;default:false"`
+	LastUsedAt           *time.Time `json:"lastUsedAt,omitempty" gorm:"index"`
+	ExpiresAt            *time.Time `json:"expiresAt,omitempty" gorm:"index"`
+	Status               string     `json:"status" gorm:"index;size:24"`
+	CreatedAt            time.Time  `json:"createdAt"`
+	UpdatedAt            time.Time  `json:"updatedAt"`
 }
 
 type CharacterVoiceBinding struct {

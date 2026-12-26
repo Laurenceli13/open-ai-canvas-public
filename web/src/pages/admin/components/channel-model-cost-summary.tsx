@@ -75,10 +75,22 @@ export function specificationLabel(tier: ChannelModelPriceTier) {
         image_to_video: "图生视频",
         video_to_video: "视频生视频",
         text_generation: "文本生成",
+        voice_clone: "声音复刻",
+    };
+    const audioVoiceTierLabels: Record<string, string> = {
+        default: "默认兜底",
+        super_natural_2: "超自然 2.0",
+        super_natural_1: "超自然 1.0",
+        large_model: "大模型",
+        premium: "精品",
+        clone_2: "复刻 2.0",
+        clone_1: "复刻 1.0",
+        clone_basic: "基础复刻",
     };
     return (
         [
             operation ? operations[operation] || operation : "",
+            specific(selector.audioVoiceTier) ? audioVoiceTierLabels[selector.audioVoiceTier] || selector.audioVoiceTier : "",
             imageQualityLabel(specific(selector.quality)),
             imageQualityLabel(specific(selector.resolution)),
             specific(selector.size),

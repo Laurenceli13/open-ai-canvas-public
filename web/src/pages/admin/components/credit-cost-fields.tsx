@@ -30,7 +30,7 @@ export function CreditCostFields({
                       ["costCacheWriteTokenPrice", "缓存写入 / 百万 Token"],
                   ]
             : [
-                  ["costUnitPrice", billingMode === "per_second" ? "积分 / 秒" : "积分 / 次"],
+                  ["costUnitPrice", billingMode === "per_second" ? "积分 / 秒" : billingMode === "per_character" ? "积分 / 字" : "积分 / 次"],
                   ...(referenceVideoCost ? [["costReferenceVideoUnitPrice", "带参考视频 积分 / 秒"]] : []),
                   ...(referenceImageCost ? [["costReferenceImageUnitPrice", "每张参考图片 积分"]] : []),
               ];
@@ -60,7 +60,7 @@ export function CreditCostFields({
                 <div className={billingMode === "token" && !isVideo ? "admin-price-tier-cost-grid admin-price-tier-cost-token-grid" : "admin-price-tier-cost-grid"}>
                     {fields.map(([field, label]) => (
                         <Form.Item key={field} className="mb-0" name={[index, field]} label={label} rules={[{ required: true, message: "请输入积分成本价" }]}>
-                            <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
+                            <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={field === "costUnitPrice" && billingMode === "per_character" ? 0.0001 : 0.1} />
                         </Form.Item>
                     ))}
                 </div>

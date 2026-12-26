@@ -2,7 +2,7 @@ import type { ModelCapabilityChoice } from "@/components/model-protocol-picker";
 import type { FormInstance } from "antd";
 import { defaultModelCapabilityConfig, normalizeLegacyImageResolutionConfig, normalizeModelCapabilityConfig, officialVideoCapabilityPreset, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { imagePresetForRatio, imageSizePresets, imageResolutionTiers } from "@/lib/image-size-presets";
-import { definitionForRelease, modelProtocolSupportsTokenBilling, type ModelProtocolDefinition } from "@/lib/model-protocols";
+import { definitionForRelease, modelProtocolSupportsCharacterBilling, modelProtocolSupportsTokenBilling, type ModelProtocolDefinition } from "@/lib/model-protocols";
 import type { ChannelModel } from "@/services/api/wallet";
 import type { ModelTag } from "@/lib/model-tags";
 import { imageParameterAppliesTo, initializeImageRatioDefaults, resolveImageParameters, standardImageSizeEncoding } from "@/lib/image-parameters";
@@ -134,6 +134,7 @@ export function changeChannelModelCapability(values: ChannelModelFormValues, pro
                 resolution: "*",
                 videoSeconds: 0,
                 videoGenerateAudio: "*",
+                audioVoiceTier: "*",
                 imageCount: 0,
             })),
         },
@@ -236,17 +237,18 @@ export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, 
         text: ["text_generation"],
         image: ["text_to_image", "image_to_image", "layered_generation", "layer_decomposition"],
         video: ["text_to_video", "image_to_video", "video_to_video", ...(values.capabilityConfig?.video?.processing ? ["enhance", "depth"] : [])],
-        audio: [],
+        audio: ["voice_clone"],
     };
     priceTiers.forEach((tier, index) => {
         const fail = (text: string) => {
             throw new PriceTierIssue(index, `价格档 ${index + 1}：${text}`);
         };
         if (!tier.matchMode) fail("请选择价格规则适用范围");
-        if (!["fixed_request", "per_second", "token", "image_usage"].includes(tier.billingMode)) fail("请选择计费方式");
+        if (!["fixed_request", "per_second", "per_character", "token", "image_usage"].includes(tier.billingMode)) fail("请选择计费方式");
         if (tier.billingMode === "image_usage" && (capability !== "image" || !validImagePricingForm(tier.imagePricing))) fail("请配置完整有效的图片用量价格");
         if (tier.billingMode === "image_usage" && tier.costConfigured && !validImagePricingForm(tier.costImagePricing)) fail("请配置完整有效的图片用量成本价");
         if (tier.billingMode === "per_second" && capability !== "video" && capability !== "audio") fail("按秒计费仅支持视频或音频，请重新选择计费方式并核对价格");
+        if (tier.billingMode === "per_character" && (capability !== "audio" || !modelProtocolSupportsCharacterBilling(protocol))) fail("按字符计费仅适用于豆包、阿里云和腾讯云官方音频合成模型");
         if (tier.billingMode === "token" && !modelProtocolSupportsTokenBilling(capability, protocol)) fail("当前模型能力不支持 Token 计费，请重新选择计费方式并核对价格");
         if (tier.matchMode === "advanced") {
             if (tier.operation && tier.operation !== "*" && !operations[capability]?.includes(tier.operation)) fail("生成方式与模型能力不匹配");
@@ -266,6 +268,7 @@ export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, 
                 specific(tier.size);
             if (!(
                 specific(tier.operation) ||
+                (capability === "audio" && specific(tier.audioVoiceTier)) ||
                 (capability === "image" && imageCondition) ||
                 (capability === "video" &&
                     (specific(tier.resolution) ||

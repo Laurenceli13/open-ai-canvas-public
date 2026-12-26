@@ -55,6 +55,24 @@ test("fixed and per-second specifications show cost, sale and markup", () => {
     expect(render([{ ...tier, billingMode: "per_second" }])).toContain("积分 / 秒");
 });
 
+test("audio per-character specifications show character units and voice tiers", () => {
+    const html = render(
+        [
+            {
+                ...tier,
+                billingMode: "per_character",
+                selector: { audioVoiceTier: "premium" },
+                unitPriceMicrocredits: 62_500,
+                costPricing: { ...tier.costPricing!, unitPriceMicrocredits: 12_500 },
+            },
+        ],
+        "audio",
+    );
+    expect(html).toContain("精品");
+    expect(html).toContain("0.0125 / 0.0625");
+    expect(html).toContain("积分 / 字");
+});
+
 test("text token costs include input, output, cache hit and cache write tokens", () => {
     const html = render([{ ...tier, billingMode: "token" }], "text");
     expect(html).toContain("输入 2 / 88");

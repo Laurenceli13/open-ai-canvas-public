@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/protocol"
@@ -54,6 +55,9 @@ type ModelRequestIntent struct {
 	Operation  string         `json:"operation,omitempty"`
 	Inputs     map[string]int `json:"inputs,omitempty"`
 	Options    map[string]any `json:"options,omitempty"`
+	// AudioCharacters 是官方 TTS 按字符计费的输入正文 Unicode 字符数。
+	// 真实任务由服务端从 prompt 重新计算；报价请求可显式提供。
+	AudioCharacters int64 `json:"audioCharacters,omitempty"`
 	// ReferenceVideoDurationsMs 仅用于报价：按顺序给出参考视频时长，长度须等于 inputs.video。
 	// 真实任务不读取它，按秒计费的参考视频时长始终由后端实测。
 	ReferenceVideoDurationsMs []int64 `json:"referenceVideoDurationsMs,omitempty"`
@@ -66,6 +70,15 @@ func ModelRequestIntentFromTaskInput(input map[string]any, taskType string, oper
 		capability = capabilityFromTaskType(taskType)
 	}
 	intent := ModelRequestIntent{Capability: capability, Operation: strings.TrimSpace(operation), Inputs: map[string]int{}, Options: map[string]any{}}
+	if capability == "audio" {
+		if prompt, ok := input["prompt"].(string); ok {
+			intent.AudioCharacters = int64(utf8.RuneCountInString(strings.TrimSpace(prompt)))
+		} else if config, ok := input["config"].(map[string]any); ok {
+			if count, valid := numericScalar(config["audioCharacters"]); valid && count > 0 {
+				intent.AudioCharacters = int64(count)
+			}
+		}
+	}
 	for inputType, key := range map[string]string{"image": "referenceImages", "video": "referenceVideos", "audio": "referenceAudios"} {
 		if values, ok := input[key].([]any); ok {
 			intent.Inputs[inputType] = len(values)
@@ -90,6 +103,15 @@ func ModelRequestIntentFromTaskInput(input map[string]any, taskType string, oper
 				intent.Options[name] = value
 			} else {
 				intent.Options[name] = normalizeModelRequestOption(name, value)
+			}
+		}
+		if capability == "audio" {
+			if _, exists := intent.Options["audioVoice"]; !exists {
+				if config, ok := input["config"].(map[string]any); ok {
+					if voice := strings.TrimSpace(fmt.Sprint(config["audioVoice"])); voice != "" && voice != "<nil>" {
+						intent.Options["audioVoice"] = normalizeModelRequestOption("audioVoice", voice)
+					}
+				}
 			}
 		}
 	}

@@ -3,23 +3,36 @@ import { mediaSettingIssues, resolvedMediaConfig } from "@/lib/media-settings";
 import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imagePriceSelector, normalizeImagePriceSelector } from "@/lib/image-pricing";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { audioVoiceTierForConfig } from "@/lib/audio-generation";
 import type { LogicalModelQuote, ModelQuoteRequest, ModelRequestIntent } from "@/services/api/logical-models";
 import { modelOptionName, resolveModelChannel, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
-export type ModelPriceTier = NonNullable<NonNullable<AiConfig["channels"][number]["modelCosts"]>[number]["logicalPriceTiers"]>[number];
+type StoredModelPriceTier = NonNullable<NonNullable<AiConfig["channels"][number]["modelCosts"]>[number]["logicalPriceTiers"]>[number];
+export type ModelPriceTier = StoredModelPriceTier;
 
 type ModelCreditCost = {
     model: string;
     pricePolicy?: "channel" | "unified";
-    billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
+    billingMode: string;
     unitPriceMicrocredits: number;
     logicalPriceTiers?: ModelPriceTier[];
 };
 
-export function requestCreditCost(options: { channelMode: string; modelCosts?: ModelCreditCost[]; model: string; count?: string | number; seconds?: string | number; capability?: ModelCapability; config?: AiConfig; requirements?: ModelRequirements }) {
+export function requestCreditCost(options: {
+    channelMode: string;
+    modelCosts?: ModelCreditCost[];
+    model: string;
+    count?: string | number;
+    seconds?: string | number;
+    characters?: string | number;
+    capability?: ModelCapability;
+    config?: AiConfig;
+    requirements?: ModelRequirements;
+}) {
     if (options.channelMode !== "remote") return null;
     const cost = options.modelCosts?.find((item) => item.model === options.model) || null;
     if (!cost) return null;
+    const characters = requestedAudioCharacters(options);
     if (cost.pricePolicy === "channel") {
         if (!options.config) return null;
         const tiers = priceTiersForCurrentSelection(cost.logicalPriceTiers || [], options.capability, options.config, options.requirements);
@@ -28,6 +41,8 @@ export function requestCreditCost(options: { channelMode: string; modelCosts?: M
         if (!first || first.billingMode === "token" || first.billingMode === "image_usage") return null;
         // 同一精确规格可能来自多个逻辑路由；只有价格一致时才可在客户端安全展示。
         if (tiers.some((tier) => tier.billingMode !== first.billingMode || tier.unitPriceMicrocredits !== first.unitPriceMicrocredits || (tier.referenceImageUnitPriceMicrocredits || 0) !== (first.referenceImageUnitPriceMicrocredits || 0))) return null;
+        if (isCharacterBilling(first.billingMode)) return characters === null ? null : characterAmount(first.unitPriceMicrocredits, characters);
+        if (!isUnitBilling(first.billingMode)) return null;
         const amount = creditAmount(first.billingMode, first.unitPriceMicrocredits, options.count, options.seconds);
         const referenceImages = (options.requirements?.input?.imageCount || 0) + (options.requirements?.input?.characterCount || 0);
         const referenceImageFee = first.billingMode === "per_second" ? ((first.referenceImageUnitPriceMicrocredits || 0) * referenceImages) / 1_000_000 : 0;
@@ -35,6 +50,8 @@ export function requestCreditCost(options: { channelMode: string; modelCosts?: M
     }
     // Token 订单由服务端按请求体预授权并在 usage 返回后结算，前端不展示无依据的固定价格。
     if (cost.billingMode === "token" || cost.billingMode === "image_usage") return null;
+    if (isCharacterBilling(cost.billingMode)) return characters === null ? null : characterAmount(cost.unitPriceMicrocredits, characters);
+    if (!isUnitBilling(cost.billingMode)) return null;
     return creditAmount(cost.billingMode, cost.unitPriceMicrocredits, options.count, options.seconds);
 }
 
@@ -59,13 +76,14 @@ export function priceTiersForCurrentSelection(tiers: ModelPriceTier[], capabilit
 
 export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: ModelCapability, compactTokenUnit = false) {
     if (tiers.some((tier) => tier.billingMode === "image_usage")) return "按图片输入张数及实际输出像素计费";
-    const unitPrices = (billingMode: ModelPriceTier["billingMode"]) =>
+    const unitPrices = (billingMode: string) =>
         tiers
-            .filter((tier) => tier.billingMode === billingMode)
+            .filter((tier) => String(tier.billingMode) === billingMode)
             .map((tier) => tier.unitPriceMicrocredits / 1_000_000)
             .filter((value) => Number.isFinite(value) && value >= 0);
     const fixedRequestValues = unitPrices("fixed_request");
     const perSecondValues = unitPrices("per_second");
+    const perCharacterValues = unitPrices("per_character");
     const referenceImageValues = tiers
         .filter((tier) => tier.billingMode === "per_second")
         .map((tier) => (tier.referenceImageUnitPriceMicrocredits || 0) / 1_000_000)
@@ -81,6 +99,7 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
         [
             fixedRequestValues.length ? formatPriceRange(fixedRequestValues, "积分") : "",
             perSecondValues.length ? formatPriceRange(perSecondValues, "积分/秒") : "",
+            perCharacterValues.length ? formatPriceRange(perCharacterValues, "积分/字符") : "",
             referenceImageValues.length ? `参考图 ${formatPriceRange(referenceImageValues, "积分/张")}` : "",
             tokenValues.length ? `${capability === "video" ? "" : "输出 "}${formatPriceRange(tokenValues, compactTokenUnit ? "/M Token" : capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}${timeBased ? " · 分时" : ""}` : "",
         ]
@@ -112,6 +131,7 @@ export function modelQuoteDescription(quote: LogicalModelQuote) {
     const amount = (quote.amountMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
     if (quote.billingMode === "image_usage") return `最多冻结 ${amount} 积分；输入 ${quote.imageUsage?.inputImages ?? 0} 张，最多输出 ${quote.imageUsage?.maxOutputImages ?? quote.quantity} 张（含底图）；完成后按实际输入张数及每张输出像素结算，退回差额`;
     const descriptions = [`${quote.estimated ? "预计" : "本次"}消耗 ${amount} 积分`];
+    if (quote.billingMode === "per_character") descriptions.push(`按正文 ${quote.quantity.toLocaleString("zh-CN")} 字结算`);
     const breakdown = referenceVideoQuoteBreakdown(quote.referenceVideo);
     if (breakdown) descriptions.push(breakdown);
     if (quote.referenceImage && quote.referenceImage.count > 0) {
@@ -132,13 +152,13 @@ export function modelQuoteDescription(quote: LogicalModelQuote) {
 
 /**
  * 通用入口的报价请求：直连系统渠道的文本 / 图片模型在前端按价格档位直接算价，不发服务端报价；
- * 逻辑模型和直连视频模型（Token / 时长计费）才需要服务端报价。
+ * 逻辑模型、直连视频模型和音频模型才需要服务端报价。
  */
 export function modelQuoteRequest(config: AiConfig, value: string, capability?: ModelCapability, requirements?: ModelRequirements): ModelQuoteRequest | undefined {
     if (!capability || !value) return undefined;
     const channel = resolveModelChannel(config, value);
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(value));
-    if (channel.scope === "system" && cost && !cost.logicalModelId && capability !== "video" && cost.billingMode !== "image_usage" && !cost.logicalPriceTiers?.some((tier) => tier.billingMode === "image_usage")) return undefined;
+    if (channel.scope === "system" && cost && !cost.logicalModelId && capability !== "video" && capability !== "audio" && cost.billingMode !== "image_usage" && !cost.logicalPriceTiers?.some((tier) => tier.billingMode === "image_usage")) return undefined;
     return systemModelQuoteRequest(config, value, capability, requirements);
 }
 
@@ -155,6 +175,10 @@ export function systemModelQuoteRequest(config: AiConfig, value: string, capabil
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(value));
     if (!cost) return undefined;
     const input = requirements?.input;
+    const requestOptions = { ...(requirements?.options || {}) };
+    const rawAudioCharacters = requestOptions.audioCharacters;
+    delete requestOptions.audioCharacters;
+    const audioCharacters = capability === "audio" ? nonNegativeInteger(rawAudioCharacters) : null;
     const intent: ModelRequestIntent = {
         capability,
         operation: capability === "image" ? imagePriceOperation(requirements) : capability === "video" && input ? resolveVideoOperation(input, requirements?.videoOperation) : requirements?.videoOperation,
@@ -164,12 +188,13 @@ export function systemModelQuoteRequest(config: AiConfig, value: string, capabil
             audio: input?.audioCount || 0,
         },
         options: {
-            ...(capability === "image" || capability === "video" ? {} : requirements?.options || {}),
+            ...(capability === "image" || capability === "video" ? {} : requestOptions),
             ...modelRequestOptions(config, capability),
             ...(capability === "image" ? { count: 1 } : {}),
             ...(capability === "image" && requirements?.options?.layerCount !== undefined ? { layerCount: Number(requirements.options.layerCount) } : {}),
         },
     };
+    if (audioCharacters !== null) intent.audioCharacters = audioCharacters;
     const durations = referenceVideoQuoteDurations(input);
     if (capability === "video" && durations) intent.referenceVideoDurationsMs = durations;
     return cost.logicalModelId ? { logicalModelID: cost.logicalModelId, intent } : { channelId: channel.id, modelKey: modelOptionName(value), intent };
@@ -224,6 +249,28 @@ function creditAmount(billingMode: "fixed_request" | "per_second", unitPriceMicr
     return (unitPriceMicrocredits / 1_000_000) * quantity;
 }
 
+function isUnitBilling(value: string): value is "fixed_request" | "per_second" {
+    return value === "fixed_request" || value === "per_second";
+}
+
+function isCharacterBilling(value: string): value is "per_character" {
+    return value === "per_character";
+}
+
+function requestedAudioCharacters(options: { characters?: string | number; requirements?: ModelRequirements }) {
+    return nonNegativeInteger(options.characters ?? options.requirements?.options?.audioCharacters);
+}
+
+function nonNegativeInteger(value: unknown) {
+    if (value === undefined || value === null || value === "") return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : null;
+}
+
+function characterAmount(unitPriceMicrocredits: number, characters: number) {
+    return (unitPriceMicrocredits / 1_000_000) * characters;
+}
+
 function priceSelectorForRequest(capability: ModelCapability | undefined, config: AiConfig, requirements?: ModelRequirements) {
     const requested: Record<string, string> = {};
     if (capability) config = requestPricingConfig(config, config.model || (capability === "image" ? config.imageModel : config.videoModel), capability, requirements);
@@ -260,6 +307,10 @@ function priceSelectorForRequest(capability: ModelCapability | undefined, config
             .toLowerCase();
         const imageSize = String(options.size ?? "").trim();
         Object.assign(requested, imagePriceSelector(imageQuality, imageSize, modelCapabilityConfigFor(config, config.model || config.imageModel)?.image, String(options.imageResolution ?? ""), String(options.outputFormat ?? "")));
+    }
+    if (capability === "audio") {
+        const voiceTier = audioVoiceTierForConfig(config, config.audioVoice);
+        if (voiceTier) requested.audioVoiceTier = voiceTier;
     }
     return requested;
 }
