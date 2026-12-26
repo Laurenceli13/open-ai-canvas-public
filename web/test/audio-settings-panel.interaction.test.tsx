@@ -28,6 +28,7 @@ for (const [key, value] of Object.entries({
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AudioSettingsPanel } = await import("../src/components/audio-settings-panel");
+const { AudioVoiceCloneModal } = await import("../src/components/audio-voice-clone-modal");
 const { canvasThemes } = await import("../src/lib/canvas-theme");
 const { createModelChannel, defaultConfig } = await import("../src/stores/use-config-store");
 const { useUserStore } = await import("../src/stores/use-user-store");
@@ -78,6 +79,20 @@ async function render(protocol: string, model: string, changes: Array<[string, s
     await act(async () => root!.render(<Harness />));
 }
 
+async function renderClone(provider: "doubao" | "aliyun" | "tencent") {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<AudioVoiceCloneModal open provider={provider} config={defaultConfig} onClose={() => undefined} onCreated={() => undefined} />));
+    return document.body.textContent || "";
+}
+
+async function resetClone() {
+    await act(async () => root?.unmount());
+    root = undefined;
+    host?.remove();
+}
+
 describe("official audio voice input", () => {
     test("shows voice cloning only for administrators", async () => {
         const previousUser = useUserStore.getState().user;
@@ -88,5 +103,23 @@ describe("official audio voice input", () => {
         } finally {
             await act(async () => useUserStore.setState({ user: previousUser }));
         }
+    });
+
+    test("shows demo fields only for providers that return demo audio", async () => {
+        const doubao = await renderClone("doubao");
+        expect(doubao).toContain("试听文本（可选，可能产生上游合成费用）");
+        expect(doubao).toContain("样本对应文本（可选）");
+
+        await resetClone();
+        const aliyun = await renderClone("aliyun");
+        expect(aliyun).not.toContain("试听文本（可选");
+        expect(aliyun).not.toContain("样本对应文本（可选）");
+        expect(aliyun).toContain("阿里声音复刻只创建音色，不会生成试听音频");
+
+        await resetClone();
+        const tencent = await renderClone("tencent");
+        expect(tencent).not.toContain("试听文本（可选");
+        expect(tencent).not.toContain("样本对应文本（可选）");
+        expect(tencent).toContain("腾讯一句话复刻只训练音色，不会生成试听音频");
     });
 });

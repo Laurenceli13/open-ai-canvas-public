@@ -73,8 +73,8 @@ paths:
                 gender: { type: string }
                 engine: { type: string }
                 sampleRate: { type: string }
-                promptText: { type: string }
-                demoText: { type: string }
+                promptText: { type: string, description: 参考音频对应文本；仅豆包使用 }
+                demoText: { type: string, description: 试听文本；仅豆包使用，可能产生上游合成费用 }
                 consent: { type: string, enum: ["true"] }
                 file: { type: string, format: binary }
       responses:
@@ -87,7 +87,7 @@ paths:
     post:
       tags: [audio]
       summary: 查询官方声音复刻状态
-      description: 仅登录管理员可用。返回 processing、ready 或 failed；ready 时包含可直接写入音频音色字段的 voiceValue，可选返回试听音频 URL。
+      description: 仅登录管理员可用。返回 processing、ready 或 failed；ready 时包含可直接写入音频音色字段的 voiceValue。仅豆包可能返回试听音频 URL，阿里和腾讯只返回音色信息。
       requestBody:
         required: true
         content:

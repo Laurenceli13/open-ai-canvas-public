@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Button, Checkbox, Input, Modal, Select, Upload } from "antd";
 import { Mic, RefreshCw, UploadCloud } from "lucide-react";
-import { createAudioVoiceClone, getAudioVoiceCloneStatus, type AudioVoiceCloneProvider, type AudioVoiceCloneResult } from "@/services/api/audio-voice-clones";
+import { audioVoiceCloneCapabilities, createAudioVoiceClone, getAudioVoiceCloneStatus, type AudioVoiceCloneProvider, type AudioVoiceCloneResult } from "@/services/api/audio-voice-clones";
 import type { AiConfig } from "@/stores/use-config-store";
 
 type AudioVoiceCloneModalProps = {
@@ -16,6 +16,12 @@ const providerNames: Record<AudioVoiceCloneProvider, string> = {
     doubao: "豆包声音复刻",
     aliyun: "阿里 CosyVoice 音色复刻",
     tencent: "腾讯云一句话声音复刻",
+};
+
+const providerBillingNotes: Record<AudioVoiceCloneProvider, string> = {
+    doubao: "豆包自定义音色首次正式合成会收取音色槽位费；填写试听文本可能产生上游合成费用。",
+    aliyun: "阿里创建音色免费，后续使用该音色合成时按目标模型计费。",
+    tencent: "腾讯一句话复刻训练会消耗声音复刻音色资源包或免费额度，音色存储超过免费期后可能收费。",
 };
 
 const doubaoLanguages = [
@@ -86,6 +92,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
     const [error, setError] = useState("");
     const [status, setStatus] = useState("");
     const [result, setResult] = useState<AudioVoiceCloneResult | null>(null);
+    const capabilities = audioVoiceCloneCapabilities(provider);
 
     const maxBytes = provider === "tencent" ? 2 * 1024 * 1024 : 10 * 1024 * 1024;
     const acceptedExtensions = provider === "tencent" ? ["wav", "mp3", "aac", "m4a"] : ["wav", "mp3", "aac", "m4a", "ogg", "pcm"];
@@ -138,7 +145,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
             if (idError) return idError;
         }
         if (provider === "tencent" && language === "3" && engine !== "YTLX_V2") return "腾讯云粤语复刻仅支持 YTLX_V2 引擎";
-        if (provider === "doubao" && demoText.trim() && (demoText.trim().length < 4 || demoText.trim().length > 300)) return "豆包试听文本需为 4-300 个字符";
+        if (capabilities.demoAudio && demoText.trim() && (demoText.trim().length < 4 || demoText.trim().length > 300)) return "豆包试听文本需为 4-300 个字符";
         if (!consent) return "请确认已获得声音授权";
         return "";
     };
@@ -170,7 +177,20 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
         setResult(null);
         setStatus("正在提交声音样本");
         try {
-            let current = await createAudioVoiceClone(config, { name, language, gender, engine, sampleRate, demoText, promptText, consent }, file!);
+            let current = await createAudioVoiceClone(
+                config,
+                {
+                    name,
+                    language,
+                    gender,
+                    engine,
+                    sampleRate,
+                    ...(capabilities.demoAudio ? { demoText } : {}),
+                    ...(capabilities.sampleTranscript ? { promptText } : {}),
+                    consent,
+                },
+                file!,
+            );
             if (finish(current)) return;
             for (let attempt = 0; attempt < 150; attempt += 1) {
                 await new Promise((resolve) => window.setTimeout(resolve, 2000));
@@ -208,7 +228,7 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
                     type="warning"
                     showIcon
                     message="声音复刻可能产生上游费用"
-                    description="当前仅管理员可创建复刻音色。样本仅用于本次复刻请求，不会写入公开日志；豆包自定义音色首次合成会收取音色槽位费。请确认声音本人已授权，并核对上游账户余额与音色配额。"
+                    description={`当前仅管理员可创建复刻音色。样本仅用于本次复刻请求，不会写入公开日志。${providerBillingNotes[provider]}请确认声音本人已授权，并核对上游账户余额与音色配额。`}
                 />
                 {!ready && !processing ? (
                     <>
@@ -286,16 +306,22 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
                                 </label>
                             ) : null}
                         </div>
-                        {provider !== "tencent" ? (
+                        {capabilities.sampleTranscript ? (
                             <label className="flex flex-col gap-1 text-xs">
                                 样本对应文本（可选）
                                 <Input.TextArea rows={2} value={promptText} onChange={(event) => setPromptText(event.target.value)} placeholder="填写参考音频实际说出的文字，有助于提高复刻准确度" disabled={submitting} />
                             </label>
                         ) : null}
-                        <label className="flex flex-col gap-1 text-xs">
-                            试听文本（可选）
-                            <Input.TextArea rows={2} value={demoText} onChange={(event) => setDemoText(event.target.value)} placeholder="复刻完成后用于生成试听音频的文字" disabled={submitting} />
-                        </label>
+                        {capabilities.demoAudio ? (
+                            <label className="flex flex-col gap-1 text-xs">
+                                试听文本（可选，可能产生上游合成费用）
+                                <Input.TextArea rows={2} value={demoText} onChange={(event) => setDemoText(event.target.value)} placeholder="复刻完成后用于生成试听音频的文字" disabled={submitting} />
+                            </label>
+                        ) : (
+                            <p className="text-xs text-gray-500">
+                                {provider === "aliyun" ? "阿里声音复刻只创建音色，不会生成试听音频；复刻完成后请使用该音色正式生成并确认效果。" : "腾讯一句话复刻只训练音色，不会生成试听音频；复刻完成后请使用该音色正式生成并确认效果。"}
+                            </p>
+                        )}
                         <Checkbox checked={consent} onChange={(event) => setConsent(event.target.checked)} disabled={submitting}>
                             我确认已获得声音本人授权，并理解上游可能收取音色或调用费用
                         </Checkbox>
@@ -317,7 +343,11 @@ export function AudioVoiceCloneModal({ open, provider, config, onClose, onCreate
                 {ready ? (
                     <div className="space-y-3">
                         <Alert type="success" showIcon message="声音复刻完成" description={`音色值：${result?.voiceValue}`} />
-                        {result?.demoAudioUrl ? <audio className="w-full" controls preload="none" src={result.demoAudioUrl} /> : <p className="text-xs text-gray-500">上游未返回试听音频，可直接使用该音色生成后确认效果。</p>}
+                        {result?.demoAudioUrl ? (
+                            <audio className="w-full" controls preload="none" src={result.demoAudioUrl} />
+                        ) : (
+                            <p className="text-xs text-gray-500">{capabilities.demoAudio ? "上游未返回试听音频，可直接使用该音色生成后确认效果。" : "该供应商只创建音色，请使用此音色正式生成后确认效果。"}</p>
+                        )}
                     </div>
                 ) : null}
                 {status ? <p className="text-xs text-gray-500">{status}</p> : null}

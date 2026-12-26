@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { audioVoiceCloneProvider } from "../src/services/api/audio-voice-clones";
+import { audioVoiceCloneCapabilities, audioVoiceCloneProvider } from "../src/services/api/audio-voice-clones";
 import { createModelChannel, defaultConfig } from "../src/stores/use-config-store";
 
 function config(protocol: string, scope: "system" | "user") {
@@ -19,5 +19,11 @@ describe("audio voice clone provider", () => {
         expect(audioVoiceCloneProvider(config("aliyun-cosyvoice", "system"))).toBe("aliyun");
         expect(audioVoiceCloneProvider(config("doubao-streaming-tts", "user"))).toBeNull();
         expect(audioVoiceCloneProvider(config("openai-audio", "system"))).toBeNull();
+    });
+
+    test("exposes demo audio and sample transcript fields only for Doubao", () => {
+        expect(audioVoiceCloneCapabilities("doubao")).toEqual({ demoAudio: true, sampleTranscript: true });
+        expect(audioVoiceCloneCapabilities("aliyun")).toEqual({ demoAudio: false, sampleTranscript: false });
+        expect(audioVoiceCloneCapabilities("tencent")).toEqual({ demoAudio: false, sampleTranscript: false });
     });
 });

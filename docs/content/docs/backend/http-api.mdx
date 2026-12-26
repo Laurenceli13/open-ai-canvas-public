@@ -327,6 +327,8 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 豆包调用官方 V3 `voice_clone` / `get_voice`，样本最大 10 MB；旧版 `openspeech.bytedance.com` 使用顶层 `text` 传样本转写，新版 `voice.cn-beijing.volces.com` 使用 `extra_params.prompt_text`。阿里调用百炼 `voice-enrollment` 的 `create_voice` / `query_voice`，目标模型必须与后续合成模型一致。腾讯调用 VRS `DetectEnvAndSoundQuality`、`CreateVRSTask`、`DescribeVRSTaskStatus`，一句话复刻样本最大 2 MB、仅支持 `wav/mp3/aac/m4a`，并把返回的 `FastVoiceType` 写入后续 TextToVoice 请求。
 
+试听能力按供应商区分：豆包可填写 `demo_text`，上游返回 `demo_audio` 时在画布中播放，试听可能产生上游合成费用；阿里只创建和查询音色，不生成试听音频，也不把 `resource_link` 当作试听结果；腾讯只训练并返回音色 ID，不生成试听音频。三家复刻完成后，点击“使用此音色”只写入音色配置；正式生成时仍按所选音频模型计费。
+
 复刻请求本身不创建平台积分订单；复刻完成后的音色用于正常音频生成时，继续按所选音频模型的既有价格档预授权、结算和退款。
 
 `changes` 可包含 `capability`（仅初始化未设置类型的模型）、`protocol`、`protocolRelease`（指定目标插件发行版 SHA-256，传空串切换到当前发行版，省略沿用原行为）、`displayName`、`description`、`enabled`、`pricingEnabled`、`capabilityTemplate`、`pricingTemplate`。省略字段保持原值，不接受以 `null` 隐式清空或设置为零。`capabilityTemplate` 只需 `{capabilityConfig}`，不能用模板内容隐式切换协议；`pricingTemplate` 为 `{priceCurrency,referenceVideoBilling,priceTiers}`，金额和开关按价格档合同明确提供。

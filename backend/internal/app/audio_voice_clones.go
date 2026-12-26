@@ -557,9 +557,8 @@ func queryAliyunAudioVoiceClone(ctx context.Context, config providerConfig, inpu
 		Code    int    `json:"code"`
 		Message string `json:"message"`
 		Output  struct {
-			VoiceID      string `json:"voice_id"`
-			Status       string `json:"status"`
-			ResourceLink string `json:"resource_link"`
+			VoiceID string `json:"voice_id"`
+			Status  string `json:"status"`
 		} `json:"output"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
@@ -568,7 +567,7 @@ func queryAliyunAudioVoiceClone(ctx context.Context, config providerConfig, inpu
 	if payload.Code != 0 && payload.Code != 200 {
 		return nil, BadAuthRequest(firstNonEmpty(strings.TrimSpace(payload.Message), "阿里音色状态查询失败"))
 	}
-	result := &AudioVoiceCloneResult{Provider: audioVoiceCloneProviderAliyun, VoiceID: firstNonEmpty(strings.TrimSpace(payload.Output.VoiceID), voiceID), VoiceValue: "aliyun:" + firstNonEmpty(strings.TrimSpace(payload.Output.VoiceID), voiceID), DemoAudioURL: strings.TrimSpace(payload.Output.ResourceLink), Message: strings.TrimSpace(payload.Message)}
+	result := &AudioVoiceCloneResult{Provider: audioVoiceCloneProviderAliyun, VoiceID: firstNonEmpty(strings.TrimSpace(payload.Output.VoiceID), voiceID), VoiceValue: "aliyun:" + firstNonEmpty(strings.TrimSpace(payload.Output.VoiceID), voiceID), Message: strings.TrimSpace(payload.Message)}
 	switch strings.ToUpper(strings.TrimSpace(payload.Output.Status)) {
 	case "OK", "READY", "SUCCESS":
 		result.Status = "ready"

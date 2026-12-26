@@ -27,6 +27,11 @@ export type AudioVoiceCloneInput = {
     consent: boolean;
 };
 
+export function audioVoiceCloneCapabilities(provider: AudioVoiceCloneProvider) {
+    const doubao = provider === "doubao";
+    return { demoAudio: doubao, sampleTranscript: doubao };
+}
+
 export function audioVoiceCloneProvider(config: AiConfig): AudioVoiceCloneProvider | null {
     const requestConfig = resolveModelRequestConfig(config, config.model || config.audioModel);
     if (!String(requestConfig.channelId || "").trim()) return null;

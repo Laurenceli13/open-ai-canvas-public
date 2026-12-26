@@ -141,7 +141,7 @@ func TestAliyunAudioVoiceCloneCreateAndQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if queried.Status != "ready" || queried.DemoAudioURL != "https://example.com/aliyun-demo.mp3" {
+	if queried.Status != "ready" || queried.DemoAudioURL != "" {
 		t.Fatalf("queried = %#v", queried)
 	}
 	if aliyunVoiceCloneSupportsLanguageHints("cosyvoice-v2") || !aliyunVoiceCloneSupportsLanguageHints("cosyvoice-v3-plus") {
