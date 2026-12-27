@@ -4,7 +4,7 @@ import { LayoutTemplate, Search } from "lucide-react";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
-import { CANVAS_BUILTIN_PRESETS, type CanvasPromptPreset } from "@/lib/prompts";
+import { canvasPromptPresetsForMode, type CanvasPromptPreset } from "@/lib/prompts";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import type { CanvasGenerationMode } from "@/types/canvas";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -58,7 +58,7 @@ export function CanvasPresetPicker({
             ];
         });
         const normalized = query.trim().toLowerCase();
-        return [...CANVAS_BUILTIN_PRESETS.filter((preset) => preset.modes.includes(mode)), ...skills].filter((preset) => !normalized || `${preset.name} ${preset.description}`.toLowerCase().includes(normalized));
+        return [...canvasPromptPresetsForMode(mode), ...skills].filter((preset) => !normalized || `${preset.name} ${preset.description} ${preset.prompt}`.toLowerCase().includes(normalized));
     }, [mode, query, skillReferences]);
 
     const content = (
@@ -93,7 +93,7 @@ export function CanvasPresetPicker({
                                 <span className="flex items-center gap-2 text-xs font-semibold" style={{ color: theme.node.text }}>
                                     <span className="truncate">{preset.name}</span>
                                     <span className="shrink-0 text-[var(--fs-micro)] font-medium" style={{ color: theme.accent.primary }}>
-                                        {preset.source === "skill" ? "技能" : "预设"}
+                                        {preset.source === "skill" ? "技能" : preset.audioConfig ? "音频模板" : "预设"}
                                     </span>
                                 </span>
                                 <span className="mt-0.5 block truncate text-[var(--fs-tiny)] leading-4" style={{ color: theme.node.muted }}>

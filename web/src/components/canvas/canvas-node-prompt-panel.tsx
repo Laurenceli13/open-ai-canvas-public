@@ -446,7 +446,8 @@ export function CanvasNodePromptPanel({
 
     const applyPreset = (preset: CanvasPromptPreset) => {
         const withoutSlash = prompt.replace(/(^|\s)\/[\p{L}\p{N}_-]*$/u, "$1").trimEnd();
-        updatePrompt(withoutSlash ? `${withoutSlash}\n${preset.prompt}` : preset.prompt);
+        if (updatePrompt(withoutSlash ? `${withoutSlash}\n${preset.prompt}` : preset.prompt) === false) return;
+        if (preset.audioConfig) onConfigChange(node.id, preset.audioConfig);
     };
 
     const insertPromptReference = (reference: CanvasResourceReference) => {

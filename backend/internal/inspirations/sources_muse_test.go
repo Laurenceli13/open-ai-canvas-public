@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestMuseVideoPromptsLoaderPreservesAttributionAndMedia(t *testing.T) {
+func TestMuseVideoPromptsLoaderPreservesAttributionAndAvailableMedia(t *testing.T) {
 	payload := `[
 		{
 			"id":"MV001",
@@ -62,8 +62,8 @@ func TestMuseVideoPromptsLoaderPreservesAttributionAndMedia(t *testing.T) {
 		t.Fatalf("first tags = %#v", first.Tags)
 	}
 	second := got.entries[1]
-	if second.Image != museVideoFallbackURL {
-		t.Fatalf("fallback image = %q", second.Image)
+	if second.Image != "" {
+		t.Fatalf("missing cover should stay empty, got %q", second.Image)
 	}
 }
 

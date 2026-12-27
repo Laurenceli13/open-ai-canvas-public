@@ -9,9 +9,9 @@ description: 自部署升级、单独更新灵感目录与维护者发布步骤
 
 首包收录 1,319 条外部案例和 355 张本地封面。其余封面沿用作者提供的远程地址，浏览器显示这些封面时需要联网。后台原有的「灵感上新」开关仍控制定时同步，关闭上新时仍能浏览本地内容包。
 
-「灵感上新」同步还接入原画布沿用的公开提示词库：`gpt-image-2-prompts`、`awesome-gpt-image`、`awesome-gpt4o-image-prompts`、`xianyu-awesome-gptimage2`、`davidwu-gpt-image2-prompts`、`banana-prompt-quicker`、`freestylefly-gpt-image-2`、`muse-video-prompts` 与 `museaigen`。每个来源在灵感大厅中作为一级筛选，上游分类作为二级筛选；条目保留原文、作者署名、原帖或详情页链接。Muse 两个来源分别声明 CC BY 4.0 与 MIT 许可证：`muse-video-prompts` 收录 205 条 X 实战案例，`museaigen` 收录 132 条 Muse Image / Muse Video 案例。
+「灵感上新」同步还接入原画布沿用的公开提示词库：`gpt-image-2-prompts`、`awesome-gpt-image`、`awesome-gpt4o-image-prompts`、`xianyu-awesome-gptimage2`、`davidwu-gpt-image2-prompts`、`banana-prompt-quicker`、`freestylefly-gpt-image-2`、`muse-video-prompts` 与 `museaigen`。每个来源在灵感大厅中作为一级筛选，上游分类作为二级筛选；条目保留原文、作者署名、原帖或详情页链接。Muse 两个来源分别声明 CC BY 4.0 与 MIT 许可证：`muse-video-prompts` 收录 205 条 X 实战案例，`museaigen` 收录 132 条 Muse Image / Muse Video 案例。上游未提供 `poster_url` 的 Muse Video 条目显示「暂无效果预览」，不再用来源仓库分享图冒充效果图。
 
-独立的 `muse-audio` 原创提示词库随内置目录发布，不依赖定时同步。16 条模板覆盖 `voice`、`music`、`mix` 与 `auto`，并在正文中列出 Muse2API 的 `mode / voice / language / tone / speed / background / instructions / duration / timeout` 参数映射；仍支持自由输入音色或留空让上游自动决定。原画布的姿势、服装和人物形象图库已由新画布官方素材库承载，不重复写入灵感大厅。
+独立的 `muse-audio` 原创提示词库随内置目录发布，不依赖定时同步。16 条模板覆盖 `voice`、`music`、`mix` 与 `auto`，并同时接入灵感大厅与画布音频节点的「提示词模板」。选择模板时会写入正文，并同步应用 Muse2API 的 `mode / voice / language / tone / speed / background / instructions / duration / timeout` 参数；用户仍可自由输入或改选音色。灵感大厅点击使用时会创建带预填音频节点的画布草稿。原画布的姿势、服装和人物形象图库已由新画布官方素材库承载，不重复写入灵感大厅。
 
 ## 单独更新图库
 

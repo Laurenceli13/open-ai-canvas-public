@@ -3,6 +3,47 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { InspirationCover } from "../src/pages/inspirations/inspiration-detail-modal";
+import { mergeFeed } from "../src/services/inspiration-catalog";
+
+test("feed merge keeps Muse Video prompts without covers and rejects empty covers from other sources", () => {
+    const entriesBySource = new Map([
+        ["muse-video-prompts", []],
+        ["museaigen", []],
+    ]);
+    mergeFeed(
+        entriesBySource as Parameters<typeof mergeFeed>[0],
+        {
+            enabled: true,
+            categories: {},
+            entries: [
+                {
+                    id: "muse-video-prompts:MV009",
+                    title: "法式甜品店·下午茶",
+                    description: "多镜头卡点",
+                    image: "",
+                    mode: "video",
+                    prompt: "完整提示词",
+                    sourceId: "muse-video-prompts",
+                    addedAt: "2026-12-27T00:00:00Z",
+                },
+                {
+                    id: "museaigen:no-cover",
+                    title: "无封面案例",
+                    description: "应被过滤",
+                    image: "",
+                    mode: "video",
+                    prompt: "完整提示词",
+                    sourceId: "museaigen",
+                    addedAt: "2026-12-27T00:00:00Z",
+                },
+            ],
+        },
+        () => ({}),
+    );
+    expect(entriesBySource.get("muse-video-prompts")).toHaveLength(1);
+    expect(entriesBySource.get("muse-video-prompts")?.[0]?.image).toBe("");
+    expect(entriesBySource.get("museaigen")).toHaveLength(0);
+});
 
 test("card covers load on approach, while a detail cover and browsers without observers load immediately", async () => {
     const dom = new Window({ url: "https://fixture.example" });
@@ -44,6 +85,9 @@ test("card covers load on approach, while a detail cover and browsers without ob
         Reflect.deleteProperty(globalThis, "IntersectionObserver");
         await act(async () => root.render(<InspirationCover key="fallback" defer image={cover + "#fallback"} />));
         expect(host.querySelector("img")?.getAttribute("src")).toBe(cover + "#fallback");
+        await act(async () => root.render(<InspirationCover key="empty" image="" />));
+        expect(host.querySelector("img")).toBeNull();
+        expect(host.textContent).toContain("暂无效果预览");
     } finally {
         try {
             await act(async () => root.unmount());

@@ -94,19 +94,21 @@ function isWebLink(value: string | undefined, httpsOnly = false) {
 }
 
 /** 静态目录已有的条目以静态目录为准（带人工译审和本地缩略图），上新只补目录里没有的。 */
-function mergeFeed(entriesBySource: Map<InspirationSourceId, CreationInspiration[]>, feed: InspirationFeed | null, labelsOf: (sourceId: InspirationSourceId) => Record<string, string>) {
+export function mergeFeed(entriesBySource: Map<InspirationSourceId, CreationInspiration[]>, feed: InspirationFeed | null, labelsOf: (sourceId: InspirationSourceId) => Record<string, string>) {
     if (!feed?.enabled) return;
     const known = new Set([...entriesBySource.values()].flat().map(catalogIdOf));
     for (const entry of feed.entries) {
         const sourceId = entry.sourceId as InspirationSourceId;
-        if (!FEED_SOURCES.has(sourceId) || known.has(entry.id) || !entry.title || !entry.prompt || !isWebLink(entry.image, true)) continue;
+        const image = entry.image?.trim() || "";
+        const coverAllowed = image ? isWebLink(image, true) : sourceId === "muse-video-prompts";
+        if (!FEED_SOURCES.has(sourceId) || known.has(entry.id) || !entry.title || !entry.prompt || !coverAllowed) continue;
         known.add(entry.id);
         entriesBySource.get(sourceId)?.push({
             id: entry.id,
             title: entry.title,
             // 与静态目录一致：没有中文摘要时用分类名做描述。
             description: entry.description || (entry.category ? (labelsOf(sourceId)[entry.category] ?? "") : ""),
-            image: entry.image,
+            image,
             mode: entry.mode,
             prompt: entry.prompt,
             sourceId,

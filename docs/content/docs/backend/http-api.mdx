@@ -360,9 +360,9 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 ## 灵感上新
 
-后端每 6 小时从 GitHub 拉取 YouMind、awesome-seedance、原画布沿用的公开提示词库，以及 `apimodels/muse-video-prompts`、`museaigen/awesome-muse-prompts`，经出站 SSRF 客户端下载。YouMind / Seedance 只收正文已是中文的条目；原画布来源与 Muse 来源保留原文、作者、原帖或详情页链接及来源许可证声明。`muse-video-prompts` 与 `museaigen` 分别在来源目录中声明 CC BY 4.0 与 MIT。版本新增来源时，即使还没到下次 6 小时周期，下一次检查也会立即补同步。上次有来源失败时 1 小时后重试；多实例部署通过协调器锁只让一个实例同步。服务器访问 GitHub 需要正常 DNS，必要时配置 `HTTPS_PROXY`。数据表见 [后端数据库](/docs/backend/backend-database)。
+后端每 6 小时从 GitHub 拉取 YouMind、awesome-seedance、原画布沿用的公开提示词库，以及 `apimodels/muse-video-prompts`、`museaigen/awesome-muse-prompts`，经出站 SSRF 客户端下载。YouMind / Seedance 只收正文已是中文的条目；原画布来源与 Muse 来源保留原文、作者、原帖或详情页链接及来源许可证声明。`muse-video-prompts` 与 `museaigen` 分别在来源目录中声明 CC BY 4.0 与 MIT。上游没有 `poster_url` 时保留空封面，前端显示「暂无效果预览」，不会回退为 GitHub 仓库分享图。版本新增来源时，即使还没到下次 6 小时周期，下一次检查也会立即补同步。上次有来源失败时 1 小时后重试；多实例部署通过协调器锁只让一个实例同步。服务器访问 GitHub 需要正常 DNS，必要时配置 `HTTPS_PROXY`。数据表见 [后端数据库](/docs/backend/backend-database)。
 
-独立的 `muse-audio` 原创提示词模板属于内置目录而非后端上新接口；它覆盖 `voice / music / mix / auto`，并映射 Muse2API 的 `mode / voice / language / tone / speed / background / instructions / duration / timeout` 参数。模板只用于用户主动选择或 Agent 生成最终请求正文，不会自动注入每次 Muse2API 调用。
+独立的 `muse-audio` 原创提示词模板属于内置目录而非后端上新接口；它覆盖 `voice / music / mix / auto`，并映射 Muse2API 的 `mode / voice / language / tone / speed / background / instructions / duration / timeout` 参数。音频节点选择模板时会同步写入正文和可执行参数，但模板不会自动注入每次 Muse2API 调用。
 
 | 接口 | 入参与结果 |
 | --- | --- |

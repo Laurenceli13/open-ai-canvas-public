@@ -15,7 +15,6 @@ import (
 const (
 	museVideoPromptsRepo = "apimodels/muse-video-prompts"
 	museAigenRepo        = "museaigen/awesome-muse-prompts"
-	museVideoFallbackURL = "https://opengraph.githubassets.com/1/apimodels/muse-video-prompts"
 )
 
 type museVideoPromptRecord struct {
@@ -62,10 +61,7 @@ func loadMuseVideoPrompts(ctx context.Context, fetch fetchFunc) (batch, error) {
 		}
 		result.upstream++
 
-		image, ok := httpsURL(record.PosterURL)
-		if !ok {
-			image, _ = httpsURL(museVideoFallbackURL)
-		}
+		image, _ := httpsURL(record.PosterURL)
 		category := categoryCode(record.Category)
 		categoryLabel := firstNonEmpty(record.CategoryZH, record.Category, "Muse Video")
 		if category == "" {

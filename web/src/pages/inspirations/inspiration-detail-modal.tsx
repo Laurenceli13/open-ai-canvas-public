@@ -157,6 +157,7 @@ export function InspirationCover({ image, defer = false }: { image: string; defe
     const imgRef = useRef<HTMLImageElement>(null);
     const [nearViewport, setNearViewport] = useState(false);
     const [failed, setFailed] = useState(false);
+    const source = image.trim();
     const shouldLoad = !defer || nearViewport || typeof IntersectionObserver === "undefined";
 
     useEffect(() => {
@@ -177,7 +178,8 @@ export function InspirationCover({ image, defer = false }: { image: string; defe
         return () => observer.disconnect();
     }, [shouldLoad]);
 
-    return failed ? <MediaPlaceholder failed /> : <img ref={imgRef} src={shouldLoad ? image : undefined} alt="" loading={defer ? "lazy" : "eager"} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+    if (!source) return <MediaPlaceholder label="暂无效果预览" />;
+    return failed ? <MediaPlaceholder failed /> : <img ref={imgRef} src={shouldLoad ? source : undefined} alt="" loading={defer ? "lazy" : "eager"} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
 }
 
 function PromptSection({ label, text, onCopy }: { label: string; text: string; onCopy: (text: string, label: string) => void }) {

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## v1.9.33 - 2026-12-27
+
+### 灵感大厅
+
+- 灵感大厅对上游未提供封面的 Muse Video 提示词改为显示「暂无效果预览」，不再复用 GitHub 仓库分享图；有真实封面的 Muse 案例继续正常展示。
+
+### 音频模板
+
+- 16 条 Muse Audio 模板接入画布音频节点的「提示词模板」，选择时同步写入 `mode / voice / language / tone / speed / duration / background / instructions / timeout` 等 Muse2API 参数，并保留自由输入或改选音色。
+- 灵感大厅中的 Muse Audio 模板点击「用这个创意创作」后，直接创建带预填音频节点的画布草稿，不再进入普通文本创作。
+
 ## v1.9.32 - 2026-12-27
 
 ### 上游 v1.9.3 合并

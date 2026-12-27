@@ -1,5 +1,26 @@
-import type { CanvasGenerationMode } from "@/types/canvas";
+import { museAudioInspirations, museAudioPresetConfigs } from "@/lib/inspirations/muse-audio";
+import type { CanvasGenerationMode, CanvasNodeMetadata } from "@/types/canvas";
 import type { SrtEntry } from "@/types/timeline";
+
+export type CanvasPromptAudioConfig = Partial<
+    Pick<
+        CanvasNodeMetadata,
+        | "audioFormat"
+        | "audioVoice"
+        | "audioLanguage"
+        | "audioSpeed"
+        | "audioInstructions"
+        | "audioMuseMode"
+        | "audioMuseDuration"
+        | "audioMuseTone"
+        | "audioMuseStyle"
+        | "audioMuseEmotion"
+        | "audioMuseBackground"
+        | "audioMuseMusic"
+        | "audioMuseSound"
+        | "audioMuseTimeout"
+    >
+>;
 
 export type CanvasPromptPreset = {
     id: string;
@@ -8,6 +29,7 @@ export type CanvasPromptPreset = {
     prompt: string;
     modes: CanvasGenerationMode[];
     source: "builtin" | "skill";
+    audioConfig?: CanvasPromptAudioConfig;
 };
 
 export const CANVAS_BUILTIN_PRESETS: CanvasPromptPreset[] = [
@@ -60,6 +82,24 @@ export const CANVAS_BUILTIN_PRESETS: CanvasPromptPreset[] = [
         source: "builtin",
     },
 ];
+
+export const CANVAS_AUDIO_PRESETS: CanvasPromptPreset[] = museAudioInspirations.map((item): CanvasPromptPreset => {
+    const audioConfig = item.id ? museAudioPresetConfigs[item.id] : undefined;
+    if (!item.id || !audioConfig) throw new Error(`Muse Audio 模板缺少可执行参数：${item.title}`);
+    return {
+        id: item.id,
+        name: item.title,
+        description: item.description,
+        prompt: item.prompt,
+        modes: ["audio"],
+        source: "builtin",
+        audioConfig,
+    };
+});
+
+export function canvasPromptPresetsForMode(mode: CanvasGenerationMode) {
+    return [...CANVAS_BUILTIN_PRESETS, ...CANVAS_AUDIO_PRESETS].filter((preset) => preset.modes.includes(mode));
+}
 
 export const IMAGE_PROMPT_REVERSE = `请根据参考图片反推一段适合用于 AI 生图的提示词。
 

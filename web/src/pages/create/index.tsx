@@ -93,8 +93,12 @@ import {
 } from "./creation-conversations";
 import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { appendCreationReference, creationAttachmentFromResult, type CreationReferenceDrop } from "./creation-reference-drop";
-import { declaredInspirationSources } from "@/lib/inspirations/catalog";
+import { declaredInspirationSources, type CreationInspiration } from "@/lib/inspirations/catalog";
+import { museAudioPresetConfigs } from "@/lib/inspirations/muse-audio";
 import { fillablePrompt } from "@/lib/inspirations/resolve";
+import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
+import { canvasDraftNavigationState, useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { CanvasNodeType } from "@/types/canvas";
 import { CreationRecentCanvases } from "./creation-recent-canvases";
 import { CreationAgentEntry } from "./creation-agent-entry";
 import { CreationHistoryConflicts } from "./creation-history-conflicts";
@@ -1670,6 +1674,36 @@ export default function CreatePage() {
         threadScrollRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
         window.requestAnimationFrame(() => composerFocusRef.current?.focus({ preventScroll: true }));
     };
+    const useInspiration = (item: CreationInspiration) => {
+        const audioConfig = item.sourceId === "muse-audio" && item.mode === "text" && item.id ? museAudioPresetConfigs[item.id] : undefined;
+        if (!audioConfig) {
+            startPrompt(item.mode, fillablePrompt(item));
+            return;
+        }
+        if (!useUserStore.getState().user) {
+            openAuth({ preferDialog: true });
+            return;
+        }
+        trackSiteTrafficAction("new_canvas");
+        const title = `Muse Audio · ${item.title}`;
+        const projectId = useCanvasStore.getState().createDraftProject(title);
+        const navigationState = canvasDraftNavigationState(projectId);
+        const audioNode = {
+            ...createCanvasNode(
+                CanvasNodeType.Audio,
+                { x: 480, y: 320 },
+                {
+                    ...audioConfig,
+                    prompt: fillablePrompt(item),
+                    generationMode: "audio",
+                    status: "idle",
+                },
+            ),
+            title: item.title,
+        };
+        useCanvasStore.getState().updateProject(projectId, { nodes: [audioNode] });
+        navigate(workspacePath(`/canvas/${encodeURIComponent(projectId)}`), { state: navigationState });
+    };
 
     const composerProps = {
         mode,
@@ -1861,9 +1895,7 @@ export default function CreatePage() {
                                 }
                             >
                                 {!workspaceTeamId && (effectiveHomeHallMode === "discover" || (effectiveHomeHallMode === "both" && bothActiveHall === "discover")) ? <DiscoverHall /> : null}
-                                {!workspaceTeamId && (effectiveHomeHallMode === "inspirations" || (effectiveHomeHallMode === "both" && bothActiveHall === "inspirations")) ? (
-                                    <InspirationHall onUse={(item) => startPrompt(item.mode, fillablePrompt(item))} />
-                                ) : null}
+                                {!workspaceTeamId && (effectiveHomeHallMode === "inspirations" || (effectiveHomeHallMode === "both" && bothActiveHall === "inspirations")) ? <InspirationHall onUse={useInspiration} /> : null}
                             </Suspense>
                             {!workspaceTeamId && <PersonalSpaceCreditOverview />}
                             {inspirationSourcesVisible && (effectiveHomeHallMode === "inspirations" || (effectiveHomeHallMode === "both" && bothActiveHall === "inspirations")) ? (

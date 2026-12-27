@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { curatedInspirations, inspirationSources } from "../src/lib/inspirations/catalog";
-import { museAudioCategoryLabels, museAudioInspirations } from "../src/lib/inspirations/muse-audio";
+import { museAudioCategoryLabels, museAudioInspirations, museAudioPresetConfigs } from "../src/lib/inspirations/muse-audio";
+import { CANVAS_AUDIO_PRESETS, canvasPromptPresetsForMode } from "../src/lib/prompts/catalog";
 import { groupInspirationsBySource } from "../src/services/inspiration-catalog";
 
 describe("Muse Audio prompt library", () => {
@@ -35,5 +36,36 @@ describe("Muse Audio prompt library", () => {
         expect(grouped.get("muse-audio")?.every((item) => item.category && museAudioCategoryLabels[item.category])).toBe(true);
         expect(grouped.get("chatgpt-prompts")?.length).toBeGreaterThan(0);
         expect(grouped.get("original")?.some((item) => item.sourceId === "muse-audio")).toBe(false);
+    });
+
+    test("exposes every Muse Audio template as an executable audio-node preset", () => {
+        expect(CANVAS_AUDIO_PRESETS).toHaveLength(museAudioInspirations.length);
+        expect(new Set(CANVAS_AUDIO_PRESETS.map((preset) => preset.id))).toEqual(new Set(museAudioInspirations.map((item) => item.id)));
+        expect(new Set(Object.keys(museAudioPresetConfigs))).toEqual(new Set(museAudioInspirations.map((item) => item.id)));
+        expect(canvasPromptPresetsForMode("audio")).toEqual(expect.arrayContaining(CANVAS_AUDIO_PRESETS));
+
+        for (const preset of CANVAS_AUDIO_PRESETS) {
+            const source = museAudioInspirations.find((item) => item.id === preset.id)!;
+            const header = source.prompt.split("\n")[1] || "";
+            const params = Object.fromEntries(
+                header.split("；").map((entry) => {
+                    const separator = entry.indexOf("=");
+                    return [entry.slice(0, separator), entry.slice(separator + 1)];
+                }),
+            );
+            const config = preset.audioConfig!;
+            expect(preset.modes).toEqual(["audio"]);
+            expect(preset.audioConfig).toBe(museAudioPresetConfigs[preset.id]);
+            expect(config.audioFormat).toBe("mp3");
+            expect(config.audioMuseMode).toBe(params.mode);
+            expect(config.audioMuseDuration).toBe(params.duration);
+            expect(config.audioMuseTone).toBe(params.tone || "");
+            expect(config.audioLanguage).toBe(params.language || "");
+            expect(config.audioSpeed).toBe(params.speed || "1");
+            expect(config.audioMuseBackground).toBe(params.background || "");
+            expect(config.audioInstructions).toBe(params.instructions || "");
+            expect(config.audioMuseTimeout).toBe(params.timeout);
+            expect(config.audioVoice).toBe(header.includes("（zh-snug-balcony）") ? "zh-snug-balcony" : "");
+        }
     });
 });

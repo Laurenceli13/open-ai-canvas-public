@@ -56,6 +56,7 @@ export function CanvasConfigComposer({ nodeId, canvasId, value, inputs, skillRef
         const position = caret.current || { start: prompt.length, end: prompt.length };
         const next = insertComposerPreset(prompt, position.start, position.end, preset.prompt);
         if (updatePrompt(next.text) === false) return;
+        if (preset.audioConfig) onMetadataChange?.(preset.audioConfig);
         setPresetsOpen(false);
         requestAnimationFrame(() => {
             const editor = container.current?.querySelector<HTMLElement>("[contenteditable='true'],textarea");

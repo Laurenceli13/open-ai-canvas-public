@@ -116,7 +116,7 @@ export const inspirationSources: Record<InspirationSourceId, InspirationSourceIn
         name: "apimodels/muse-video-prompts",
         repository: "https://github.com/apimodels/muse-video-prompts",
         license: "CC BY 4.0",
-        notice: "205 条来自 X 的真实 Muse Video 提示词，按仓库 CC BY 4.0 许可署名使用，并保留原作者、原帖和成片地址；再分发时请同时核对原帖素材权利。没有原始封面的条目使用来源仓库预览图，不代表实际生成结果。",
+        notice: "205 条来自 X 的真实 Muse Video 提示词，按仓库 CC BY 4.0 许可署名使用，并保留原作者、原帖和成片地址；再分发时请同时核对原帖素材权利。上游没有提供原始封面的条目显示「暂无效果预览」，不代表实际生成结果。",
     },
     museaigen: {
         label: "MuseAIGen · MIT",

@@ -321,3 +321,179 @@ English:
 声音指令：中距离、清晰咬字、适度空间感；不要背景音乐、不要夸张情绪、不要额外开场白。`,
     },
 ];
+
+export type MuseAudioPresetConfig = {
+    audioFormat: "mp3";
+    audioVoice: string;
+    audioLanguage: string;
+    audioSpeed: string;
+    audioInstructions: string;
+    audioMuseMode: "voice" | "music" | "mix" | "auto";
+    audioMuseDuration: string;
+    audioMuseTone: string;
+    audioMuseStyle: string;
+    audioMuseEmotion: string;
+    audioMuseBackground: string;
+    audioMuseMusic: string;
+    audioMuseSound: string;
+    audioMuseTimeout: string;
+};
+
+const defaultMuseAudioPreset: MuseAudioPresetConfig = {
+    audioFormat: "mp3",
+    audioVoice: "",
+    audioLanguage: "",
+    audioSpeed: "1",
+    audioInstructions: "",
+    audioMuseMode: "voice",
+    audioMuseDuration: "30",
+    audioMuseTone: "",
+    audioMuseStyle: "",
+    audioMuseEmotion: "",
+    audioMuseBackground: "",
+    audioMuseMusic: "",
+    audioMuseSound: "",
+    audioMuseTimeout: "300",
+};
+
+function museAudioPreset(overrides: Partial<MuseAudioPresetConfig>): MuseAudioPresetConfig {
+    return { ...defaultMuseAudioPreset, ...overrides };
+}
+
+/** 模板选择的是一组可执行参数，而不是只把参数说明写进提示词正文。 */
+export const museAudioPresetConfigs: Record<string, MuseAudioPresetConfig> = {
+    "muse-audio:warm-narration": museAudioPreset({
+        audioMuseMode: "voice",
+        audioMuseDuration: "30",
+        audioMuseTone: "Warm",
+        audioLanguage: "zh-CN",
+        audioVoice: "zh-snug-balcony",
+        audioSpeed: "1.0",
+        audioMuseBackground: "无音乐",
+        audioInstructions: "温暖自然、近距离、句间保留呼吸",
+    }),
+    "muse-audio:documentary-narration": museAudioPreset({
+        audioMuseMode: "voice",
+        audioMuseDuration: "60",
+        audioMuseTone: "Composed",
+        audioLanguage: "zh-CN",
+        audioSpeed: "0.95",
+        audioMuseBackground: "无音乐",
+        audioInstructions: "语速略慢、句尾下沉、保持克制",
+    }),
+    "muse-audio:suspense-whisper": museAudioPreset({
+        audioMuseMode: "voice",
+        audioMuseDuration: "30",
+        audioMuseTone: "Dark",
+        audioLanguage: "zh-CN",
+        audioSpeed: "0.9",
+        audioMuseBackground: "轻微低频环境声",
+        audioInstructions: "近距离低语、清晰但不过分气声",
+    }),
+    "muse-audio:single-line-dialogue": museAudioPreset({
+        audioMuseMode: "voice",
+        audioMuseDuration: "15",
+        audioMuseTone: "按角色设定",
+        audioLanguage: "zh-CN",
+        audioSpeed: "1.0",
+        audioMuseBackground: "无音乐",
+        audioInstructions: "保留角色语气、呼吸和句尾处理",
+    }),
+    "muse-audio:brand-commercial": museAudioPreset({
+        audioMuseMode: "voice",
+        audioMuseDuration: "30",
+        audioMuseTone: "Friendly",
+        audioLanguage: "zh-CN",
+        audioSpeed: "1.05",
+        audioMuseBackground: "无音乐",
+        audioInstructions: "产品名称和核心卖点各强调一次，不要夸张促销腔",
+    }),
+    "muse-audio:bedtime-story": museAudioPreset({
+        audioMuseMode: "voice",
+        audioMuseDuration: "60",
+        audioMuseTone: "Gentle",
+        audioLanguage: "zh-CN",
+        audioSpeed: "0.85",
+        audioMuseBackground: "极轻环境底噪",
+        audioInstructions: "句尾自然落下，不要突然提高音量",
+    }),
+    "muse-audio:english-narration": museAudioPreset({
+        audioMuseMode: "voice",
+        audioMuseDuration: "30",
+        audioMuseTone: "Warm",
+        audioLanguage: "en-US",
+        audioSpeed: "1.0",
+        audioMuseBackground: "无音乐",
+        audioInstructions: "自然呼吸、放松辅音、不要播音腔",
+    }),
+    "muse-audio:upbeat-ad-score": museAudioPreset({
+        audioMuseMode: "music",
+        audioMuseDuration: "30",
+        audioMuseTone: "Cheerful",
+        audioMuseBackground: "纯器乐",
+        audioInstructions: "前四秒建立明亮能量，中段保持通透，结尾干净收束",
+    }),
+    "muse-audio:suspense-drama-score": museAudioPreset({
+        audioMuseMode: "music",
+        audioMuseDuration: "45",
+        audioMuseTone: "Dark",
+        audioMuseBackground: "纯器乐",
+        audioInstructions: "由稀疏逐步增加张力，结尾回到未解决的低音",
+    }),
+    "muse-audio:warm-piano": museAudioPreset({
+        audioMuseMode: "music",
+        audioMuseDuration: "60",
+        audioMuseTone: "Gentle",
+        audioMuseBackground: "纯器乐",
+        audioInstructions: "慢速乐句之间保留呼吸，中段略微明亮后回到安静收尾",
+    }),
+    "muse-audio:rain-night-ambience": museAudioPreset({
+        audioMuseMode: "music",
+        audioMuseDuration: "60",
+        audioMuseTone: "Calm",
+        audioMuseBackground: "环境音乐",
+        audioInstructions: "持续稳定、不抢对白、无突然雷声或鼓点",
+    }),
+    "muse-audio:narration-with-score": museAudioPreset({
+        audioMuseMode: "mix",
+        audioMuseDuration: "45",
+        audioMuseTone: "Warm",
+        audioLanguage: "zh-CN",
+        audioVoice: "zh-snug-balcony",
+        audioSpeed: "1.0",
+        audioMuseBackground: "轻钢琴与空气感弦乐",
+        audioInstructions: "旁白清晰，音乐始终压低",
+    }),
+    "muse-audio:product-voice-mix": museAudioPreset({
+        audioMuseMode: "mix",
+        audioMuseDuration: "30",
+        audioMuseTone: "Friendly",
+        audioLanguage: "zh-CN",
+        audioSpeed: "1.05",
+        audioMuseBackground: "轻快原声吉他与柔和打击乐",
+        audioInstructions: "口播优先，音乐不抢字",
+    }),
+    "muse-audio:story-ambience-mix": museAudioPreset({
+        audioMuseMode: "mix",
+        audioMuseDuration: "60",
+        audioMuseTone: "Gentle",
+        audioLanguage: "zh-CN",
+        audioSpeed: "0.9",
+        audioMuseBackground: "雨声、远处城市底噪、极轻氛围音乐",
+        audioInstructions: "保留停顿和环境呼吸",
+    }),
+    "muse-audio:auto-natural-language": museAudioPreset({
+        audioMuseMode: "auto",
+        audioMuseDuration: "30",
+        audioInstructions: "只生成需求中明确要求的人声、歌词或音效",
+    }),
+    "muse-audio:multilingual-announcement": museAudioPreset({
+        audioMuseMode: "voice",
+        audioMuseDuration: "30",
+        audioMuseTone: "Friendly",
+        audioLanguage: "zh-CN + en-US",
+        audioSpeed: "1.0",
+        audioMuseBackground: "无音乐",
+        audioInstructions: "中英之间留出约0.8秒停顿，不要新闻腔",
+    }),
+};
