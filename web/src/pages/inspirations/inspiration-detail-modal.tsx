@@ -153,7 +153,7 @@ export function InspirationDetailModal({
     );
 }
 
-export function InspirationCover({ image, defer = false }: { image: string; defer?: boolean }) {
+export function InspirationCover({ image, defer = false, onError }: { image: string; defer?: boolean; onError?: () => void }) {
     const imgRef = useRef<HTMLImageElement>(null);
     const [nearViewport, setNearViewport] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -179,7 +179,22 @@ export function InspirationCover({ image, defer = false }: { image: string; defe
     }, [shouldLoad]);
 
     if (!source) return <MediaPlaceholder label="暂无效果预览" />;
-    return failed ? <MediaPlaceholder failed /> : <img ref={imgRef} src={shouldLoad ? source : undefined} alt="" loading={defer ? "lazy" : "eager"} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+    return failed ? (
+        <MediaPlaceholder failed />
+    ) : (
+        <img
+            ref={imgRef}
+            src={shouldLoad ? source : undefined}
+            alt=""
+            loading={defer ? "lazy" : "eager"}
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => {
+                setFailed(true);
+                onError?.();
+            }}
+        />
+    );
 }
 
 function PromptSection({ label, text, onCopy }: { label: string; text: string; onCopy: (text: string, label: string) => void }) {

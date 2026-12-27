@@ -54,9 +54,10 @@ export function isFreshInspiration(item: CreationInspiration, now: number): bool
     return added > 0 && now - added < FRESH_WINDOW_MS;
 }
 
-/** 默认推荐优先展示能直接看到效果图的条目，空封面仅在后置分组中轮换。 */
-export function hasInspirationPreview(item: CreationInspiration): boolean {
-    return typeof item.image === "string" && item.image.trim().length > 0;
+/** 默认推荐优先展示能直接看到效果图的条目，空封面或已确认加载失败的封面仅在后置分组中轮换。 */
+export function hasInspirationPreview(item: CreationInspiration, unavailablePreviewIds?: ReadonlySet<string>): boolean {
+    const unavailable = unavailablePreviewIds && typeof unavailablePreviewIds.has === "function" ? unavailablePreviewIds : undefined;
+    return typeof item.image === "string" && item.image.trim().length > 0 && !unavailable?.has(catalogIdOf(item));
 }
 
 /** 最新上架：按收录时间倒序，同一批按上游发布时间倒序；没有收录时间的内置条目排在后面，按当天顺序。 */
@@ -76,10 +77,10 @@ function withFreshPins(daily: CreationInspiration[], dayKey: string, now: number
     return [...pinned, ...daily.filter((item) => !pinnedSet.has(item))];
 }
 
-/** 每日推荐：有预览图的条目优先，组内 7 天内的上新最多 12 条放在最前，其余按当天顺序轮换。 */
-export function orderInspirationsForToday(items: CreationInspiration[], dayKey: string, now: number): CreationInspiration[] {
+/** 每日推荐：有可用预览图的条目优先，组内 7 天内的上新最多 12 条放在最前，其余按当天顺序轮换。 */
+export function orderInspirationsForToday(items: CreationInspiration[], dayKey: string, now: number, unavailablePreviewIds?: ReadonlySet<string>): CreationInspiration[] {
     const daily = orderInspirationsByDay(items, dayKey);
-    const withPreview = daily.filter(hasInspirationPreview);
-    const withoutPreview = daily.filter((item) => !hasInspirationPreview(item));
+    const withPreview = daily.filter((item) => hasInspirationPreview(item, unavailablePreviewIds));
+    const withoutPreview = daily.filter((item) => !hasInspirationPreview(item, unavailablePreviewIds));
     return [...withFreshPins(withPreview, dayKey, now), ...withFreshPins(withoutPreview, dayKey, now)];
 }

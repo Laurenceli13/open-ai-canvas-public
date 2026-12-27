@@ -101,3 +101,32 @@ test("card covers load on approach, while a detail cover and browsers without ob
         }
     }
 });
+
+test("a failed cover notifies the ordering layer and shows the unavailable state", async () => {
+    const dom = new Window({ url: "https://fixture.example" });
+    const host = dom.document.createElement("div");
+    dom.document.body.append(host);
+    const globals = { window: dom, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true };
+    const originals = new Map(Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+    for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { configurable: true, value });
+    const root = createRoot(host as unknown as HTMLElement);
+    let failures = 0;
+    try {
+        await act(async () => root.render(<InspirationCover image="https://fixture.example/broken.jpg" onError={() => (failures += 1)} />));
+        const image = host.querySelector("img")!;
+        await act(async () => image.dispatchEvent(new dom.Event("error")));
+        expect(failures).toBe(1);
+        expect(host.textContent).toContain("封面暂不可用");
+    } finally {
+        try {
+            await act(async () => root.unmount());
+        } finally {
+            for (const name of Object.keys(globals)) {
+                const original = originals.get(name);
+                if (original) Object.defineProperty(globalThis, name, original);
+                else Reflect.deleteProperty(globalThis, name);
+            }
+            await dom.happyDOM.abort();
+        }
+    }
+});

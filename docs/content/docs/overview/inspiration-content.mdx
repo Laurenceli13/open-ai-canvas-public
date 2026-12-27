@@ -9,7 +9,7 @@ description: 自部署升级、单独更新灵感目录与维护者发布步骤
 
 首包收录 1,319 条外部案例和 355 张本地封面。其余封面沿用作者提供的远程地址，浏览器显示这些封面时需要联网。后台原有的「灵感上新」开关仍控制定时同步，关闭上新时仍能浏览本地内容包。
 
-灵感大厅默认推荐优先展示带有效预览图的条目，空封面条目统一后置；默认前 3 页保持全部为有预览内容，组内继续按每日推荐与上新规则轮换。
+灵感大厅默认推荐优先展示带有效预览图的条目，空封面和浏览器实际加载失败的封面统一后置；默认前 3 页会优先加载预览并自动补位，稳定后只保留能正常显示效果图的卡片，组内继续按每日推荐与上新规则轮换。
 
 「灵感上新」同步还接入原画布沿用的公开提示词库：`gpt-image-2-prompts`、`awesome-gpt-image`、`awesome-gpt4o-image-prompts`、`xianyu-awesome-gptimage2`、`davidwu-gpt-image2-prompts`、`banana-prompt-quicker`、`freestylefly-gpt-image-2`、`muse-video-prompts` 与 `museaigen`。每个来源在灵感大厅中作为一级筛选，上游分类作为二级筛选；条目保留原文、作者署名、原帖或详情页链接。Muse 两个来源分别声明 CC BY 4.0 与 MIT 许可证：`muse-video-prompts` 收录 205 条 X 实战案例，`museaigen` 收录 132 条 Muse Image / Muse Video 案例。上游未提供 `poster_url` 的 Muse Video 条目显示「暂无效果预览」，不再用来源仓库分享图冒充效果图。
 
