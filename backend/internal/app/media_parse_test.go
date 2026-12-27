@@ -188,7 +188,6 @@ func TestMediaParseNormalizesEndpointAndHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-
 func TestMediaParseUpstreamFailure(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	var redirected atomic.Bool

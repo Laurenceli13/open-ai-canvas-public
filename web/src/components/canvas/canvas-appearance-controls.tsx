@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useContext, useEffect, useId, useState } from "react";
+import { CanvasInteractionContext } from "./canvas-interaction-preferences";
 import { Button, ColorPicker, Input, Segmented, Slider } from "antd";
 import { ChevronDown, CircleDot, Grid2x2, Moon, Paintbrush, RotateCcw, Square, Sun } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -34,6 +35,7 @@ export function CanvasAppearanceControls({
     onBackgroundModeChange: (mode: CanvasBackgroundMode) => void;
 }) {
     const { t } = useTranslation();
+    const interaction = useContext(CanvasInteractionContext);
     const [draft, setDraft] = useState(appearance);
     const [customExpanded, setCustomExpanded] = useState(false);
     const [colorsExpanded, setColorsExpanded] = useState(false);
@@ -214,6 +216,46 @@ export function CanvasAppearanceControls({
                     {t("canvasA.appearance.defaultNote")}
                 </p>
             </div>
+            {interaction && (
+                <div className="space-y-2 border-t pt-2" style={{ borderColor: theme.toolbar.border }}>
+                    <p className="m-0" style={{ color: theme.node.muted }}>
+                        {t("canvasA.appearance.localPreferences")}
+                    </p>
+                    {backgroundMode === "dots" && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span>{t("canvasA.appearance.dotSpacing")}</span>
+                            <Segmented<typeof interaction.dotSpacing>
+                                block
+                                className="min-w-0 flex-auto"
+                                size="small"
+                                aria-label={t("canvasA.appearance.dotSpacing")}
+                                value={interaction.dotSpacing}
+                                onChange={(dotSpacing) => interaction.update({ dotSpacing })}
+                                options={[
+                                    { value: "adaptive", label: t("canvasA.appearance.adaptive") },
+                                    { value: "sparse", label: t("canvasA.appearance.sparse") },
+                                ]}
+                            />
+                        </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span>{t("canvasA.appearance.wheelZoom")}</span>
+                        <Segmented<typeof interaction.zoomProfile>
+                            block
+                            className="min-w-0 flex-auto"
+                            size="small"
+                            aria-label={t("canvasA.appearance.wheelZoom")}
+                            value={interaction.zoomProfile}
+                            onChange={(zoomProfile) => interaction.update({ zoomProfile })}
+                            options={[
+                                { value: "auto", label: t("canvasA.appearance.autoZoom") },
+                                { value: "standard", label: t("canvasA.appearance.standardZoom") },
+                                { value: "sensitive", label: t("canvasA.appearance.sensitiveZoom") },
+                            ]}
+                        />
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

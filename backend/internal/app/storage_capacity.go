@@ -83,18 +83,22 @@ func validUserStorageLimit(bytes int64) error {
 	return nil
 }
 
-// storedFileLimit 是所有账号文件容量判断的唯一入口。
 func (s *Service) storedFileLimit(userID string, policy RuntimePolicySetting) (int64, error) {
+	return storedFileLimit(s.repo, userID, policy)
+}
+
+// storedFileLimit 统一计算基础容量和当前事务可见的扩容额度。
+func storedFileLimit(repo *repository.Repository, userID string, policy RuntimePolicySetting) (int64, error) {
 	if !policy.Resource.StorageLimitEnabled {
 		return 0, nil
 	}
 	base := gigabytes(policy.Resource.StoredFileGB)
-	purchased, _, err := s.repo.UserStorageGrantSummary(userID, time.Now())
+	purchased, _, err := repo.UserStorageGrantSummary(userID, time.Now())
 	if err != nil {
 		return 0, err
 	}
 	limit := capStoredFileLimit(base + purchased)
-	state, err := s.repo.UserStorageState(userID)
+	state, err := repo.UserStorageState(userID)
 	if err != nil {
 		return 0, err
 	}

@@ -301,14 +301,9 @@ export async function buildGenerationTaskNodeResult(node: CanvasNodeData, task: 
         if (!result.video?.storageKey && !result.video?.dataUrl) throw new Error("后端任务没有返回视频");
         const video = result.video.storageKey ? await resolveGeneratedStoredVideo({ ...result.video, storageKey: result.video.storageKey }) : await storeGeneratedVideo({ url: result.video.dataUrl, mimeType: result.video.mimeType || "video/mp4" });
         const completion = videoDraftCompletionMetadata(node, task);
-        const videoSize = fitNodeSize(video.width || node.width || VIDEO_NODE_MAX_SIZE.width, video.height || node.height || VIDEO_NODE_MAX_SIZE.height, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height);
-        const geometry = node.metadata?.locked
-            ? {}
-            : {
-                  width: videoSize.width,
-                  height: videoSize.height,
-                  position: { x: node.position.x + node.width / 2 - videoSize.width / 2, y: node.position.y + node.height / 2 - videoSize.height / 2 },
-              };
+        // 生成回填保持占位框已有尺寸与位置，不按成片比例重算；仅尺寸异常时兜底。
+        const videoSize = preserveImageNodeSize(node, fitNodeSize(video.width || node.width || VIDEO_NODE_MAX_SIZE.width, video.height || node.height || VIDEO_NODE_MAX_SIZE.height, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height));
+        const geometry = { width: videoSize.width, height: videoSize.height };
         return {
             ...node,
             type: CanvasNodeType.Video,

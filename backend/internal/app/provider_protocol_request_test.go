@@ -146,7 +146,6 @@ func TestProtocolRequestFromInputMapsMuseAudioFields(t *testing.T) {
 		t.Fatalf("fallback mode = %#v, want auto", fallback.Extra["audioMuseMode"])
 	}
 }
-
 func TestGeminiImageInteractionsUsesChannelCapability(t *testing.T) {
 	allowLoopbackProviderTest(t)
 	const alias = "gateway/image-alias"

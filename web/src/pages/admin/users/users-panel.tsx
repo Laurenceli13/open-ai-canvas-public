@@ -1,12 +1,13 @@
-import { App, Button, Dropdown, Input } from "antd";
+import { App, Button, Dropdown } from "antd";
 import { Checkbox } from "@/pages/admin/ui/controls";
 import { Ban, Crown, Search, Settings2, UserPlus } from "lucide-react";
-import { Link } from "react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router";
 
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { bulkDisableAdminUsers, deleteAdminUser, listAdminUsers, updateAdminUser, type AdminUser, type LocalUser } from "@/services/api/auth";
+import { type LocalUser } from "@/services/api/auth";
+import { bulkDisableAdminUsers, deleteAdminUser, listAdminUsers, updateAdminUser, type AdminUser } from "@/services/api/admin-users";
 import { listAdminUserGroups, type UserGroup } from "@/services/api/user-groups";
 import { useUserStore } from "@/stores/use-user-store";
 import { AdminBatchBar, AdminDataTable, AdminTableEmpty } from "../components/admin-ui";
@@ -23,7 +24,7 @@ import { AdminSearchInput } from "../components/admin-search-input";
 const columnStorageKey = "admin-users-visible-columns-v2";
 const allColumnKeys = userColumnOptions.map((item) => item.key);
 
-export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: LocalUser) => void }) {
+export default function UsersPanel({ onUserChanged, createOpen, onCreateOpenChange, refreshToken = 0 }: { onUserChanged?: (user: LocalUser) => void; createOpen?: boolean; onCreateOpenChange?: (open: boolean) => void; refreshToken?: number }) {
     const actor = useUserStore((state) => state.user);
     const { message, modal } = App.useApp();
     const { state, update } = useTableUrlState();
@@ -36,7 +37,16 @@ export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: L
     const [detailUserId, setDetailUserId] = useState<string | null>(null);
     const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
     const [adjustingUser, setAdjustingUser] = useState<AdminUser | null>(null);
-    const [createUserOpen, setCreateUserOpen] = useState(false);
+    const [internalCreateOpen, setInternalCreateOpen] = useState(false);
+    const createUserOpen = createOpen ?? internalCreateOpen;
+    const setCreateUserOpen = useCallback(
+        (open: boolean) => {
+            if (open) setEditingUser(null);
+            setInternalCreateOpen(open);
+            onCreateOpenChange?.(open);
+        },
+        [onCreateOpenChange],
+    );
     const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
     const [bulkDisabling, setBulkDisabling] = useState(false);
     const [groups, setGroups] = useState<UserGroup[]>([]);
@@ -96,7 +106,7 @@ export default function UsersPanel({ onUserChanged }: { onUserChanged?: (user: L
             .finally(() => {
                 if (sequence === requestSequence.current) setLoading(false);
             });
-    }, [debouncedFilter, message, retry, state.group, state.page, state.pageSize, state.role, state.status, update]);
+    }, [debouncedFilter, message, refreshToken, retry, state.group, state.page, state.pageSize, state.role, state.status, update]);
 
     const replaceUser = useCallback(
         (nextUser: LocalUser) => {

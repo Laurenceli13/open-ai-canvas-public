@@ -51,10 +51,11 @@ type OptionConstraint struct {
 }
 
 type ModelRequestIntent struct {
-	Capability string         `json:"capability"`
-	Operation  string         `json:"operation,omitempty"`
-	Inputs     map[string]int `json:"inputs,omitempty"`
-	Options    map[string]any `json:"options,omitempty"`
+	voiceProfileID string
+	Capability     string         `json:"capability"`
+	Operation      string         `json:"operation,omitempty"`
+	Inputs         map[string]int `json:"inputs,omitempty"`
+	Options        map[string]any `json:"options,omitempty"`
 	// AudioCharacters 是官方 TTS 按字符计费的输入正文 Unicode 字符数。
 	// 真实任务由服务端从 prompt 重新计算；报价请求可显式提供。
 	AudioCharacters int64 `json:"audioCharacters,omitempty"`
@@ -134,6 +135,13 @@ func ModelRequestIntentFromTaskInput(input map[string]any, taskType string, oper
 					intent.Options[canonical] = normalizeModelRequestOption(canonical, value)
 				}
 			}
+		}
+	}
+	if capability == "audio" {
+		config, _ := input["config"].(map[string]any)
+		intent.voiceProfileID = voiceReference(config)
+		if intent.voiceProfileID != "" {
+			delete(intent.Options, "audioVoice")
 		}
 	}
 	return intent

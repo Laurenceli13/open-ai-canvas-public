@@ -63,7 +63,8 @@ func (contract SystemProxyContract) DeclaredGetPaths() []string {
 
 func (contract SystemProxyContract) declaredPaths(wantMethod string) []string {
 	metadata := contract.metadata
-	if metadata.Execution != "declarative" {
+	// 托管音色必须经过任务入口的归属校验，原始代理正文不能直接指定私有 ID。
+	if metadata.Execution != "declarative" || metadata.Voices != nil {
 		return nil
 	}
 	operations := []string{metadata.Create, metadata.Agent}
