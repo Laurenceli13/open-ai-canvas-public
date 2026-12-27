@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import type { CreationInspiration } from "../src/lib/inspirations/catalog";
+import { inspirationCategorySearchText, type CreationInspiration } from "../src/lib/inspirations/catalog";
 import { hasInspirationPreview, orderInspirationsForToday } from "../src/lib/inspirations/daily-order";
 
 function inspiration(index: number, image: string, addedAt?: string): CreationInspiration {
@@ -59,4 +59,15 @@ test("the inspiration hall marks failed covers and eagerly loads the first three
     expect(source).toContain('const previewPriorityActive = sort === "daily" && view !== "hidden" && currentPage <= 3');
     expect(source).toContain("deferCover={!previewPriorityActive}");
     expect(source).toContain("onCoverError={previewPriorityActive ? () => markCoverUnavailable(id) : undefined}");
+});
+
+test("category search matches Muse source aliases as well as the visible category label", () => {
+    const searchText = inspirationCategorySearchText("selfie-vlog-video", "自拍Vlog", ["museaigen"]);
+    expect(searchText).toContain("自拍Vlog");
+    expect(searchText.toLowerCase()).toContain("muse");
+    expect(searchText).toContain("museaigen");
+
+    const source = readFileSync(new URL("../src/pages/inspirations/index.tsx", import.meta.url), "utf8");
+    expect(source).toContain('optionFilterProp="searchText"');
+    expect(source).toContain("inspirationCategorySearchText(value, label, sources)");
 });

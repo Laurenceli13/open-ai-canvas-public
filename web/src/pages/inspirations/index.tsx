@@ -9,7 +9,7 @@ import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Select } from "@/components/ui/base/select";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { catalogIdOf, inspirationSourceOf, inspirationSources, type CreationInspiration, type InspirationSourceId } from "@/lib/inspirations/catalog";
+import { catalogIdOf, inspirationCategorySearchText, inspirationSourceOf, inspirationSources, type CreationInspiration, type InspirationSourceId } from "@/lib/inspirations/catalog";
 import { isFreshInspiration, localDayKey, orderInspirationsByLatest, orderInspirationsForToday } from "@/lib/inspirations/daily-order";
 import { isCustomInspiration, resolveInspirations } from "@/lib/inspirations/resolve";
 import { loadInspirationCatalog, type InspirationCatalog } from "@/services/inspiration-catalog";
@@ -23,8 +23,8 @@ type SourceFilter = "all" | InspirationSourceId;
 type ViewFilter = "all" | "favorites" | "hidden";
 type ModeFilter = "all" | CreationInspiration["mode"];
 type SortKey = "daily" | "latest" | "title";
-/** 分类标签比编辑器里的选项多一个条目数，用于在标签上显示数量。 */
-type CategoryChoice = InspirationCategoryChoice & { count: number };
+/** 分类标签比编辑器里的选项多一个条目数和搜索别名，用于在标签上显示数量并支持按来源名搜索。 */
+type CategoryChoice = InspirationCategoryChoice & { count: number; searchText: string };
 
 /** 来源筛选的顺序。必须覆盖 inspirationSources 里全部有内容的来源，漏掉就会有条目筛不到。 */
 const SOURCE_ORDER: InspirationSourceId[] = [
@@ -204,15 +204,20 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
 
     /** 分类跟随当前来源，并纳入自建和改写后的条目。 */
     const categoryChoices = useMemo<CategoryChoice[]>(() => {
-        const merged = new Map<string, { label: string; count: number }>();
+        const merged = new Map<string, { label: string; count: number; sources: Set<InspirationSourceId> }>();
         for (const item of [...resolved, ...hiddenItems]) {
             if (source !== "all" && (item.sourceId ?? "original") !== source) continue;
             const value = item.category?.trim();
             if (!value) continue;
             const current = merged.get(value);
-            merged.set(value, { label: current?.label ?? categoryLabel(item), count: (current?.count ?? 0) + 1 });
+            const sourceId = item.sourceId ?? "original";
+            const sources = new Set(current?.sources ?? []);
+            sources.add(sourceId);
+            merged.set(value, { label: current?.label ?? categoryLabel(item), count: (current?.count ?? 0) + 1, sources });
         }
-        return [...merged.entries()].sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label, "zh-Hans-CN")).map(([value, { label, count }]) => ({ value, label, count }));
+        return [...merged.entries()]
+            .sort((left, right) => right[1].count - left[1].count || left[1].label.localeCompare(right[1].label, "zh-Hans-CN"))
+            .map(([value, { label, count, sources }]) => ({ value, label, count, searchText: inspirationCategorySearchText(value, label, sources) }));
     }, [categoryLabel, hiddenItems, resolved, source]);
 
     const sourceCounts = useMemo(() => {
@@ -471,8 +476,8 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
                         <span>分类</span>
                         <Select
                             showSearch
-                            optionFilterProp="label"
-                            options={[{ label: "全部分类", value: "all" }, ...categoryChoices.map((choice) => ({ value: choice.value, label: `${choice.label} (${choice.count})` }))]}
+                            optionFilterProp="searchText"
+                            options={[{ label: "全部分类", value: "all", searchText: "全部分类 all" }, ...categoryChoices.map((choice) => ({ value: choice.value, label: `${choice.label} (${choice.count})`, searchText: choice.searchText }))]}
                             value={category}
                             onChange={setCategory}
                             ariaLabel="按分类筛选灵感"

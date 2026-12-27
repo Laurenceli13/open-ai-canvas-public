@@ -137,6 +137,11 @@ export function inspirationSourceOf(item: CreationInspiration): InspirationSourc
     return inspirationSources[item.sourceId ?? "original"];
 }
 
+export function inspirationCategorySearchText(category: string, label: string, sourceIds: Iterable<InspirationSourceId>): string {
+    const sourceText = [...new Set(sourceIds)].flatMap((sourceId) => [sourceId, inspirationSources[sourceId]?.name, inspirationSources[sourceId]?.label]).filter(Boolean);
+    return [category, label, ...sourceText].join(" ");
+}
+
 /**
  * 灵感条目。
  * 外部来源的 id 是 "<来源>:<上游标识>"，本项目原创没有 id，由 catalogIdOf 按来源加标题兜底，
