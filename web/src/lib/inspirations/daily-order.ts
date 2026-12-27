@@ -54,6 +54,11 @@ export function isFreshInspiration(item: CreationInspiration, now: number): bool
     return added > 0 && now - added < FRESH_WINDOW_MS;
 }
 
+/** 默认推荐优先展示能直接看到效果图的条目，空封面仅在后置分组中轮换。 */
+export function hasInspirationPreview(item: CreationInspiration): boolean {
+    return typeof item.image === "string" && item.image.trim().length > 0;
+}
+
 /** 最新上架：按收录时间倒序，同一批按上游发布时间倒序；没有收录时间的内置条目排在后面，按当天顺序。 */
 export function orderInspirationsByLatest(items: CreationInspiration[], dayKey: string): CreationInspiration[] {
     const daily = orderInspirationsByDay(items, dayKey);
@@ -61,9 +66,7 @@ export function orderInspirationsByLatest(items: CreationInspiration[], dayKey: 
     return daily.sort((left, right) => timeOf(right.addedAt) - timeOf(left.addedAt) || timeOf(right.publishedAt) - timeOf(left.publishedAt) || rank.get(left)! - rank.get(right)!);
 }
 
-/** 每日推荐：7 天内的上新最多 12 条放在最前（最新的优先），其余按当天顺序轮换。 */
-export function orderInspirationsForToday(items: CreationInspiration[], dayKey: string, now: number): CreationInspiration[] {
-    const daily = orderInspirationsByDay(items, dayKey);
+function withFreshPins(daily: CreationInspiration[], dayKey: string, now: number): CreationInspiration[] {
     const pinned = orderInspirationsByLatest(
         daily.filter((item) => isFreshInspiration(item, now)),
         dayKey,
@@ -71,4 +74,12 @@ export function orderInspirationsForToday(items: CreationInspiration[], dayKey: 
     if (!pinned.length) return daily;
     const pinnedSet = new Set(pinned);
     return [...pinned, ...daily.filter((item) => !pinnedSet.has(item))];
+}
+
+/** 每日推荐：有预览图的条目优先，组内 7 天内的上新最多 12 条放在最前，其余按当天顺序轮换。 */
+export function orderInspirationsForToday(items: CreationInspiration[], dayKey: string, now: number): CreationInspiration[] {
+    const daily = orderInspirationsByDay(items, dayKey);
+    const withPreview = daily.filter(hasInspirationPreview);
+    const withoutPreview = daily.filter((item) => !hasInspirationPreview(item));
+    return [...withFreshPins(withPreview, dayKey, now), ...withFreshPins(withoutPreview, dayKey, now)];
 }
