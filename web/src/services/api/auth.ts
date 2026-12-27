@@ -548,10 +548,6 @@ export function getAuthSession() {
     return authSessionRequest;
 }
 
-export function getSystemChannels() {
-    return http.get<{ channels: ModelChannel[] }>("/channels/system");
-}
-
 export function getPublicHomeHallConfig() {
     return http.get<{ homeHallMode: FeatureAvailability["homeHallMode"]; inspirationSourcesVisible: boolean }>("/public/home-hall", { session: "public" });
 }
@@ -560,37 +556,8 @@ export function getFeatureAvailability() {
     return http.get<{ features: FeatureAvailability }>("/features");
 }
 
-export function getAdminFeatureAvailability() {
-    return http.get<{ features: FeatureAvailability }>("/admin/settings/features");
-}
-
-export function updateAdminFeatureAvailability(
-    features: Partial<
-        Pick<
-            FeatureAvailability,
-            | "welcomeEnabled"
-            | "shortDramaEnabled"
-            | "taskCenterEnabled"
-            | "creditsEnabled"
-            | "teamsEnabled"
-            | "customChannelsEnabled"
-            | "frontendModelsEnabled"
-            | "pluginCenterEnabled"
-            | "systemPluginsVisibleToUsers"
-            | "inspirationSourcesVisible"
-            | "imageWorkbenchEnabled"
-            | "videoWorkbenchEnabled"
-            | "ecommerceEnabled"
-            | "ecommerceVideoEnabled"
-            | "homeHallMode"
-        >
-    >,
-) {
-    return http.patch<{ features: FeatureAvailability }>("/admin/settings/features", features);
-}
-
 /** autoRegister：一体表单在账号不存在且允许注册时收到 reason=account_not_registered，而不是“密码不正确”。 */
-export async function login(input: { username: string; password: string; autoRegister?: boolean } & CaptchaProof) {
+export async function login(input: { username: string; password: string; acceptedTerms: boolean; autoRegister?: boolean } & CaptchaProof) {
     const result = await http.post<{ user: LocalUser }>("/auth/login", input, { session: "public" });
     // 登录会改变服务端会话身份，不能让登录前缓存的游客 session 污染后续恢复。
     invalidateAuthSessionCache();
@@ -633,7 +600,6 @@ export async function logout() {
     invalidateAuthSessionCache();
     return result;
 }
-
 export type AdminListParams = { keyword?: string; status?: string; role?: string; group?: string; page?: number; pageSize?: number };
 
 export function listAdminUsers(params: AdminListParams = {}) {

@@ -63,7 +63,6 @@ func TestMediaParseFormats(t *testing.T) {
 		t.Fatal("wrong platform")
 	}
 }
-
 func TestMediaParseLimitsUntrustedResultSize(t *testing.T) {
 	var response Response
 	response.Retcode = 200

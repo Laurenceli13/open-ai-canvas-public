@@ -20,12 +20,19 @@ function assistantMessage(text: string): CloudAgentChatMessage {
 }
 
 function renderMarkup(element: ReactElement) {
-    const previousWindow = globalThis.window;
-    if (!previousWindow) globalThis.window = new Window() as unknown as typeof globalThis.window;
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    if (!previousWindow?.value) {
+        Object.defineProperty(globalThis, "window", {
+            configurable: true,
+            writable: true,
+            value: new Window() as unknown as typeof globalThis.window,
+        });
+    }
     try {
         return renderToStaticMarkup(element);
     } finally {
-        if (!previousWindow) delete (globalThis as { window?: Window }).window;
+        if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+        else delete (globalThis as { window?: Window }).window;
     }
 }
 

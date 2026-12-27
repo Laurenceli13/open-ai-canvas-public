@@ -97,7 +97,7 @@ export function useCanvasBatchTable({ nodesRef, connectionsRef, assets, setNodes
             const table = nodesRef.current.find((item) => item.id === nodeId)?.metadata?.batchTable;
             if (!table) return;
             const columns = batchReferenceColumns(table);
-            if (columns.length >= MAX_BATCH_REFERENCE_COLUMNS) return message.info(translate("canvasPage.batchTable.maxReferenceColumns", { count: 10 }));
+            if (columns.length >= MAX_BATCH_REFERENCE_COLUMNS) return message.info(translate("canvasPage.batchTable.maxReferenceColumns", { count: MAX_BATCH_REFERENCE_COLUMNS }));
             const nextIndex = columns.length + 1;
             patchTable(nodeId, { referenceColumns: [...columns, { id: `reference-${nanoid()}`, label: translate("canvasPage.batchTable.referenceColumn", { index: nextIndex }) }] });
         },
@@ -144,7 +144,7 @@ export function useCanvasBatchTable({ nodesRef, connectionsRef, assets, setNodes
             const columns = batchInputColumns(node, connectionsRef.current).map((column) =>
                 column.filter((inputNodeId) => {
                     const input = nodeById.get(inputNodeId);
-                    return input?.type === CanvasNodeType.Image && Boolean(input.metadata?.content || input.metadata?.storageKey);
+                    return input?.type === CanvasNodeType.Image && Boolean(input?.metadata?.content || input?.metadata?.storageKey);
                 }),
             );
             if (!columns.some((column) => column.length)) {
@@ -155,7 +155,7 @@ export function useCanvasBatchTable({ nodesRef, connectionsRef, assets, setNodes
             const textColumns = batchTextInputColumns(node, connectionsRef.current).map((column) =>
                 column.filter((inputNodeId) => {
                     const input = nodeById.get(inputNodeId);
-                    return input?.type === CanvasNodeType.Text && Boolean(input.metadata?.content || input.metadata?.prompt);
+                    return input?.type === CanvasNodeType.Text && Boolean(input?.metadata?.content || input?.metadata?.prompt);
                 }),
             );
             const rowsWithText = rows.map((row, index) => ({

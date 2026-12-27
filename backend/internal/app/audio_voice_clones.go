@@ -408,7 +408,10 @@ func (s *Service) audioVoiceCloneBillingOrder(userID, taskID, idempotencyKey str
 	if err != nil {
 		return nil, err
 	}
-	selector := model.DecodeSKUSelector(order.PriceSelectorJSON)
+	selector, err := model.DecodeSKUSelector(order.PriceSelectorJSON)
+	if err != nil {
+		return nil, err
+	}
 	if selector["operation"] != "voice_clone" {
 		return nil, BadAuthRequest("当前音频模型未配置声音复刻价格，请联系管理员")
 	}

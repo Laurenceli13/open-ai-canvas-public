@@ -25,7 +25,7 @@ func TestTranscodeImageToJPEGSupportsWebP(t *testing.T) {
 
 func TestTranscodeImageToJPEGRejectsOversizedPixels(t *testing.T) {
 	var raw bytes.Buffer
-	if err := png.Encode(&raw, image.NewGray(image.Rect(0, 0, 4001, 4000))); err != nil {
+	if err := png.Encode(&raw, image.NewGray(image.Rect(0, 0, 5001, 5000))); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := transcodeImageToJPEG(&raw); err == nil {

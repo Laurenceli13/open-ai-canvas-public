@@ -24,7 +24,6 @@ func TestMediaParseDayBoundaryUsesShanghai(t *testing.T) {
 		t.Fatalf("UTC query boundary = %s", got)
 	}
 }
-
 func TestMediaParseAdmissionAndRollback(t *testing.T) {
 	repo := setupBillingPoolTestRepo(t)
 	if err := repo.db.AutoMigrate(&model.MediaParseLog{}); err != nil {

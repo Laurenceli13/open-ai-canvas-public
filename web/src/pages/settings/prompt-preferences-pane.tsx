@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { PromptCodeEditor } from "@/components/prompt/prompt-code-editor";
-import { listUserPromptPreferences, resetUserPromptCustomization, updateUserPromptCustomization, type UserPromptCustomization, type UserPromptPreference } from "@/services/api/auth";
+import { listUserPromptPreferences, resetUserPromptCustomization, updateUserPromptCustomization, type UserPromptCustomization, type UserPromptPreference } from "@/services/api/admin-prompts";
 
 type CustomizationMode = UserPromptCustomization["mode"];
 
