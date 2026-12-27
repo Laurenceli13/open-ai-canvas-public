@@ -71,3 +71,10 @@ test("category search matches Muse source aliases as well as the visible categor
     expect(source).toContain('optionFilterProp="searchText"');
     expect(source).toContain("inspirationCategorySearchText(value, label, sources)");
 });
+
+test("unified select search text and caret remain visible while filtering", () => {
+    const globals = readFileSync(new URL("../src/styles/globals.css", import.meta.url), "utf8");
+    expect(globals).toContain(".ant-select.app-unified-select .ant-select-input {");
+    expect(globals).toContain("color: var(--user-ink, var(--foreground)) !important;");
+    expect(globals).toContain("caret-color: currentColor !important;");
+});

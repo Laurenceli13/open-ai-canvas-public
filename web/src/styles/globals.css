@@ -28291,6 +28291,11 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap {
     outline-offset: 0;
 }
 
+.ant-select.app-unified-select .ant-select-input {
+    color: var(--user-ink, var(--foreground)) !important;
+    caret-color: currentColor !important;
+}
+
 .ant-select.app-unified-select .ant-select-input:focus {
     outline: 0 !important;
     box-shadow: none !important;
