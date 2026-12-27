@@ -1684,7 +1684,6 @@ export default function CreatePage() {
             openAuth({ preferDialog: true });
             return;
         }
-        trackSiteTrafficAction("new_canvas");
         const title = `Muse Audio · ${item.title}`;
         const projectId = useCanvasStore.getState().createDraftProject(title);
         const navigationState = canvasDraftNavigationState(projectId);
