@@ -47,7 +47,7 @@ func (s *Service) syncIfDue(ctx context.Context) {
 		slog.Warn("inspiration feed state load failed", "error", err)
 		return
 	}
-	if next := nextSyncAt(state); next != nil && s.now().Before(*next) {
+	if next := nextSyncAt(state); next != nil && s.now().Before(*next) && !sourceSetChanged(s.sources, state) {
 		return
 	}
 	syncCtx, cancel := context.WithTimeout(ctx, syncTimeout)
@@ -55,6 +55,26 @@ func (s *Service) syncIfDue(ctx context.Context) {
 	if _, _, err := s.sync(syncCtx, TriggerSchedule, ""); err != nil && ctx.Err() == nil {
 		slog.Warn("inspiration feed sync failed", "error", err)
 	}
+}
+
+// sourceSetChanged 让新版本新增的上游来源不必等满一个同步周期才出现在灵感大厅。
+func sourceSetChanged(sources []source, state SyncState) bool {
+	if len(sources) == 0 {
+		return false
+	}
+	if len(state.Sources) == 0 {
+		return true
+	}
+	seen := make(map[string]bool, len(state.Sources))
+	for _, result := range state.Sources {
+		seen[result.SourceID] = true
+	}
+	for _, item := range sources {
+		if !seen[item.id] {
+			return true
+		}
+	}
+	return false
 }
 
 // SyncNow 由管理员立即同步一次，结束后返回最新状态。

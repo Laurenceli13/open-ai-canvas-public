@@ -33,6 +33,46 @@ type cloudAgentSkill struct {
 
 const cloudAgentSkillEntryPath = "SKILL.md"
 
+// 上游 Skill 保留原始提示词和许可证快照；这里只补充当前画布 Agent 的真实工具名与能力边界，
+// 避免模型照搬旧版 media.generate_video、resume_from_snapshot_id 或过期的 10 秒上限。
+var cloudAgentSkillRuntimeNotes = map[string]string{
+	"muse-video-prompt-skill": `> 影策画布运行说明（优先于上游旧示例）
+> - 当前生成工具是 generate_media / generate_media_batch，不是 media.generate_video；时长通过 durationSeconds 传入，Muse Video 2 支持 4–30 秒整数。
+> - 画布不提供 resume_from_snapshot_id。超过 30 秒时拆段，每段不超过 30 秒；可引用上一段视频节点，或在已有可用尾帧时传 videoStartFrameNodeId。不要编造 snapshot_id。
+> - 文本来源用 sourceNodeId；图片、视频、音频参考按真实顺序放入 referenceNodeIds；首尾帧还需传 videoStartFrameNodeId / videoEndFrameNodeId，且对应图片必须在 referenceNodeIds 中。没有本地终端工具时不要声称运行了 ffmpeg、ffprobe 或读取了本地文件。
+> - 模型、画幅、分辨率、时长、费用以 model_list 与审批卡返回的实际能力为准。`,
+	"muse-video-replica": `> 影策画布运行说明（优先于上游旧示例）
+> - 上游写的 10 秒硬顶、720p/24fps 等属于旧版实测；当前以 model_list 返回的 4–30 秒、480p/720p 和六种画幅为准，不再强制按 10 秒拆段。
+> - 当前生成工具是 generate_media / generate_media_batch，不是 media.generate_video；时长通过 durationSeconds 传入。
+> - 文本来源用 sourceNodeId；图片、视频、音频参考按真实顺序放入 referenceNodeIds；首尾帧还必须传入并引用 referenceNodeIds 中的真实图片。
+> - 若本轮没有本地终端工具，不得声称已经运行 ffprobe、ffmpeg、yt-dlp 或读取了本地路径；依据用户提供的参考视频节点、截图、时长和画幅分析，缺失信息先询问或明确标注假设。
+> - 复刻他人视频仅限已获授权素材；不要承诺绕过水印、版权或人像授权。`,
+	"muse-ugc-video": `> 影策画布运行说明（优先于上游旧示例）
+> - 当前在画布 Agent 内执行：不要声称创建了本地文件夹或运行 scripts；除非本轮工具明确提供本地终端，否则把流程映射为画布节点、素材引用和 generate_media / generate_media_batch。
+> - 不需要向用户索取 muse2api 的 Base URL 或 API Key；使用当前账号可用模型，生成前通过审批卡确认积分与参数。
+> - 保留上游“一次只做一步、先确认再生成、产品事实不编造、先报成本”的流程原则。
+> - 上游照片反推步骤可使用同组 Skill 的 muse-photo-reverse-prompt；文本来源用 sourceNodeId，首帧、参考人物和产品图按顺序放入 referenceNodeIds，首帧图片还须传给 videoStartFrameNodeId。`,
+	"drama-dialogue-audio": `> 影策画布 Muse Audio 运行说明（优先于上游旧示例）
+> - 选择 Muse Audio 时使用 generate_media（mode=audio），参数映射为 audioMuseMode=voice|music|mix|auto、audioMuseDuration=1–300 秒、audioVoice、audioLanguage、audioSpeed、audioMuseTone/Style/Emotion、audioMuseBackground/Music/Sound、audioInstructions、audioMuseTimeout。
+> - mix 由 Muse 在同一条音轨直接生成“旁白 + 背景音乐”，不是客户端拼接或二次混音；不要声称已做客户端混音。
+> - 参考音频放入 referenceNodeIds；角色与参考音频的对应关系用 audioVoiceBindings，且两者都必须是 referenceNodeIds 中的真实节点。音色可填官方音色 ID/名称或自由描述；当前画布未提供本地声音克隆工具时，不要声称已克隆声音或已运行本地 TTS 脚本。
+> - 上游参考文件里指向包外 examples/ 的相对链接未随技能包发布；不要猜测路径，可按正文结构记录授权与本地化信息。`,
+}
+
+func cloudAgentAdaptSkillInstruction(skillID, content string) string {
+	note := strings.TrimSpace(cloudAgentSkillRuntimeNotes[skillID])
+	if note == "" || strings.Contains(content, "影策画布运行说明") || strings.Contains(content, "影策画布 Muse Audio 运行说明") {
+		return content
+	}
+	if strings.HasPrefix(content, "---\n") {
+		if end := strings.Index(content[4:], "\n---\n"); end >= 0 {
+			insertAt := 4 + end + len("\n---\n")
+			return content[:insertAt] + "\n" + note + "\n\n" + strings.TrimLeft(content[insertAt:], "\n")
+		}
+	}
+	return note + "\n\n" + content
+}
+
 func cloudAgentSkillPaths(skill cloudAgentSkill) []string {
 	paths := make([]string, 0, len(skill.Files)+1)
 	seen := make(map[string]struct{}, len(skill.Files)+1)
@@ -425,6 +465,9 @@ func (s *Service) cloudAgentReadSkillFile(userID string, state *cloudAgentRuntim
 			"guidance": "先读取 SKILL.md，再只读取入口明确引用且当前任务需要的参考文件。只能读取 files 中列出的路径；不要重复列目录或猜测路径"}, nil
 	}
 	content := detail.Instruction
+	if args.Path == cloudAgentSkillEntryPath {
+		content = cloudAgentAdaptSkillInstruction(id, content)
+	}
 	if args.Path != cloudAgentSkillEntryPath {
 		if !slices.Contains(files, args.Path) {
 			shown := files

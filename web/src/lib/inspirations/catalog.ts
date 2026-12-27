@@ -1,4 +1,5 @@
 import type { CreationMode } from "@/lib/creation-mode";
+import { museAudioInspirations } from "./muse-audio";
 
 export type InspirationSourceId =
     | "original"
@@ -12,7 +13,10 @@ export type InspirationSourceId =
     | "xianyu-awesome-gptimage2"
     | "davidwu-gpt-image2-prompts"
     | "banana-prompt-quicker"
-    | "freestylefly-gpt-image-2";
+    | "freestylefly-gpt-image-2"
+    | "muse-video-prompts"
+    | "museaigen"
+    | "muse-audio";
 
 export type InspirationSourceInfo = {
     /** 卡片来源行上的短标签。 */
@@ -106,6 +110,26 @@ export const inspirationSources: Record<InspirationSourceId, InspirationSourceIn
         repository: "https://github.com/freestylefly/awesome-gpt-image-2",
         license: "上游公开提示词 · 权利归原作者",
         notice: "提示词与示例图来自 freestylefly/awesome-gpt-image-2，按上游分类、风格与场景整理；来源账号与原帖链接保留在条目中。",
+    },
+    "muse-video-prompts": {
+        label: "Muse Video Prompts · CC BY 4.0",
+        name: "apimodels/muse-video-prompts",
+        repository: "https://github.com/apimodels/muse-video-prompts",
+        license: "CC BY 4.0",
+        notice: "205 条来自 X 的真实 Muse Video 提示词，按仓库 CC BY 4.0 许可署名使用，并保留原作者、原帖和成片地址；再分发时请同时核对原帖素材权利。没有原始封面的条目使用来源仓库预览图，不代表实际生成结果。",
+    },
+    museaigen: {
+        label: "MuseAIGen · MIT",
+        name: "museaigen/awesome-muse-prompts",
+        repository: "https://github.com/museaigen/awesome-muse-prompts",
+        license: "MIT",
+        notice: "Muse Image / Muse Video 提示词与封面来自 museaigen/awesome-muse-prompts，优先使用中文提示词并保留上游来源；作者可从 X 原帖解析时自动署名，否则标记为 MuseAIGen。仓库内容按 MIT 许可使用，封面与成片权利仍归原作者或原站，再分发前请核对原帖授权。",
+    },
+    "muse-audio": {
+        label: "Muse Audio · 影策原创",
+        name: "Muse Audio 提示词模板",
+        license: "影策原创",
+        notice: "本项目原创的 Muse Audio 提示词模板，覆盖 voice / music / mix / auto，并在模板中标注 mode、voice、language、tone、speed、background、instructions、duration 参数映射。封面为功能示意图，不代表实际生成结果。",
     },
 };
 
@@ -326,7 +350,7 @@ const curatedWorks: CreationInspiration[] = [
 ];
 
 /** 本项目编写的条目，灵感页把它单独作为「原创」分类。 */
-export const curatedInspirations: CreationInspiration[] = curatedWorks;
+export const curatedInspirations: CreationInspiration[] = [...curatedWorks, ...museAudioInspirations];
 
 /** 需要对外声明的来源（原创不写声明），供页面署名与合规展示复用。 */
 export function declaredInspirationSources(): InspirationSourceInfo[] {

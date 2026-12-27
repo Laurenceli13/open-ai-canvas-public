@@ -40,6 +40,9 @@ const SOURCE_ORDER: InspirationSourceId[] = [
     "davidwu-gpt-image2-prompts",
     "banana-prompt-quicker",
     "freestylefly-gpt-image-2",
+    "muse-video-prompts",
+    "museaigen",
+    "muse-audio",
 ];
 const VIEW_OPTIONS: { label: string; value: ViewFilter }[] = [
     { label: "全部", value: "all" },

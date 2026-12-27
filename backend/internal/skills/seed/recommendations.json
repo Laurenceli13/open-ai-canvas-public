@@ -34,6 +34,19 @@
       ]
     },
     {
+      "industryId": "muse-video",
+      "name": "Muse Video 2",
+      "description": "使用 Muse Video 2 完成提示词导演、参考视频复刻、真人感 UGC 和原生对白音频工作流。",
+      "icon": "film",
+      "skills": [
+        {"skillId": "muse-video-prompt-skill", "reason": "按六段式结构和时间轴写 Muse Video 2 提示词，并规划分段与验收"},
+        {"skillId": "muse-video-replica", "reason": "把参考视频拆成画幅、时长、镜头、动作和声音可执行的复刻提示词"},
+        {"skillId": "muse-ugc-video", "reason": "从台词脚本、角色母图和首帧走到 UGC 视频生成与审片"},
+        {"skillId": "muse-photo-reverse-prompt", "reason": "把真人手机照片反推成英文摄影提示词，补齐 UGC 角色参考"},
+        {"skillId": "drama-dialogue-audio", "reason": "为对白分句、字幕、配音和混音整理可执行的声音后期方案"}
+      ]
+    },
+    {
       "industryId": "ecommerce",
       "name": "电商营销",
       "description": "用商品实物和卖点证据规划主图、广告和开箱对比，也可从已有直播转写中挑出独立成片的演示段。",

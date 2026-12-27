@@ -139,7 +139,7 @@
     "repo": "svenkatreddy/universal-video-skills",
     "ref": "main",
     "subdir": "skills/dialogue-and-audio",
-    "commit": "0c384d395290eaebf416e4bcfc4a7bb19b20aaac",
+    "commit": "025c55689ef880acca7a3a9fbd4e8bfe83c265d2",
     "license": "MIT"
   },
   {
@@ -228,6 +228,50 @@
     "ref": "main",
     "subdir": "skills/live-stream-clips",
     "commit": "96c49b349b7d975bda8f05ce6669c1d33500c269",
+    "license": "MIT"
+  },
+  {
+    "key": "muse-video-prompt-skill",
+    "name": "Muse Video 提示词导演",
+    "description": "面向 Muse Video 2 的实战提示词工作流：按六段式结构写清时长画幅、人物、场景、分时动作、镜头语言、声音对白与限制项，并提供 30 秒单条生成、分段续接、抽帧复核和案例卡。实际生成能力以当前画布模型和 Muse2API 渠道为准。",
+    "category": "drama",
+    "repo": "masonmosen/muse-video-prompt-skill",
+    "ref": "master",
+    "subdir": "",
+    "commit": "fa972597fb282f396078c84d54709ec4e88291e5",
+    "license": "MIT"
+  },
+  {
+    "key": "muse-video-replica",
+    "name": "Muse 参考视频复刻",
+    "description": "把参考短视频拆成 Muse Video 可执行的复刻提示词：先用 ffprobe/ffmpeg 量画幅、时长、帧率、切点和音轨，再用网格读构图与真实瑕疵，按景别选择微生理或强动作模板，并附定向返工清单。当前 Muse Video 2 支持 4–30 秒，旧版边界以实际渠道为准。",
+    "category": "drama",
+    "repo": "Jasper1277/muse-video-replica",
+    "ref": "main",
+    "subdir": "",
+    "commit": "56f8cb21bc690919af6774cf47a36c48c80cf92c",
+    "license": "MIT"
+  },
+  {
+    "key": "muse-ugc-video",
+    "name": "Muse 真人感 UGC 视频工作流",
+    "description": "从台词脚本、参考人物、定妆母图、首帧到 Muse 视频生成和审片的七步 UGC 流程，覆盖带货广告、社媒内容和口播视频。每一步可手动在网页完成，也可按用户配置接入生图和 muse2api 自动生成。",
+    "category": "ecommerce",
+    "repo": "Frio99/muse-ugc-skills",
+    "ref": "main",
+    "subdir": "skills/muse-ugc-video",
+    "commit": "fa027b648c5d445dbc4951a88fcef5d9acac90f4",
+    "license": "MIT"
+  },
+  {
+    "key": "muse-photo-reverse-prompt",
+    "name": "Muse UGC 照片反推提示词",
+    "description": "把一张真人手机照片反推成适合 Nano Banana Pro 等参考图模型的英文摄影提示词，重点保留人物、肤质、光线、镜头和真实生活质感。该 Skill 是 Muse UGC 工作流第 2 步的配套依赖。",
+    "category": "ecommerce",
+    "repo": "Frio99/muse-ugc-skills",
+    "ref": "main",
+    "subdir": "skills/photo-reverse-prompt",
+    "commit": "fa027b648c5d445dbc4951a88fcef5d9acac90f4",
     "license": "MIT"
   }
 ]

@@ -612,3 +612,4 @@ manju 原式：升格 → 螺旋环绕 → 固定大特写 → 缓拉。H3 换�
    - **3 镜写 `the camera holds still`**（定场镜、特写插入镜、末镜收束定格）；
    - **仅 1 镜（最多 2 镜）写 `the camera slides forward 10 cm over two seconds on a rail`**（专门给情绪逼近或顿悟反应的那一镜）。
 3. **开门/动作大变形镜优先固定或单轴缓拉**：当画面内已有大面积门扇开启（如《门后》段04 铁门自开）时，摄影机只允许 `holds still` 或单轴 `pulls back 20 cm over three seconds on a rail`，绝不叠加横移或摇镜。
+

@@ -23,7 +23,7 @@ func TestSkillRecommendationsReferenceBuiltinSkills(t *testing.T) {
 		}
 		seen[industry.IndustryID] = true
 	}
-	for _, id := range []string{"drama", "drama-postproduction", "ecommerce"} {
+	for _, id := range []string{"drama", "drama-postproduction", "muse-video", "ecommerce"} {
 		if !seen[id] {
 			t.Fatalf("missing industry %s", id)
 		}

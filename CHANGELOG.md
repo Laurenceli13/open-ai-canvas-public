@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## v1.9.31 - 2026-12-27
+
+### 灵感大厅
+
+- 新增 `apimodels/muse-video-prompts` 与 `museaigen/awesome-muse-prompts` 两个动态来源，共接入 337 条 Muse Image / Muse Video 实战提示词，保留作者、原帖或详情页、分类、封面与 CC BY 4.0 / MIT 许可证说明。
+- 新增 16 条原创 `muse-audio` 提示词模板，覆盖 `voice / music / mix / auto` 并映射 Muse2API 音频参数；保留自由输入音色，不自动注入用户生成请求。
+- 修复内置静态来源统一落入 `original` 分组导致分类标签无法解析的问题；新增来源会在下一次同步检查时立即补齐，不必等待完整同步周期。
+
+### Agent Skill
+
+- 新增 Muse 视频提示词、参考视频反推、UGC 视频、照片反推和对白音频五个内置 Skill，并更新对白音频依赖到最新固定提交。
+- 运行时说明将上游旧示例映射到当前画布的真实工具与字段，包括 `generate_media`、`durationSeconds`、`sourceNodeId`、`referenceNodeIds`、首尾帧和 `audioVoiceBindings`。
+
 ## v1.9.30 - 2026-12-26
 
 ### 官方音频按字符计费与音色库

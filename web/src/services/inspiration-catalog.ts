@@ -5,6 +5,7 @@
  * 浏览器 HTTP 缓存之外再做一层内存缓存，同一次会话只请求一遍。
  */
 import { catalogIdOf, curatedInspirations, inspirationSources, type CreationInspiration, type InspirationSourceId } from "@/lib/inspirations/catalog";
+import { museAudioCategoryLabels } from "@/lib/inspirations/muse-audio";
 import { getPublicInspirationFeed, type InspirationFeed } from "@/services/api/inspiration-feed";
 
 /** manifest.json 里每个来源带的分类码译名表。 */
@@ -25,6 +26,17 @@ export type InspirationCatalog = {
     revisions: Record<string, string>;
     loadedAt: number;
 };
+
+export function groupInspirationsBySource(entries: CreationInspiration[]): Map<InspirationSourceId, CreationInspiration[]> {
+    const grouped = new Map<InspirationSourceId, CreationInspiration[]>();
+    for (const entry of entries) {
+        const sourceId = entry.sourceId ?? "original";
+        const items = grouped.get(sourceId);
+        if (items) items.push(entry);
+        else grouped.set(sourceId, [entry]);
+    }
+    return grouped;
+}
 
 const CATALOG_SOURCES: { key: InspirationSourceId; file: string }[] = [
     { key: "seedance", file: "/inspirations/seedance.json" },
@@ -59,6 +71,8 @@ const FEED_SOURCES = new Set<InspirationSourceId>([
     "davidwu-gpt-image2-prompts",
     "banana-prompt-quicker",
     "freestylefly-gpt-image-2",
+    "muse-video-prompts",
+    "museaigen",
 ]);
 
 /** 上新是静态目录之外的补充：拿不到就只展示静态目录，不影响灵感大厅本身。 */
@@ -116,9 +130,15 @@ async function buildCatalog(): Promise<InspirationCatalog> {
     const entriesBySource = new Map<InspirationSourceId, CreationInspiration[]>();
     for (const sourceId of Object.keys(inspirationSources) as InspirationSourceId[]) entriesBySource.set(sourceId, []);
     CATALOG_SOURCES.forEach((source, index) => entriesBySource.set(source.key, [...packs[index]]));
-    entriesBySource.set("original", curatedInspirations);
+    for (const [sourceId, entries] of groupInspirationsBySource(curatedInspirations)) {
+        entriesBySource.set(sourceId, [...(entriesBySource.get(sourceId) ?? []), ...entries]);
+    }
     // 静态目录的分类名优先，上游新增的分类码再用上新接口带回的名称。
-    const labelsOf = (sourceId: InspirationSourceId) => ({ ...(feed?.categories?.[sourceId] ?? {}), ...(manifest.sources?.[sourceId]?.categories ?? {}) });
+    const labelsOf = (sourceId: InspirationSourceId) => ({
+        ...(feed?.categories?.[sourceId] ?? {}),
+        ...(sourceId === "muse-audio" ? museAudioCategoryLabels : {}),
+        ...(manifest.sources?.[sourceId]?.categories ?? {}),
+    });
     mergeFeed(entriesBySource, feed, labelsOf);
 
     const categoriesBySource = {} as Record<InspirationSourceId, InspirationCategoryOption[]>;

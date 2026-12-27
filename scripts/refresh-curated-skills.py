@@ -33,7 +33,7 @@ def read_manifest():
             raise ValueError(f"invalid or repeated skill key: {key}")
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", entry["repo"], re.ASCII) or not re.fullmatch(r"[a-f0-9]{40}", entry["commit"]):
             raise ValueError(f"{key}: invalid GitHub repository or commit")
-        if not valid_subpath(entry["subdir"]) or not entry["ref"] or entry["license"] not in LICENSE_BODIES:
+        if (entry["subdir"] and not valid_subpath(entry["subdir"])) or not entry["ref"] or entry["license"] not in LICENSE_BODIES:
             raise ValueError(f"{key}: invalid source directory, branch or license")
         if entry["category"] not in ("drama", "ecommerce") or not entry["name"].strip() or not 0 < len(entry["description"].strip()) <= 500:
             raise ValueError(f"{key}: invalid catalog metadata")
@@ -53,7 +53,7 @@ def check_license(content, spdx, key):
 
 
 def package_files(archive, source_root, entry):
-    prefix = source_root + entry["subdir"] + "/"
+    prefix = source_root + (entry["subdir"] + "/" if entry["subdir"] else "")
     files = {}
     for item in archive.infolist():
         if not item.filename.startswith(prefix) or item.is_dir():

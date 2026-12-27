@@ -91,6 +91,8 @@ func defaultSources() []source {
 		{id: "davidwu-gpt-image2-prompts", name: "David Wu GPT Image 2 Prompts", load: loadDavidWuGPTImage2Prompts},
 		{id: "banana-prompt-quicker", name: "Banana Prompt Quicker", load: loadBananaPromptQuicker},
 		{id: "freestylefly-gpt-image-2", name: "Freestylefly GPT Image 2", load: loadFreestyleflyGPTImage2},
+		{id: "muse-video-prompts", name: "Muse Video Prompts", load: loadMuseVideoPrompts},
+		{id: "museaigen", name: "MuseAIGen Muse Prompts", load: loadMuseAigenPrompts},
 	}
 }
 

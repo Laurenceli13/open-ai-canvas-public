@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-25",
+  "updated": "2026-12-27",
   "presets": [
     {
       "presetId": "short-drama-starter",
@@ -62,6 +62,21 @@
       "scene": "ecommerce",
       "skillIds": ["commerce-product-image", "commerce-product-shots"],
       "rationale": "有商品图时，先规划主图中需要保留的外观和展示角度，再把选定画面写成短视频镜头。适合需要同时交付主图和展示视频提示词的商品。",
+      "source": "hand-curated",
+      "evidence": "E4"
+    },
+    {
+      "presetId": "muse-video-2",
+      "name": "Muse Video 2 创作与复刻",
+      "scene": "drama",
+      "skillIds": [
+        "muse-video-prompt-skill",
+        "muse-video-replica",
+        "muse-ugc-video",
+        "muse-photo-reverse-prompt",
+        "drama-dialogue-audio"
+      ],
+      "rationale": "写 Muse Video 2 提示词、复刻参考视频、制作真人感 UGC，并用照片反推和对白音频 Skill 补齐角色参考与声音工作流。",
       "source": "hand-curated",
       "evidence": "E4"
     }

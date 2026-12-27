@@ -20,6 +20,8 @@ const SOURCE_NAMES: Record<string, string> = {
     "davidwu-gpt-image2-prompts": "David Wu GPT Image 2",
     "banana-prompt-quicker": "Banana Prompt Quicker",
     "freestylefly-gpt-image-2": "Freestylefly GPT Image 2",
+    "muse-video-prompts": "Muse Video Prompts",
+    museaigen: "MuseAIGen Muse Prompts",
 };
 const SOURCE_LINKS = [
     { label: "YouMind · nano-banana-pro", href: "https://github.com/YouMind-OpenLab/awesome-nano-banana-pro-prompts" },
@@ -32,6 +34,8 @@ const SOURCE_LINKS = [
     { label: "David Wu GPT Image 2", href: "https://github.com/davidwuw0811-boop/awesome-gpt-image2-prompts" },
     { label: "Banana Prompt Quicker", href: "https://glidea.github.io/banana-prompt-quicker/" },
     { label: "Freestylefly GPT Image 2", href: "https://github.com/freestylefly/awesome-gpt-image-2" },
+    { label: "Muse Video Prompts · CC BY 4.0", href: "https://github.com/apimodels/muse-video-prompts" },
+    { label: "MuseAIGen Muse Prompts · MIT", href: "https://github.com/museaigen/awesome-muse-prompts" },
 ];
 
 /**
@@ -90,7 +94,7 @@ export function InspirationFeedRow() {
                         <strong>灵感上新</strong>
                         <span className="afp-location">创作首页 · 灵感</span>
                     </div>
-                    <p>每 {status?.intervalHours ?? 6} 小时从固定公开来源同步提示词，补充到灵感大厅；原有 YouMind / Seedance 继续只收录中文正文，新接入的原画布来源保留上游原文与作者署名。</p>
+                    <p>每 {status?.intervalHours ?? 6} 小时从固定公开来源同步提示词，补充到灵感大厅；各来源保留原文、作者署名、原帖链接与许可证说明。</p>
                     <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[var(--fs-label)]">
                         {SOURCE_LINKS.map((source) => (
                             <a key={source.href} href={source.href} target="_blank" rel="noreferrer" className="text-foreground/55 underline-offset-2 hover:text-foreground hover:underline">

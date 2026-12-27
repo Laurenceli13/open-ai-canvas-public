@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { museAudioInspirations } from "../src/lib/inspirations/muse-audio";
 import { creationFeaturedWorks, inspirationSource } from "../src/pages/create/creation-inspirations";
 
 describe("curated creation inspirations", () => {
     test("all templates have unique titles, usable prompts and local cover assets", () => {
-        expect(creationFeaturedWorks.length).toBe(22);
-        expect(new Set(creationFeaturedWorks.map((item) => item.title)).size).toBe(22);
+        expect(creationFeaturedWorks.length).toBe(22 + museAudioInspirations.length);
+        expect(new Set(creationFeaturedWorks.map((item) => item.title)).size).toBe(22 + museAudioInspirations.length);
         for (const item of creationFeaturedWorks) {
             expect(["image", "video", "text"]).toContain(item.mode);
             expect(item.prompt.length).toBeGreaterThan(35);
