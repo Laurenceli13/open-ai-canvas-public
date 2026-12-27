@@ -2,10 +2,17 @@ package repository
 
 import (
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"yingce/backend/internal/model"
+)
+
+var (
+	ErrCreationConversationActiveTasks      = errors.New("创作对话仍有关联任务在执行")
+	ErrCreationConversationUnsettledBilling = errors.New("创作对话仍有关联订单未结算")
 )
 
 func (r *Repository) ReadCreationConversationSnapshot(fn func(*Repository) error) error {
@@ -32,6 +39,155 @@ func (r *Repository) CreationConversationMessages(userID, id string) ([]model.Cr
 	rows := []model.CreationConversationMessage{}
 	err := r.db.Where("user_id = ? AND conversation_id = ?", userID, id).Order("sequence, id").Find(&rows).Error
 	return rows, err
+}
+
+type creationTaskMetadata struct {
+	Metadata struct {
+		Source         string `json:"source"`
+		ConversationID string `json:"conversationId"`
+	} `json:"metadata"`
+}
+
+func creationTaskContext(raw string) creationTaskMetadata {
+	var value creationTaskMetadata
+	if raw != "" {
+		_ = json.Unmarshal([]byte(raw), &value)
+	}
+	return value
+}
+
+// DeleteCreationConversationTasks removes tasks owned by one conversation and
+// their task-scoped artifacts. It runs inside the conversation mutation
+// transaction; billing, request audit, resources and canvases remain intact.
+func (r *Repository) DeleteCreationConversationTasks(userID, conversationID string) error {
+	messageRows := []model.CreationConversationMessage{}
+	if err := r.db.Select("payload_json").
+		Where("user_id = ? AND conversation_id = ? AND deleted = ?", userID, conversationID, false).
+		Find(&messageRows).Error; err != nil {
+		return err
+	}
+	messageTaskIDs := make([]string, 0)
+	seenMessageTaskIDs := make(map[string]struct{})
+	for _, row := range messageRows {
+		var payload struct {
+			TaskIDs []string `json:"taskIds"`
+		}
+		if json.Unmarshal([]byte(row.PayloadJSON), &payload) != nil {
+			continue
+		}
+		for _, taskID := range payload.TaskIDs {
+			if taskID == "" {
+				continue
+			}
+			if _, exists := seenMessageTaskIDs[taskID]; exists {
+				continue
+			}
+			seenMessageTaskIDs[taskID] = struct{}{}
+			messageTaskIDs = append(messageTaskIDs, taskID)
+		}
+	}
+
+	metadataQuery := r.db.Where("user_id = ? AND input_json <> ''", userID)
+	if r.Dialect() == "postgres" {
+		metadataQuery = metadataQuery.Where(
+			"input_json::jsonb -> 'metadata' ->> 'source' = ? AND input_json::jsonb -> 'metadata' ->> 'conversationId' = ?",
+			"create-page", conversationID,
+		)
+	} else {
+		metadataQuery = metadataQuery.Where(
+			"json_valid(input_json) AND json_extract(input_json, '$.metadata.source') = ? AND json_extract(input_json, '$.metadata.conversationId') = ?",
+			"create-page", conversationID,
+		)
+	}
+	if r.Dialect() == "postgres" {
+		metadataQuery = metadataQuery.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	matched := []model.Task{}
+	if err := metadataQuery.Find(&matched).Error; err != nil {
+		return err
+	}
+	taskIDs := make([]string, 0, len(matched)+len(messageTaskIDs))
+	seenTaskIDs := make(map[string]struct{}, len(matched)+len(messageTaskIDs))
+	for _, task := range matched {
+		if _, exists := seenTaskIDs[task.ID]; exists {
+			continue
+		}
+		seenTaskIDs[task.ID] = struct{}{}
+		taskIDs = append(taskIDs, task.ID)
+	}
+	if len(messageTaskIDs) > 0 {
+		candidateQuery := r.db.Where("user_id = ? AND id IN ?", userID, messageTaskIDs)
+		if r.Dialect() == "postgres" {
+			candidateQuery = candidateQuery.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		candidates := []model.Task{}
+		if err := candidateQuery.Find(&candidates).Error; err != nil {
+			return err
+		}
+		for _, task := range candidates {
+			context := creationTaskContext(task.InputJSON)
+			if context.Metadata.ConversationID != "" && context.Metadata.ConversationID != conversationID {
+				continue
+			}
+			if context.Metadata.Source != "" && context.Metadata.Source != "create-page" {
+				continue
+			}
+			if _, exists := seenTaskIDs[task.ID]; exists {
+				continue
+			}
+			seenTaskIDs[task.ID] = struct{}{}
+			taskIDs = append(taskIDs, task.ID)
+		}
+	}
+	if len(taskIDs) == 0 {
+		return nil
+	}
+
+	tasks := []model.Task{}
+	taskQuery := r.db.Where("user_id = ? AND id IN ?", userID, taskIDs)
+	if r.Dialect() == "postgres" {
+		taskQuery = taskQuery.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := taskQuery.Find(&tasks).Error; err != nil {
+		return err
+	}
+	orderIDs := make([]string, 0, len(tasks))
+	for _, task := range tasks {
+		switch task.Status {
+		case model.TaskStatusSucceeded, model.TaskStatusFailed, model.TaskStatusCancelled:
+		default:
+			return ErrCreationConversationActiveTasks
+		}
+		if task.BillingOrderID != "" {
+			orderIDs = append(orderIDs, task.BillingOrderID)
+		}
+	}
+	var unsettled int64
+	billingQuery := r.db.Model(&model.BillingOrder{})
+	if len(orderIDs) > 0 {
+		billingQuery = billingQuery.Where("(task_id IN ? OR id IN ?) AND status NOT IN ?", taskIDs, orderIDs, []model.BillingStatus{model.BillingStatusSettled, model.BillingStatusRefunded})
+	} else {
+		billingQuery = billingQuery.Where("task_id IN ? AND status NOT IN ?", taskIDs, []model.BillingStatus{model.BillingStatusSettled, model.BillingStatusRefunded})
+	}
+	if err := billingQuery.Count(&unsettled).Error; err != nil {
+		return err
+	}
+	if unsettled > 0 {
+		return ErrCreationConversationUnsettledBilling
+	}
+	if err := r.db.Where("task_id IN ?", taskIDs).Delete(&model.TaskResourceReference{}).Error; err != nil {
+		return err
+	}
+	if err := r.db.Where("task_id IN ?", taskIDs).Delete(&model.Result{}).Error; err != nil {
+		return err
+	}
+	if err := r.db.Where("task_id IN ?", taskIDs).Delete(&model.TaskLog{}).Error; err != nil {
+		return err
+	}
+	if err := r.db.Where("task_id IN ?", taskIDs).Delete(&model.TaskTextDelta{}).Error; err != nil {
+		return err
+	}
+	return r.db.Where("user_id = ? AND id IN ?", userID, taskIDs).Delete(&model.Task{}).Error
 }
 
 func (r *Repository) MutateCreationConversation(userID, id string, fn func(*model.CreationConversation, *Repository) error) error {

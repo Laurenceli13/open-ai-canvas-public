@@ -80,7 +80,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         failedWithReason: "Échec de la suppression du canevas : {{reason}}",
         failed: "Échec de la suppression du canevas. Réessayez plus tard.",
         title: "Supprimer le canevas ?",
-        body: "{{count}} canevas seront supprimés, avec leurs nœuds et connexions.",
+        body: "Supprime {{count}} canevas, avec leurs nœuds et connexions. Les médias du canevas sont déplacés vers la corbeille des ressources ; les ressources indépendantes sont conservées.",
     },
     fileDrop: {
         title: "Déposez les fichiers dans votre espace",

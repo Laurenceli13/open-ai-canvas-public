@@ -6,7 +6,7 @@ import { imageResolutionUsesQuality, imageSizePresets } from "@/lib/image-size-p
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Popover } from "antd";
+import { Button, Checkbox, Popover } from "antd";
 import { useWorkspaceTopBarMount } from "@/components/layout/workspace-top-bar-extension";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Reorder, LayoutGroup, motion, useReducedMotion } from "motion/react";
@@ -205,6 +205,9 @@ type ComposerProps = {
     onPromptFocus: () => void;
     placeholderOverride?: string;
     onSubmit: () => void;
+    onDeleteCurrentConversation: (mode: "records" | "full") => Promise<void>;
+    deletingCurrentConversation: boolean;
+    canDeleteCurrentConversation: boolean;
 };
 
 type CreationReferenceFilter = "all" | "image" | "video" | "audio" | "file";
@@ -223,6 +226,9 @@ export function CreationComposer(props: ComposerProps) {
     const [previewStorageKey, setPreviewStorageKey] = useState<string | undefined>(undefined);
     const [previewType, setPreviewType] = useState<"image" | "video">("image");
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
+    const [deleteSessionOpen, setDeleteSessionOpen] = useState(false);
+    const [deleteSessionMode, setDeleteSessionMode] = useState<"records" | "full">("records");
+    const [deleteSessionBusy, setDeleteSessionBusy] = useState(false);
     const [promptHeight, setPromptHeight] = useState(CREATION_PROMPT_MIN_HEIGHT);
     const [referenceFilter, setReferenceFilter] = useState<CreationReferenceFilter>("all");
     const [canDragReferences, setCanDragReferences] = useState(false);
@@ -413,6 +419,55 @@ export function CreationComposer(props: ComposerProps) {
                 </button>
             </Tooltip>
         ) : null;
+    const deleteSessionDisabled = !props.canDeleteCurrentConversation || interactionBusy || props.deletingCurrentConversation || deleteSessionBusy;
+    useEffect(() => {
+        if (interactionBusy) setDeleteSessionOpen(false);
+    }, [interactionBusy]);
+    const confirmDeleteCurrentSession = async () => {
+        if (deleteSessionDisabled) return;
+        setDeleteSessionBusy(true);
+        try {
+            await props.onDeleteCurrentConversation(deleteSessionMode);
+            setDeleteSessionOpen(false);
+            setDeleteSessionMode("records");
+        } catch {
+            // 删除失败时由页面提示具体原因，保留浮层方便用户调整选项或重试。
+        } finally {
+            setDeleteSessionBusy(false);
+        }
+    };
+    const deleteSessionPopover = (
+        <div className="creation-delete-session-popover">
+            <strong>{t("create.page.deleteSessionTitle")}</strong>
+            <Checkbox checked={deleteSessionMode === "full"} onChange={() => setDeleteSessionMode("full")}>
+                <span className="creation-delete-session-option">
+                    <b>{t("create.page.deleteSessionFull")}</b>
+                    <small>{t("create.page.deleteSessionFullHint")}</small>
+                </span>
+            </Checkbox>
+            <Checkbox checked={deleteSessionMode === "records"} onChange={() => setDeleteSessionMode("records")}>
+                <span className="creation-delete-session-option">
+                    <b>{t("create.page.deleteSessionRecords")}</b>
+                    <small>{t("create.page.deleteSessionRecordsHint")}</small>
+                </span>
+            </Checkbox>
+            <div className="creation-delete-session-actions">
+                <Button
+                    size="small"
+                    disabled={deleteSessionBusy}
+                    onClick={() => {
+                        setDeleteSessionOpen(false);
+                        setDeleteSessionMode("records");
+                    }}
+                >
+                    {t("common.cancel")}
+                </Button>
+                <Button size="small" type="primary" danger loading={deleteSessionBusy} disabled={deleteSessionDisabled} onClick={() => void confirmDeleteCurrentSession()}>
+                    {deleteSessionMode === "full" ? t("create.page.deleteSessionFullConfirm") : t("create.page.deleteSessionConfirm")}
+                </Button>
+            </div>
+        </div>
+    );
     const surface = (
         <SpotlightSurface
             className={`creation-chat-composer is-${props.variant}${referenceDragOver ? " is-reference-drag-over" : ""}`}
@@ -627,6 +682,31 @@ export function CreationComposer(props: ComposerProps) {
                             </Tooltip>
                             <ThinkingControl levels={props.textThinkingLevels} value={props.textThinkingRequest} resolvedLevel={props.textThinkingLevel} onChange={props.setTextThinkingLevel} disabled={interactionBusy} />
                         </>
+                    ) : null}
+                    {props.variant === "thread" ? (
+                        <Popover
+                            open={deleteSessionOpen && !deleteSessionDisabled}
+                            onOpenChange={(open) => {
+                                if (!deleteSessionDisabled) setDeleteSessionOpen(open);
+                            }}
+                            trigger="click"
+                            placement="topRight"
+                            overlayClassName="creation-delete-session-overlay"
+                            content={deleteSessionPopover}
+                        >
+                            <button
+                                type="button"
+                                className="creation-chat-control is-delete"
+                                disabled={deleteSessionDisabled}
+                                aria-label={t("create.page.deleteSessionButton")}
+                                aria-haspopup="dialog"
+                                aria-expanded={deleteSessionOpen}
+                                title={!props.canDeleteCurrentConversation ? t("create.page.deleteSessionBlocked") : deleteSessionBusy || props.deletingCurrentConversation ? t("create.page.deleteSessionBusy") : t("create.page.deleteSessionButton")}
+                            >
+                                {deleteSessionBusy || props.deletingCurrentConversation ? <LoaderCircle className="animate-spin" /> : <Trash2 />}
+                                <span>{t("create.page.deleteSessionButton")}</span>
+                            </button>
+                        </Popover>
                     ) : null}
                     {!embedded && clearButton}
                 </div>

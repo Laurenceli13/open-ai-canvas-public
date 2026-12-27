@@ -1,8 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Video } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { App } from "antd";
+import { ChevronDown, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Trash2, Video } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { cn } from "@/lib/utils";
@@ -67,8 +68,37 @@ const conversationIcons = { video: Video, image: ImageIcon, text: FileText };
 
 function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
     const { t } = useTranslation();
+    const { modal, message } = App.useApp();
+    const navigate = useNavigate();
     const history = useCreationSidebarHistory(userId);
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+    const [deletingId, setDeletingId] = useState("");
+    const confirmDelete = (id: string, title: string) => {
+        if (!history.canSelect) return;
+        const label = title.length > 32 ? `${title.slice(0, 32)}...` : title;
+        modal.confirm({
+            className: "workspace-modal workspace-modal-compact",
+            title: t("create.page.deleteTitle"),
+            content: t("create.page.deleteContent", { title: label }),
+            okText: t("create.history.delete"),
+            okButtonProps: { danger: true },
+            cancelText: t("create.page.deleteKeep"),
+            onOk: async () => {
+                setDeletingId(id);
+                try {
+                    const result = await history.remove(id);
+                    if (id === history.activeId) navigate(result.nextId ? `/?conversation=${encodeURIComponent(result.nextId)}` : "/?conversation=new");
+                    onNavigate();
+                    message.success(t("create.page.deleted"));
+                } catch (error) {
+                    message.error(error instanceof Error ? error.message : t("create.page.deleteFailed"));
+                    throw error;
+                } finally {
+                    setDeletingId("");
+                }
+            },
+        });
+    };
     return (
         <HistorySection
             title={t("nav.sidebar.conversations")}
@@ -104,7 +134,7 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
                     const disabled = !current && !history.canSelect;
                     const Icon = conversationIcons[item.mode];
                     return (
-                        <li key={item.id}>
+                        <li key={item.id} className="workspace-history-row">
                             <Link
                                 to={`/?conversation=${encodeURIComponent(item.id)}`}
                                 className={cn("workspace-history-item", current && "is-active")}
@@ -121,6 +151,16 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
                                 </span>
                                 <span className="workspace-history-title">{item.title || t("nav.sidebar.newConversation")}</span>
                             </Link>
+                            <button
+                                type="button"
+                                className="workspace-history-delete"
+                                aria-label={`${t("create.history.delete")} ${item.title || t("nav.sidebar.newConversation")}`}
+                                title={!history.canSelect ? t("nav.sidebar.switchUnavailable") : t("create.history.delete")}
+                                disabled={!history.canSelect || deletingId === item.id}
+                                onClick={() => confirmDelete(item.id, item.title || t("nav.sidebar.newConversation"))}
+                            >
+                                {deletingId === item.id ? <LoaderCircle className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
+                            </button>
                         </li>
                     );
                 })}
@@ -147,8 +187,12 @@ function CanvasThumbnail({ project }: { project: CanvasLibrarySummary }) {
 
 function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
     const { t } = useTranslation();
+    const { modal, message } = App.useApp();
+    const location = useLocation();
+    const navigate = useNavigate();
     const hydrated = useUserStore((state) => state.hydrated);
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+    const [deletingId, setDeletingId] = useState("");
     const loadingMore = useRef(false);
     const query = useInfiniteQuery({
         queryKey: ["canvas-library", userId, "sidebar", "updated", PAGE_SIZE],
@@ -180,6 +224,32 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
     const preload = () => {
         void loadCanvasProjectPage().catch(() => undefined);
     };
+    const confirmDelete = (project: CanvasLibrarySummary) => {
+        modal.confirm({
+            className: "workspace-modal workspace-modal-compact",
+            title: t("canvasA.deleteProjects.title"),
+            content: t("canvasA.deleteProjects.body", { count: 1 }),
+            okText: t("common.delete"),
+            okButtonProps: { danger: true },
+            cancelText: t("common.cancel"),
+            onOk: async () => {
+                setDeletingId(project.id);
+                try {
+                    const { deleteCanvasProjectsWithRemoteSync } = await import("@/services/user-data-sync");
+                    await deleteCanvasProjectsWithRemoteSync([project.id]);
+                    const next = projects.find((item) => item.id !== project.id);
+                    if (location.pathname === `/canvas/${project.id}`) navigate(next ? `/canvas/${next.id}` : "/canvas");
+                    await query.refetch();
+                    onNavigate();
+                } catch (error) {
+                    message.error(t("canvasA.deleteProjects.failedWithReason", { reason: error instanceof Error ? error.message : t("canvasA.deleteProjects.failed") }));
+                    throw error;
+                } finally {
+                    setDeletingId("");
+                }
+            },
+        });
+    };
     return (
         <HistorySection
             title={t("nav.sidebar.canvases")}
@@ -195,11 +265,21 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
             ) : (
                 <ul className="workspace-history-list">
                     {projects.slice(0, visibleCount).map((project) => (
-                        <li key={project.id}>
+                        <li key={project.id} className="workspace-history-row">
                             <Link to={`/canvas/${project.id}`} className="workspace-history-item" title={project.title || t("create.recent.untitledCanvas")} onClick={onNavigate} onPointerEnter={preload} onFocus={preload}>
                                 <CanvasThumbnail project={project} />
                                 <span className="workspace-history-title">{project.title || t("create.recent.untitledCanvas")}</span>
                             </Link>
+                            <button
+                                type="button"
+                                className="workspace-history-delete"
+                                aria-label={`${t("common.delete")} ${project.title || t("create.recent.untitledCanvas")}`}
+                                title={t("common.delete")}
+                                disabled={deletingId === project.id}
+                                onClick={() => confirmDelete(project)}
+                            >
+                                {deletingId === project.id ? <LoaderCircle className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
+                            </button>
                         </li>
                     ))}
                 </ul>
@@ -229,6 +309,9 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
 }
 
 export function WorkspaceSidebarHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
+    useEffect(() => {
+        void import("@/services/creation-conversation-delete").then(({ retryPendingCreationConversationPurges }) => retryPendingCreationConversationPurges(userId)).catch(() => {});
+    }, [userId]);
     return (
         <div className="workspace-sidebar-history">
             <ConversationHistory key={`conversations-${userId}`} userId={userId} onNavigate={onNavigate} />

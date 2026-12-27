@@ -142,7 +142,11 @@ export class CreationHistorySync {
         this.assertActive();
         if (!id) throw new Error("缺少要删除的创作对话 ID");
         if (!this.cache.deleted.includes(id)) this.cache.deleted.push(id);
-        return this.save(remaining);
+        const operation = this.save(remaining);
+        return operation.then(() => {
+            this.assertActive();
+            this.deps.onChange(this.cache.conversations);
+        });
     }
     removeMessages(id: string, messageIDs: string[]) {
         this.assertActive();
@@ -325,4 +329,18 @@ export class CreationHistorySync {
             if (!this.disposed && this.deps.active()) this.publishStatus({ phase: "error", message: error instanceof Error ? error.message : "历史同步失败，本机记录已保留" });
         }
     }
+}
+
+const activeSessions = new Map<string, CreationHistorySync>();
+
+export function registerCreationHistorySession(scope: string, session: CreationHistorySync) {
+    activeSessions.set(scope, session);
+}
+
+export function unregisterCreationHistorySession(scope: string, session: CreationHistorySync) {
+    if (activeSessions.get(scope) === session) activeSessions.delete(scope);
+}
+
+export function activeCreationHistorySession(scope: string) {
+    return activeSessions.get(scope) || null;
 }

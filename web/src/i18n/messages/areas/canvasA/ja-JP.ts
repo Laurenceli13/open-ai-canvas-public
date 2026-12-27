@@ -80,7 +80,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         failedWithReason: "キャンバスを削除できませんでした：{{reason}}",
         failed: "キャンバスを削除できませんでした。しばらくしてから再試行してください",
         title: "キャンバスを削除しますか？",
-        body: "{{count}} 件のキャンバスを削除します。中のノードと接続も削除されます。",
+        body: "{{count}} 件のキャンバスを削除します。中のノードと接続も削除されます。キャンバス内のメディアは素材ライブラリのごみ箱へ移動し、独立した素材は保持されます。",
     },
     fileDrop: {
         title: "ファイルをドロップして追加",

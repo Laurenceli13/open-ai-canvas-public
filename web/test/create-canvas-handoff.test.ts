@@ -12,6 +12,15 @@ test("Create exposes one accessible copy action beside each displayed user promp
     expect(source).toContain('copyText(visiblePrompt, "提示词已复制")');
 });
 
+test("Create composer exposes current-conversation delete choices beside the send controls", async () => {
+    const source = await Bun.file(new URL("../src/pages/create/creation-workspace.tsx", import.meta.url)).text();
+    expect(source).toContain("create.page.deleteSessionButton");
+    expect(source).toContain("create.page.deleteSessionFull");
+    expect(source).toContain("create.page.deleteSessionRecords");
+    expect(source).toMatch(/deleteSessionMode === "full"/);
+    expect(source).toContain('props.variant === "thread"');
+});
+
 test("Create submit button does not forward the browser click event as retry context", async () => {
     const source = await Bun.file(new URL("../src/pages/create/index.tsx", import.meta.url)).text();
     expect(source).toMatch(/onSubmit:\s*\(\)\s*=>\s*\{[^}]*\bvoid submit\(\);\s*\}/);

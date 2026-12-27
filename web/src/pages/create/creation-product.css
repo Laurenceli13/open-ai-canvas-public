@@ -1819,3 +1819,87 @@ html:not(.dark) .app-product-overlays .creation-control-popover-surface {
     font-size: 12px;
     pointer-events: none;
 }
+
+.creation-chat-control.is-delete:hover:not(:disabled),
+.creation-chat-control.is-delete[aria-expanded="true"] {
+    background: var(--button-danger-soft-bg);
+    color: var(--button-danger-text);
+}
+
+.creation-delete-session-overlay .ant-popover-inner {
+    padding: 0;
+}
+
+.creation-delete-session-popover {
+    display: flex;
+    width: min(350px, calc(100vw - 32px));
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    color: var(--user-ink);
+}
+
+.creation-delete-session-popover > strong {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.creation-delete-session-popover .ant-checkbox-wrapper {
+    width: 100%;
+    align-items: flex-start;
+    margin: 0;
+    padding: 9px 10px;
+    border: 1px solid var(--user-border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--user-surface-muted) 48%, transparent);
+    color: var(--user-ink);
+    transition:
+        border-color var(--user-motion),
+        background-color var(--user-motion);
+}
+
+.creation-delete-session-popover .ant-checkbox-wrapper:has(.ant-checkbox-checked) {
+    border-color: color-mix(in srgb, var(--user-ink) 28%, var(--user-border));
+    background: var(--control-selected-bg);
+}
+
+.creation-delete-session-popover .ant-checkbox {
+    margin-top: 2px;
+}
+
+.creation-delete-session-popover .ant-checkbox + span {
+    min-width: 0;
+    padding-inline-start: 8px;
+}
+
+.creation-delete-session-option {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+}
+
+.creation-delete-session-option b {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.creation-delete-session-option small {
+    color: var(--user-ink-soft);
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.creation-delete-session-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 2px;
+}
+
+@media (max-width: 640px) {
+    .creation-delete-session-popover {
+        width: min(320px, calc(100vw - 24px));
+    }
+}

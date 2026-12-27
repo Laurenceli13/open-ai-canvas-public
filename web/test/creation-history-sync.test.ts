@@ -132,6 +132,26 @@ function device(remote: ReturnType<typeof server>, legacy: CreationConversation[
 }
 
 describe("创作历史离线队列与修订合并", () => {
+    test("删除会话落盘成功后通知页面移除，落盘失败则保持页面状态", async () => {
+        const remote = server();
+        const a = device(remote, [conversation("c")]);
+        await a.load();
+        await a.sync.sync();
+        await a.sync.remove("c", []);
+        expect(a.value()).toEqual([]);
+
+        let fail = false;
+        const b = device(remote, [conversation("keep")], {
+            write: async () => {
+                if (fail) throw new Error("disk full");
+            },
+        });
+        await b.load();
+        fail = true;
+        await expect(b.sync.remove("keep", [])).rejects.toThrow("disk full");
+        expect(b.value().map((item) => item.id)).toEqual(["keep"]);
+    });
+
     async function conflictingDevices(options: Parameters<typeof device>[2] = {}) {
         const remote = server();
         const a = device(remote, [conversation("c")]);

@@ -80,7 +80,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         failedWithReason: "Couldn't delete canvas: {{reason}}",
         failed: "Couldn't delete canvas. Try again later.",
         title: "Delete canvas?",
-        body: "This deletes {{count}} canvas(es), including their nodes and connections.",
+        body: "This deletes {{count}} canvas(es), including their nodes and connections. Media in the canvas moves to the asset recycle bin; independent assets are kept.",
     },
     fileDrop: {
         title: "Drop files into your workspace",

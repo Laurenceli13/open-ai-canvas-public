@@ -80,7 +80,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         failedWithReason: "캔버스 삭제 실패: {{reason}}",
         failed: "캔버스를 삭제하지 못했습니다. 잠시 후 다시 시도하세요",
         title: "캔버스를 삭제할까요?",
-        body: "캔버스 {{count}}개가 삭제되며 안의 노드와 연결도 함께 제거됩니다.",
+        body: "캔버스 {{count}}개와 내부 노드·연결이 삭제됩니다. 캔버스 내 미디어는 소재 라이브러리 휴지통으로 이동하며 독립 소재는 유지됩니다.",
     },
     fileDrop: {
         title: "파일을 놓아 작업 공간에 추가",

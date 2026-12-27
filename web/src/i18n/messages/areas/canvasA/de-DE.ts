@@ -80,7 +80,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         failedWithReason: "Canvas konnte nicht gelöscht werden: {{reason}}",
         failed: "Canvas konnte nicht gelöscht werden. Bitte später erneut versuchen.",
         title: "Canvas löschen?",
-        body: "{{count}} Canvas werden gelöscht, einschließlich ihrer Knoten und Verbindungen.",
+        body: "{{count}} Canvas werden mit Knoten und Verbindungen gelöscht. Medien aus dem Canvas werden in den Papierkorb der Assets verschoben; eigenständige Assets bleiben erhalten.",
     },
     fileDrop: {
         title: "Dateien hier ablegen",

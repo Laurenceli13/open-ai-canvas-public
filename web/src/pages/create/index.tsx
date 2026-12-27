@@ -30,11 +30,12 @@ import { inferVideoOperation, modelGroupReferenceLimits, resolveCompatibleModel,
 import type { BackendGenerationResult } from "@/services/api/generation-task";
 import type { Skill } from "@/services/api/skills";
 import type { GenerationTask } from "@/services/api/task-center";
-import { loadCreationConversations, pendingCreationTaskIds, removeCreationConversationSnapshot, updateCreationConversationSnapshot } from "@/services/creation-conversation-store";
+import { loadCreationConversations, pendingCreationTaskIds, updateCreationConversationSnapshot } from "@/services/creation-conversation-store";
+import { deleteCreationConversationSession, type CreationConversationDeleteMode } from "@/services/creation-conversation-delete";
 import { readCreationConversationSnapshot, writeCreationConversationSnapshot } from "@/services/creation-conversation-snapshot";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { creationHistoryAPI } from "@/services/api/creation-history";
-import { CreationHistorySync, CREATION_HISTORY_SYNC_KEY, type HistorySyncStatus } from "@/services/creation-history-sync";
+import { CreationHistorySync, CREATION_HISTORY_SYNC_KEY, registerCreationHistorySession, unregisterCreationHistorySession, type HistorySyncStatus } from "@/services/creation-history-sync";
 import { creationHistoryMedia, restoreHistoryMedia } from "@/services/creation-history-media";
 import { resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
@@ -244,6 +245,7 @@ export default function CreatePage() {
     const [referenceDropBusy, setReferenceDropBusy] = useState(false);
     const referenceDropLock = useRef(false);
     const [historyOpen, setHistoryOpen] = useState(false);
+    const [deletingCurrentConversation, setDeletingCurrentConversation] = useState(false);
     const { openAuth } = useAuthEntry();
     const [libraryOpen, setLibraryOpen] = useState(false);
     const requireCreationLogin = useCallback(() => {
@@ -476,6 +478,7 @@ export default function CreatePage() {
             },
         });
         historySessionRef.current = session;
+        registerCreationHistorySession(scope, session);
         void session
             .load()
             .then((items) => {
@@ -498,6 +501,7 @@ export default function CreatePage() {
         return () => {
             controller.abort();
             session.dispose();
+            unregisterCreationHistorySession(scope, session);
             if (historySessionRef.current === session) historySessionRef.current = null;
             if (historyTimerRef.current) window.clearTimeout(historyTimerRef.current);
             historyTimerRef.current = null;
@@ -1490,8 +1494,10 @@ export default function CreatePage() {
     };
 
     const confirmDeleteConversation = (conversation: CreationConversation) => {
-        const session = historySessionRef.current;
-        const scope = getActiveUserScope();
+        if (busy || openingCanvas) {
+            toast.warning(t("create.page.deleteSessionBlocked"));
+            return;
+        }
         const title = conversation.title.trim() || t("create.conversation.untitled");
         const label = title.length > 32 ? `${title.slice(0, 32)}...` : title;
         modal.confirm({
@@ -1503,25 +1509,8 @@ export default function CreatePage() {
             cancelText: t("create.page.deleteKeep"),
             onOk: async () => {
                 try {
-                    if (!session || session !== historySessionRef.current || scope !== getActiveUserScope()) throw new Error("账号已切换");
-                    const remaining = removeCreationConversationSnapshot(conversationsRef.current, conversation.id);
-                    const sortedRemaining = [...remaining].sort((left, right) => conversationTimestamp(right.updatedAt) - conversationTimestamp(left.updatedAt));
-                    const fallback = sortedRemaining.find((item) => item.messages.length > 0) || sortedRemaining[0] || newConversation();
-                    const next = remaining.length ? remaining : [fallback];
-                    await session.remove(conversation.id, next);
-                    if (session !== historySessionRef.current || scope !== getActiveUserScope()) return;
-                    void session.sync();
-                    conversationsRef.current = next;
-                    setConversations(next);
-                    if (activeIdRef.current === conversation.id) {
-                        followLatestMessageRef.current = true;
-                        activeIdRef.current = fallback.id;
-                        setActiveId(fallback.id);
-                        selectConversationRoute(fallback.id);
-                        setPrompt("");
-                        setAttachments([]);
-                        setDraftReferences([]);
-                    }
+                    const result = await deleteCreationConversationSession({ scope: getActiveUserScope(), conversationId: conversation.id, mode: "records", cloud: Boolean(userId) });
+                    if (result.warnings.length) toast.warning(t("create.page.deleteSessionPartial", { reason: result.warnings.join("；") }));
                     toast.success(t("create.page.deleted"));
                 } catch (error) {
                     toast.error(error instanceof Error ? error.message : t("create.page.deleteFailed"));
@@ -1529,6 +1518,31 @@ export default function CreatePage() {
                 }
             },
         });
+    };
+
+    const deleteCurrentConversation = async (deleteMode: CreationConversationDeleteMode) => {
+        const target = activeConversation;
+        if (!target || deletingCurrentConversation) return;
+        if (busy || openingCanvas) {
+            toast.warning(t("create.page.deleteSessionBlocked"));
+            return;
+        }
+        setDeletingCurrentConversation(true);
+        try {
+            const result = await deleteCreationConversationSession({
+                scope: getActiveUserScope(),
+                conversationId: target.id,
+                mode: deleteMode,
+                cloud: Boolean(userId),
+            });
+            if (result.warnings.length) toast.warning(t("create.page.deleteSessionPartial", { reason: result.warnings.join("；") }));
+            toast.success(deleteMode === "full" ? t("create.page.deleteSessionFullDone") : t("create.page.deleted"));
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : t("create.page.deleteSessionFailed"));
+            throw error;
+        } finally {
+            setDeletingCurrentConversation(false);
+        }
     };
 
     const renameConversationTitle = (conversation: CreationConversation, title: string) => {
@@ -1762,6 +1776,9 @@ export default function CreatePage() {
             if (prompt.trim() && !busy && !referenceReplacementBusy) trackSiteTrafficAction(mode === "text" ? "creation_submit_text" : mode === "image" ? "creation_submit_image" : "creation_submit_video");
             void submit();
         },
+        onDeleteCurrentConversation: deleteCurrentConversation,
+        deletingCurrentConversation,
+        canDeleteCurrentConversation: !busy && !openingCanvas,
     };
 
     const showHistorySyncBanner = historySync.phase === "error" || historySync.phase === "conflict" || Boolean(historySync.unresolvedCount) || Boolean(historySync.message);

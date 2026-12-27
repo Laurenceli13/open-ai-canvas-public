@@ -79,7 +79,7 @@ export const zhCN = {
         failedWithReason: "删除画布失败：{{reason}}",
         failed: "删除画布失败，请稍后重试",
         title: "删除画布？",
-        body: "将删除 {{count}} 个画布，里面的节点和连线也会一起移除。",
+        body: "将删除 {{count}} 个画布，里面的节点和连线也会一起移除；画布中的媒体会移入素材库回收站，独立素材不会被删除。",
     },
     fileDrop: {
         title: "释放文件，放入创作空间",

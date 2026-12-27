@@ -20,8 +20,43 @@ for (const [key, value] of Object.entries({
 
 let canSelect = true;
 let activeId = "conversation-1";
-const conversations = Array.from({ length: 12 }, (_, index) => ({ id: `conversation-${index + 1}`, title: `创作 ${index + 1}`, mode: (["video", "image", "text"] as const)[index % 3], updatedAt: "2026-11-10T00:00:00Z" }));
-mock.module("@/hooks/use-creation-sidebar-history", () => ({ useCreationSidebarHistory: () => ({ items: conversations, loading: false, error: "", refetch: () => {}, activeId, canSelect }) }));
+const initialConversations = Array.from({ length: 12 }, (_, index) => ({ id: `conversation-${index + 1}`, title: `创作 ${index + 1}`, mode: (["video", "image", "text"] as const)[index % 3], updatedAt: "2026-11-10T00:00:00Z" }));
+let conversations = [...initialConversations];
+const deletedConversations: string[] = [];
+const deletedCanvases: string[] = [];
+const confirmCalls: Array<{ title?: unknown; content?: unknown; onOk?: () => Promise<unknown> | unknown }> = [];
+const messageCalls: Array<{ type: "success" | "error"; text: unknown }> = [];
+mock.module("antd", () => ({
+    App: {
+        useApp: () => ({
+            modal: {
+                confirm: (config: { title?: unknown; content?: unknown; onOk?: () => Promise<unknown> | unknown }) => {
+                    confirmCalls.push(config);
+                },
+            },
+            message: {
+                success: (text: unknown) => messageCalls.push({ type: "success", text }),
+                error: (text: unknown) => messageCalls.push({ type: "error", text }),
+            },
+        }),
+    },
+}));
+mock.module("@/hooks/use-creation-sidebar-history", () => ({
+    useCreationSidebarHistory: () => ({
+        items: conversations,
+        loading: false,
+        error: "",
+        refetch: () => {},
+        remove: async (id: string) => {
+            deletedConversations.push(id);
+            const nextId = conversations.find((item) => item.id !== id)?.id;
+            conversations = conversations.filter((item) => item.id !== id);
+            return { nextId, warnings: [] };
+        },
+        activeId,
+        canSelect,
+    }),
+}));
 mock.module("@/stores/use-user-store", () => ({ useUserStore: (selector: (state: { hydrated: boolean }) => unknown) => selector({ hydrated: true }) }));
 mock.module("@/lib/workspace-route-modules", () => ({ loadCanvasProjectPage: async () => ({}) }));
 mock.module("@/stores/use-config-store", () => ({ resolveBackendApiUrl: (url: string) => url }));
@@ -32,7 +67,8 @@ let failPage = 0;
 let holdPage = 0;
 let releasePage: (() => void) | undefined;
 let overlapping = false;
-const projects: CanvasLibrarySummary[] = Array.from({ length: 12 }, (_, index) => ({ id: `canvas-${index + 1}`, title: `画布 ${index + 1}`, createdAt: "2026-11-10T00:00:00Z", updatedAt: "2026-11-10T00:00:00Z", nodeCount: 0, previewNodes: [] }));
+const initialProjects: CanvasLibrarySummary[] = Array.from({ length: 12 }, (_, index) => ({ id: `canvas-${index + 1}`, title: `画布 ${index + 1}`, createdAt: "2026-11-10T00:00:00Z", updatedAt: "2026-11-10T00:00:00Z", nodeCount: 0, previewNodes: [] }));
+let projects = [...initialProjects];
 mock.module("@/services/api/user-data", () => ({
     listRemoteCanvasProjectsPage: async (options: { page: number; pageSize: number; signal?: AbortSignal }) => {
         calls.push(options);
@@ -46,6 +82,16 @@ mock.module("@/services/api/user-data", () => ({
         if (overlapping && options.page === 2) pageProjects[0] = projects[4];
         return { projects: pageProjects, page: options.page, pageSize: options.pageSize, total: projects.length, hasMore: options.page < 3 };
     },
+}));
+mock.module("@/services/user-data-sync", () => ({
+    deleteCanvasProjectsWithRemoteSync: async (ids: string[]) => {
+        deletedCanvases.push(...ids);
+        projects = projects.filter((project) => !ids.includes(project.id));
+    },
+}));
+mock.module("@/services/creation-conversation-delete", () => ({
+    retryPendingCreationConversationPurges: async () => {},
+    deleteCreationConversationSession: async () => ({ warnings: [] }),
 }));
 
 const { act } = await import("react");
@@ -67,11 +113,11 @@ function Location() {
         </output>
     );
 }
-async function render(userId = "user-a") {
+async function render(userId = "user-a", initialEntry = "/") {
     await act(async () =>
         root.render(
             <QueryClientProvider client={client}>
-                <MemoryRouter>
+                <MemoryRouter initialEntries={[initialEntry]}>
                     <WorkspaceSidebarHistory
                         userId={userId}
                         onNavigate={() => {
@@ -114,6 +160,12 @@ function button(label: string, group: string) {
 async function click(label: string, group: string) {
     await act(async () => button(label, group).click());
 }
+async function confirmModal(label: string) {
+    const call = confirmCalls.at(-1);
+    expect(call).toBeDefined();
+    expect(call?.title).toBe(label === "删除对话" ? "删除历史对话？" : "删除画布？");
+    await act(async () => await call?.onOk?.());
+}
 
 beforeEach(() => {
     calls.length = 0;
@@ -123,6 +175,12 @@ beforeEach(() => {
     overlapping = false;
     canSelect = true;
     activeId = "conversation-1";
+    conversations = [...initialConversations];
+    projects = [...initialProjects];
+    deletedConversations.length = 0;
+    deletedCanvases.length = 0;
+    confirmCalls.length = 0;
+    messageCalls.length = 0;
     navigated = 0;
     client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     host = document.createElement("div");
@@ -198,6 +256,7 @@ test("创作中阻止切换和新建，账号切换将两组重置为五条", as
     await eventually(() => expect(rows("画布")).toHaveLength(5));
     const second = section("对话").querySelectorAll<HTMLAnchorElement>("li a")[1];
     expect(second.getAttribute("aria-disabled")).toBe("true");
+    expect(section("对话").querySelector<HTMLButtonElement>('button[aria-label="删除对话 创作 1"]')!.disabled).toBe(true);
     await act(async () => second.click());
     await act(async () => section("对话").querySelector<HTMLAnchorElement>('a[aria-label="新建对话"]')!.click());
     expect(host.querySelector("output")?.textContent).toBe("/");
@@ -209,4 +268,28 @@ test("创作中阻止切换和新建，账号切换将两组重置为五条", as
     await eventually(() => expect(rows("画布")).toHaveLength(5));
     expect(rows("对话")).toHaveLength(5);
     expect(calls.map((call) => call.page)).toEqual([1, 2, 1]);
+});
+
+test("对话行可直接确认删除当前对话并切换下一项", async () => {
+    await render();
+    await eventually(() => expect(rows("对话")).toHaveLength(5));
+    const remove = section("对话").querySelector<HTMLButtonElement>('button[aria-label="删除对话 创作 1"]')!;
+    expect(remove).not.toBeNull();
+    await act(async () => remove.click());
+    await confirmModal("删除对话");
+    await eventually(() => expect(deletedConversations).toEqual(["conversation-1"]));
+    await eventually(() => expect(host.querySelector("output")?.textContent).toBe("/?conversation=conversation-2"));
+    expect(navigated).toBe(1);
+});
+
+test("画布行可直接确认删除当前画布并切换下一项", async () => {
+    await render("user-a", "/canvas/canvas-1");
+    await eventually(() => expect(rows("画布")).toHaveLength(5));
+    const remove = section("画布").querySelector<HTMLButtonElement>('button[aria-label="删除 画布 1"]')!;
+    expect(remove).not.toBeNull();
+    await act(async () => remove.click());
+    await confirmModal("删除");
+    await eventually(() => expect(deletedCanvases).toEqual(["canvas-1"]));
+    await eventually(() => expect(host.querySelector("output")?.textContent).toBe("/canvas/canvas-2"));
+    expect(navigated).toBe(1);
 });

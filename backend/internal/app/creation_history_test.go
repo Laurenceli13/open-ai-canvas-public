@@ -2,7 +2,9 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -24,7 +26,20 @@ func historyTestService(t *testing.T) (*Service, *gorm.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&model.CreationConversation{}, &model.CreationConversationMessage{}, &model.CreationConversationResource{}, &model.Resource{}, &model.Task{}, &model.CanvasProject{}); err != nil {
+	if err = db.AutoMigrate(
+		&model.CreationConversation{},
+		&model.CreationConversationMessage{},
+		&model.CreationConversationResource{},
+		&model.Resource{},
+		&model.Task{},
+		&model.TaskResourceReference{},
+		&model.Result{},
+		&model.TaskLog{},
+		&model.TaskTextDelta{},
+		&model.BillingOrder{},
+		&model.ApiCallLog{},
+		&model.CanvasProject{},
+	); err != nil {
 		t.Fatal(err)
 	}
 	sqlDB, _ := db.DB()
@@ -42,6 +57,13 @@ func syncHistory(t *testing.T, s *Service, id string, req CreationHistoryMutatio
 		t.Fatal(err)
 	}
 	return value
+}
+
+func creationTask(id, userID, conversationID string, status model.TaskStatus) model.Task {
+	raw, _ := json.Marshal(map[string]any{
+		"metadata": map[string]any{"source": "create-page", "conversationId": conversationID},
+	})
+	return model.Task{ID: id, UserID: userID, Status: status, Prompt: id, InputJSON: string(raw)}
 }
 
 func TestCreationHistoryMigrationRetryAndConcurrentAppend(t *testing.T) {
@@ -181,9 +203,32 @@ func TestCreationHistoryStaleMigrationRenameAndDeleteWins(t *testing.T) {
 	}
 }
 
-func TestCreationHistoryMediaTaskOwnershipAndNoCascade(t *testing.T) {
+func TestCreationHistoryDeleteCascadesConversationTasksOnly(t *testing.T) {
 	s, db := historyTestService(t)
-	for _, row := range []any{&model.Resource{ID: "r1", UserID: "u1", Status: model.ResourceStatusReady}, &model.Resource{ID: "r2", UserID: "u2", Status: model.ResourceStatusReady}, &model.Task{ID: "t1", UserID: "u1"}, &model.Task{ID: "t2", UserID: "u2"}} {
+	target := creationTask("t1", "u1", "c1", model.TaskStatusSucceeded)
+	target.BillingOrderID = "order-t1"
+	foreignUser := creationTask("t2", "u2", "c1", model.TaskStatusSucceeded)
+	otherConversation := creationTask("t3", "u1", "c2", model.TaskStatusSucceeded)
+	now := time.Now().UTC()
+	rows := []any{
+		&model.Resource{ID: "r1", UserID: "u1", Status: model.ResourceStatusReady},
+		&model.Resource{ID: "r2", UserID: "u2", Status: model.ResourceStatusReady},
+		&target,
+		&foreignUser,
+		&otherConversation,
+		&model.TaskResourceReference{TaskID: "t1", ResourceID: "r1", Role: model.TaskResourceInput},
+		&model.TaskResourceReference{TaskID: "t3", ResourceID: "r1", Role: model.TaskResourceInput},
+		&model.Result{ID: "result-t1", UserID: "u1", TaskID: "t1", Kind: "image"},
+		&model.Result{ID: "result-t3", UserID: "u1", TaskID: "t3", Kind: "image"},
+		&model.TaskLog{ID: "log-t1", UserID: "u1", TaskID: "t1", Level: "info", Message: "target"},
+		&model.TaskLog{ID: "log-t3", UserID: "u1", TaskID: "t3", Level: "info", Message: "other"},
+		&model.TaskTextDelta{ID: "delta-t1", UserID: "u1", TaskID: "t1", Sequence: 1, Content: "target", CreatedAt: now, ExpiresAt: now.Add(time.Hour)},
+		&model.TaskTextDelta{ID: "delta-t3", UserID: "u1", TaskID: "t3", Sequence: 1, Content: "other", CreatedAt: now, ExpiresAt: now.Add(time.Hour)},
+		&model.BillingOrder{ID: "order-t1", UserID: "u1", IdempotencyKey: "order-t1", TaskID: "t1", Status: model.BillingStatusSettled},
+		&model.ApiCallLog{ID: "api-t1", UserID: "u1", TaskID: "t1", Status: model.ApiCallStatusSucceeded},
+		&model.CanvasProject{ID: "canvas-1", UserID: "u1", Title: "保留画布", PayloadJSON: `{}`},
+	}
+	for _, row := range rows {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -209,16 +254,122 @@ func TestCreationHistoryMediaTaskOwnershipAndNoCascade(t *testing.T) {
 		t.Fatal("missing media reference protection")
 	}
 	syncHistory(t, s, "c1", CreationHistoryMutation{Delete: true})
-	var resources, tasks int64
+	var resources, tasks, results, logs, deltas, references, orders, calls, canvases int64
 	db.Model(&model.Resource{}).Count(&resources)
 	db.Model(&model.Task{}).Count(&tasks)
-	if resources != 2 || tasks != 2 {
-		t.Fatal("history delete cascaded into tasks or resources")
+	db.Model(&model.Result{}).Count(&results)
+	db.Model(&model.TaskLog{}).Count(&logs)
+	db.Model(&model.TaskTextDelta{}).Count(&deltas)
+	db.Model(&model.TaskResourceReference{}).Count(&references)
+	db.Model(&model.BillingOrder{}).Count(&orders)
+	db.Model(&model.ApiCallLog{}).Count(&calls)
+	db.Model(&model.CanvasProject{}).Count(&canvases)
+	if resources != 2 || tasks != 2 || results != 1 || logs != 1 || deltas != 1 || references != 1 || orders != 1 || calls != 1 || canvases != 1 {
+		t.Fatalf("unexpected cascade counts: resources=%d tasks=%d results=%d logs=%d deltas=%d refs=%d orders=%d calls=%d canvases=%d", resources, tasks, results, logs, deltas, references, orders, calls, canvases)
+	}
+	var targetTask, otherTask, foreignTask model.Task
+	if err := db.First(&targetTask, "id = ?", "t1").Error; !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("target task still exists: %v", err)
+	}
+	if err := db.First(&otherTask, "id = ?", "t3").Error; err != nil {
+		t.Fatalf("other conversation task deleted: %v", err)
+	}
+	if err := db.First(&foreignTask, "id = ?", "t2").Error; err != nil {
+		t.Fatalf("other user task deleted: %v", err)
 	}
 	db.Model(&model.CreationConversationResource{}).Count(&links)
 	if links != 0 {
 		t.Fatal("history reference retained after delete")
 	}
+}
+
+func TestCreationHistoryDeleteFindsMetadataTaskWithoutMessages(t *testing.T) {
+	s, db := historyTestService(t)
+	task := creationTask("t-meta", "u1", "meta-conv", model.TaskStatusFailed)
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	syncHistory(t, s, "meta-conv", CreationHistoryMutation{Delete: true})
+	if err := db.First(&model.Task{}, "id = ?", "t-meta").Error; !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("metadata-associated task still exists: %v", err)
+	}
+	if retry := syncHistory(t, s, "meta-conv", CreationHistoryMutation{Delete: true}); !retry.Deleted {
+		t.Fatal("repeated delete did not return the tombstone")
+	}
+}
+
+func TestCreationHistoryDeleteDoesNotCrossDeleteReferencedConversationTask(t *testing.T) {
+	s, db := historyTestService(t)
+	other := creationTask("t-other", "u1", "other-conversation", model.TaskStatusSucceeded)
+	if err := db.Create(&other).Error; err != nil {
+		t.Fatal(err)
+	}
+	message := historyMessage("m1", "cross reference", 0)
+	message.Data["taskIds"] = []any{"t-other"}
+	syncHistory(t, s, "current-conversation", CreationHistoryMutation{Messages: []CreationHistoryMessage{message}})
+	syncHistory(t, s, "current-conversation", CreationHistoryMutation{Delete: true})
+	if err := db.First(&model.Task{}, "id = ?", "t-other").Error; err != nil {
+		t.Fatalf("cross-conversation task deleted: %v", err)
+	}
+}
+
+func TestCreationHistoryDeleteRejectsActiveTasksAndUnsettledOrders(t *testing.T) {
+	for _, status := range []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning, model.TaskStatusTextReplay} {
+		t.Run(string(status), func(t *testing.T) {
+			s, db := historyTestService(t)
+			conversationID := "active-" + string(status)
+			task := creationTask("task-"+string(status), "u1", conversationID, status)
+			if err := db.Create(&task).Error; err != nil {
+				t.Fatal(err)
+			}
+			message := historyMessage("m1", "active", 0)
+			message.Data["taskIds"] = []any{task.ID}
+			syncHistory(t, s, conversationID, CreationHistoryMutation{Messages: []CreationHistoryMessage{message}})
+			_, err := s.SyncCreationHistory("u1", conversationID, CreationHistoryMutation{Delete: true})
+			var appErr *AppError
+			if !errors.As(err, &appErr) || appErr.Status != http.StatusConflict {
+				t.Fatalf("delete error = %v, want 409", err)
+			}
+			var conversation model.CreationConversation
+			if err := db.First(&conversation, "user_id = ? AND id = ?", "u1", conversationID).Error; err != nil || conversation.Deleted {
+				t.Fatalf("conversation changed after rejected delete: %v %+v", err, conversation)
+			}
+			if err := db.First(&model.Task{}, "id = ?", task.ID).Error; err != nil {
+				t.Fatalf("active task deleted: %v", err)
+			}
+		})
+	}
+
+	t.Run("unsettled-order", func(t *testing.T) {
+		s, db := historyTestService(t)
+		task := creationTask("task-order", "u1", "order-conversation", model.TaskStatusSucceeded)
+		task.BillingOrderID = "order-reserved"
+		if err := db.Create(&task).Error; err != nil {
+			t.Fatal(err)
+		}
+		order := model.BillingOrder{ID: "order-reserved", UserID: "u1", IdempotencyKey: "order-reserved", TaskID: task.ID, Status: model.BillingStatusReserved}
+		if err := db.Create(&order).Error; err != nil {
+			t.Fatal(err)
+		}
+		message := historyMessage("m1", "unsettled", 0)
+		message.Data["taskIds"] = []any{task.ID}
+		syncHistory(t, s, "order-conversation", CreationHistoryMutation{Messages: []CreationHistoryMessage{message}})
+		_, err := s.SyncCreationHistory("u1", "order-conversation", CreationHistoryMutation{Delete: true})
+		var appErr *AppError
+		if !errors.As(err, &appErr) || appErr.Status != http.StatusConflict {
+			t.Fatalf("delete error = %v, want 409", err)
+		}
+		var conversation model.CreationConversation
+		if err := db.First(&conversation, "user_id = ? AND id = ?", "u1", "order-conversation").Error; err != nil || conversation.Deleted {
+			t.Fatalf("conversation changed after unsettled delete: %v %+v", err, conversation)
+		}
+		if err := db.First(&model.Task{}, "id = ?", task.ID).Error; err != nil {
+			t.Fatalf("task deleted while order unsettled: %v", err)
+		}
+		if err := db.First(&model.BillingOrder{}, "id = ?", order.ID).Error; err != nil {
+			t.Fatalf("billing order deleted while unsettled: %v", err)
+		}
+	})
 }
 
 func TestCreationHistoryRejectsTransientAndCredentialPayloads(t *testing.T) {

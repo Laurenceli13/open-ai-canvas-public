@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"regexp"
 	"sort"
 	"strings"
@@ -225,6 +226,9 @@ func (s *Service) SyncCreationHistory(userID, id string, req CreationHistoryMuta
 	var result *CreationHistoryDetail
 	err := s.repo.MutateCreationConversation(userID, id, func(row *model.CreationConversation, repo *repository.Repository) error {
 		if row.Deleted {
+			if err := repo.DeleteCreationConversationTasks(userID, id); err != nil {
+				return err
+			}
 			result = &CreationHistoryDetail{CreationConversation: *row, Messages: []CreationHistoryMessage{}, Conflicts: []string{}}
 			return nil
 		}
@@ -234,6 +238,9 @@ func (s *Service) SyncCreationHistory(userID, id string, req CreationHistoryMuta
 			row.CanvasID = ""
 			row.Revision++
 			row.UpdatedAt = time.Now().UTC()
+			if err := repo.DeleteCreationConversationTasks(userID, id); err != nil {
+				return err
+			}
 			if err := repo.ClearCreationConversationMessages(userID, id); err != nil {
 				return err
 			}
@@ -385,5 +392,11 @@ func (s *Service) SyncCreationHistory(userID, id string, req CreationHistoryMuta
 		result.Conflicts = conflicts
 		return nil
 	})
+	if errors.Is(err, repository.ErrCreationConversationActiveTasks) {
+		return nil, NewAppError(http.StatusConflict, "对话包含仍在生成的任务，请等待任务完成后再删除")
+	}
+	if errors.Is(err, repository.ErrCreationConversationUnsettledBilling) {
+		return nil, NewAppError(http.StatusConflict, "对话包含尚未结算的生成任务，请等待结算完成后再删除")
+	}
 	return result, err
 }

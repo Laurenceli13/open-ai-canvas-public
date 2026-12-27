@@ -54,11 +54,19 @@ export function useCreationSidebarHistory(userId: string) {
     );
     const error = failure?.userId === userId ? failure.message : "";
     const home = pathname === "/" || pathname === "/create";
+    const remove = useCallback(
+        async (conversationId: string) => {
+            const { deleteCreationConversationSession } = await import("@/services/creation-conversation-delete");
+            return deleteCreationConversationSession({ scope: userId, conversationId, mode: "records", cloud: true });
+        },
+        [userId],
+    );
     return {
         items,
         loading: !hydrated || (conversations === null && !error),
         error,
         refetch: () => setAttempt((value) => value + 1),
+        remove,
         activeId: home ? navigation?.activeId || "" : "",
         canSelect: home ? Boolean(navigation?.canSelect) : true,
     };
