@@ -60,6 +60,7 @@ type AudioSettingsPanelProps = {
     references?: CanvasResourceReference[];
     onBindingsChange?: (bindings: CanvasAudioVoiceBinding[]) => void;
     onConfigChange: (key: CanvasAudioSettingKey, value: string) => void;
+    onOpenMuseVoicePicker?: () => void;
     theme: CanvasTheme;
     showTitle?: boolean;
     className?: string;
@@ -119,6 +120,7 @@ export function AudioSettingsPanel({
     references = [],
     onBindingsChange,
     onConfigChange,
+    onOpenMuseVoicePicker,
     theme,
     showTitle = true,
     className = "w-[var(--panel-width-compact)] space-y-4",
@@ -475,6 +477,11 @@ export function AudioSettingsPanel({
                                 </span>
                                 <div className="flex shrink-0 flex-wrap justify-end gap-2">
                                     {officialVoiceSampleUrl ? <AudioVoiceSampleButton url={officialVoiceSampleUrl} label={officialVoiceItem?.label || "当前音色"} /> : null}
+                                    {museAudio && onOpenMuseVoicePicker ? (
+                                        <Button size="small" icon={<LibraryBig className="size-3.5" />} onClick={onOpenMuseVoicePicker}>
+                                            Muse 音色挑选
+                                        </Button>
+                                    ) : null}
                                     {officialProvider ? (
                                         <Button size="small" icon={<LibraryBig className="size-3.5" />} onClick={() => setLibraryOpen(true)}>
                                             音色库

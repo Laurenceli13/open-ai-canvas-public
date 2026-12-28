@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Select } from "antd";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,8 @@ import { logicalModelIDForConfig, resolveModelRequestConfig, type AiConfig } fro
 import { CanvasSettingsPopover, type CanvasSettingsPlacement } from "./canvas-settings-popover";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasAudioVoiceBinding } from "@/lib/canvas/canvas-audio-voice-bindings";
+
+const MuseAudioVoicePickerModal = lazy(() => import("@/components/canvas/muse-audio-voice-picker-modal").then((module) => ({ default: module.MuseAudioVoicePickerModal })));
 
 export type CanvasAudioSettingKey =
     | "audioMode"
@@ -71,6 +73,7 @@ export function CanvasAudioSettingsPopover({ config, prompt, estimatedCredits, r
     const referenceVoice = source.mode === "unified_edit" && referenceAudioLabels.length > 0;
     const [open, setOpen] = useState(false);
     const [manager, setManager] = useState(false);
+    const [musePickerOpen, setMusePickerOpen] = useState(false);
     const selection = source.mode === "tts" ? voiceSelection(config) : undefined;
     const value = normalizeAudioVoiceForConfig(config, config.audioVoice);
     const saved = value.startsWith("profile:");
@@ -151,6 +154,10 @@ export function CanvasAudioSettingsPopover({ config, prompt, estimatedCredits, r
                     references={references}
                     onBindingsChange={onBindingsChange}
                     onConfigChange={onConfigChange}
+                    onOpenMuseVoicePicker={() => {
+                        setOpen(false);
+                        setMusePickerOpen(true);
+                    }}
                     theme={theme}
                     className="space-y-4"
                 />
@@ -168,6 +175,21 @@ export function CanvasAudioSettingsPopover({ config, prompt, estimatedCredits, r
                         setManager(false);
                     }}
                 />
+            ) : null}
+            {musePickerOpen ? (
+                <Suspense fallback={null}>
+                    <MuseAudioVoicePickerModal
+                        open
+                        value={value}
+                        theme={theme}
+                        onClose={() => setMusePickerOpen(false)}
+                        onSelect={(voiceId) => {
+                            onConfigChange("audioLanguage", "");
+                            select(voiceId);
+                            setMusePickerOpen(false);
+                        }}
+                    />
+                </Suspense>
             ) : null}
         </>
     );

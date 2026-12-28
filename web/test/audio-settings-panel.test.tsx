@@ -167,6 +167,21 @@ describe("canvas audio settings", () => {
         expect(freeHtml).not.toContain('value="alloy"');
     });
 
+    test("adds one Muse voice pack entry without changing other audio providers", () => {
+        const channel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
+        const muse = {
+            ...defaultConfig,
+            model: "muse-audio",
+            audioModel: "muse-audio",
+            channels: [channel],
+        };
+        const museHtml = renderToStaticMarkup(<AudioSettingsPanel config={muse} theme={theme} onConfigChange={() => {}} onOpenMuseVoicePicker={() => {}} />);
+        expect(museHtml).toContain("Muse 音色挑选");
+        expect(museHtml).toContain("留空为自由生成");
+        const doubaoHtml = renderToStaticMarkup(<AudioSettingsPanel config={config} theme={theme} onConfigChange={() => {}} onOpenMuseVoicePicker={() => {}} />);
+        expect(doubaoHtml).not.toContain("Muse 音色挑选");
+    });
+
     test("keeps the upstream voice controls for non-Muse audio providers", () => {
         const html = renderToStaticMarkup(<AudioSettingsPanel config={{ ...defaultConfig, audioMode: "tts", audioVoice: "alloy" }} theme={theme} onConfigChange={() => {}} />);
         expect(html).toContain('aria-label="渠道音色 ID"');

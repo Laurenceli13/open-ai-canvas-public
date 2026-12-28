@@ -51,7 +51,7 @@ afterAll(() => {
     }
 });
 
-async function render(protocol: string, model: string, changes: Array<[string, string]>) {
+async function render(protocol: string, model: string, changes: Array<[string, string]>, onOpenMuseVoicePicker?: () => void) {
     const initial = {
         ...defaultConfig,
         model,
@@ -70,6 +70,7 @@ async function render(protocol: string, model: string, changes: Array<[string, s
                     changes.push([key, value]);
                     setConfig((current) => ({ ...current, [key]: value }));
                 }}
+                onOpenMuseVoicePicker={onOpenMuseVoicePicker}
             />
         );
     }
@@ -94,6 +95,17 @@ async function resetClone() {
 }
 
 describe("official audio voice input", () => {
+    test("opens the Muse voice pack from the compact audio settings button", async () => {
+        let opened = 0;
+        await render("muse2api-audio", "muse-audio", [], () => {
+            opened += 1;
+        });
+        const button = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((item) => item.textContent?.includes("Muse 音色挑选"));
+        expect(button).toBeDefined();
+        await act(async () => button!.click());
+        expect(opened).toBe(1);
+    });
+
     test("shows voice cloning only for administrators", async () => {
         const previousUser = useUserStore.getState().user;
         await act(async () => useUserStore.setState({ user: { id: "admin", username: "admin", displayName: "管理员", role: "admin", status: "active" } }));
