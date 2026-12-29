@@ -6,6 +6,8 @@
 
 <p align="center">让一个故事，从文字走向银幕</p>
 
+> **二改声明**：本项目基于 [ddcat-ai/open-ai-canvas](https://github.com/ddcat-ai/open-ai-canvas)（Open AI Canvas）进行二次开发，原始版权归 ddcat 及 Open AI Canvas contributors 所有。感谢上游作者与社区贡献者的工作。本仓库保留原项目的许可证、NOTICE 与第三方版权声明；新增的账户、积分、计费、渠道协议、对象存储、备份与运营能力等修改由本仓库维护者提供，不代表上游官方版本。
+
 <p align="center">
   <a href="https://github.com/ddcat-ai/open-ai-canvas">GitHub</a> ·
   <a href="docs/content/docs/overview/features.mdx">功能</a> ·
