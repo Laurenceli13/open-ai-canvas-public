@@ -32,6 +32,7 @@ import type { CanvasAudioSettingKey } from "@/components/canvas/canvas-audio-set
 import { canvasReferenceDisplayName, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasAudioVoiceBinding } from "@/lib/canvas/canvas-audio-voice-bindings";
 import { CanvasReferenceAudioPreview } from "@/components/canvas/canvas-reference-audio-preview";
+import { museCanvasPickSampleUrl } from "@/lib/muse-canvas-pick-samples";
 import { findMuseAudioVoice, museAudioVoiceOptionLabel, museAudioVoiceSearchText, type MuseAudioVoiceCatalog } from "@/lib/muse-audio-voices";
 import { requestMuseAudioVoiceCatalog, requestOfficialAudioVoiceCatalog, type OfficialAudioVoice } from "@/services/api/audio";
 import {
@@ -288,7 +289,8 @@ export function AudioSettingsPanel({
     const currentVoice = voices.some((item) => item.value === voice) ? voices : [{ value: voice, label: voice || "不指定音色" }, ...voices];
     const museVoiceOptions: OfficialVoiceOption[] = (museVoiceCatalog?.data || []).map((item) => ({ value: museAudioVoiceOptionLabel(item), label: museAudioVoiceOptionLabel(item), search: museAudioVoiceSearchText(item), voiceId: item.id }));
     const museVoiceItem = museVoiceCatalog?.data.find((item) => item.id === voice || item.officialVoiceId === voice);
-    const museVoiceStatus = museVoiceCatalogState === "ready" ? `${museVoiceCatalog?.data.length || 0} 个官方音色 · 留空为自由生成` : museVoiceCatalogState === "failed" ? "官方音色暂不可用 · 留空为自由生成" : "正在加载官方音色 · 留空为自由生成";
+    const museVoiceStatus =
+        museVoiceCatalogState === "ready" ? `${museVoiceCatalog?.data.length || 0} 个官方音色 · 选中后可试听 · 留空为自由生成` : museVoiceCatalogState === "failed" ? "官方音色暂不可用 · 留空为自由生成" : "正在加载官方音色 · 留空为自由生成";
     const fallbackOfficialCatalog = officialProvider ? staticOfficialCatalog(config, officialProvider) : [];
     const officialCatalogData = officialCatalog !== null ? officialCatalog : fallbackOfficialCatalog;
     const myVoiceProfiles = voiceProfiles.filter((profile) => profileMatchesConfig(profile, officialProvider, currentModel));
@@ -303,13 +305,14 @@ export function AudioSettingsPanel({
     const officialVoiceOptions: OfficialVoiceOption[] = museAudio ? museVoiceOptions : Array.from(new Map([...officialCatalogOptions, ...myVoiceOptions].map((item) => [item.value, item])).values());
     const officialVoiceItem = museAudio ? museVoiceOptions.find((item) => item.voiceId === voice || item.value === voice) : officialVoiceOptions.find((item) => item.value === voice);
     const hasOfficialVoicePicker = museAudio || Boolean(officialProvider);
-    const committedOfficialVoiceInput = officialVoiceItem?.label || voice;
-    const officialVoiceKey = officialVoiceItem ? `${officialVoiceItem.value}:${officialVoiceItem.label}` : voice;
+    const committedOfficialVoiceInput = officialVoiceItem?.label || (museVoiceItem ? museAudioVoiceOptionLabel(museVoiceItem) : voice);
+    const officialVoiceKey = `${officialVoiceItem?.value || museVoiceItem?.id || voice}:${committedOfficialVoiceInput}`;
     const [officialVoiceInput, setOfficialVoiceInput] = useState(committedOfficialVoiceInput);
     useEffect(() => setOfficialVoiceInput(committedOfficialVoiceInput), [officialVoiceKey]);
     const findOfficialVoiceOption = (value: string) => officialVoiceOptions.find((item) => item.value === value || item.label === value);
     const officialVoiceInputIsOption = Boolean(findOfficialVoiceOption(officialVoiceInput));
-    const officialVoiceSampleUrl = String((officialVoiceItem as { sampleUrl?: string } | undefined)?.sampleUrl || "");
+    const officialVoiceSampleUrl = String((officialVoiceItem as { sampleUrl?: string } | undefined)?.sampleUrl || "") || (museAudio ? museCanvasPickSampleUrl(museVoiceItem?.officialVoiceId || museVoiceItem?.id || voice) : "");
+    const officialVoiceSampleLabel = officialVoiceItem?.label || (museVoiceItem ? museAudioVoiceOptionLabel(museVoiceItem) : voice) || "当前音色";
     const officialVoiceStatus = museAudio
         ? museVoiceStatus
         : officialCatalogState === "failed"
@@ -476,7 +479,7 @@ export function AudioSettingsPanel({
                                     {museAudio ? "留空为自由生成" : "支持官方音色、我的音色和手动 ID"}
                                 </span>
                                 <div className="flex shrink-0 flex-wrap justify-end gap-2">
-                                    {officialVoiceSampleUrl ? <AudioVoiceSampleButton url={officialVoiceSampleUrl} label={officialVoiceItem?.label || "当前音色"} /> : null}
+                                    {officialVoiceSampleUrl ? <AudioVoiceSampleButton url={officialVoiceSampleUrl} label={officialVoiceSampleLabel} /> : null}
                                     {museAudio && onOpenMuseVoicePicker ? (
                                         <Button size="small" icon={<LibraryBig className="size-3.5" />} onClick={onOpenMuseVoicePicker}>
                                             Muse 音色挑选

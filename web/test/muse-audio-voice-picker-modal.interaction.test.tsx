@@ -79,7 +79,14 @@ describe("Muse audio voice picker modal", () => {
         );
 
         expect(document.body.textContent).toContain("Muse 音色挑选");
-        expect(document.body.textContent).toContain("源包 455 条，合并 2 个重复 ID");
+        expect(document.body.textContent).toContain("源包 486 条，合并 27 个重复 ID");
+        expect(document.body.textContent).toContain("画布精选 31");
+
+        const canvasPicks = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="radio"]')).find((item) => item.closest("label")?.textContent?.includes("画布精选 31"));
+        expect(canvasPicks).toBeDefined();
+        await act(async () => canvasPicks!.click());
+        expect(document.querySelectorAll("article")).toHaveLength(31);
+        expect(document.body.textContent).toContain("暖阳阳台");
 
         const input = document.querySelector<HTMLInputElement>('[aria-label="搜索 Muse 音色"]');
         expect(input).not.toBeNull();

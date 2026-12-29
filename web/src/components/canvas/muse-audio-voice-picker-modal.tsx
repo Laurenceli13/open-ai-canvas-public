@@ -5,13 +5,14 @@ import { Check, Copy, LibraryBig, Pause, RotateCcw, Search, Volume2 } from "luci
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useCopyText } from "@/hooks/use-copy-text";
 import type { CanvasTheme } from "@/lib/canvas-theme";
-import rawVoicePack from "@/lib/muse-audio-voices-455.json";
+import { findMuseCanvasPickSample } from "@/lib/muse-canvas-pick-samples";
+import rawVoicePack from "@/lib/muse-audio-voices-486-v4.json";
 import { filterMuseVoicePack, museVoiceSampleUrl, normalizeMuseVoicePack, type MuseVoicePackFilter, type MuseVoiceSample, type MuseVoicePackVoice } from "@/lib/muse-voice-pack";
 
 const PAGE_SIZE = 36;
 const VOICE_PACK = normalizeMuseVoicePack(rawVoicePack);
 
-type QuickUse = "" | "chinese" | "短剧角色" | "口播讲解" | "直播带货";
+type QuickUse = "" | "画布精选" | "chinese" | "短剧角色" | "口播讲解" | "直播带货";
 
 type MuseAudioVoicePickerModalProps = {
     open: boolean;
@@ -26,7 +27,16 @@ function sampleKey(voice: MuseVoicePackVoice, sample: MuseVoiceSample) {
 }
 
 function sampleLabel(voice: MuseVoicePackVoice, sample: MuseVoiceSample) {
-    return voice.samples.length > 1 ? (sample.short ? "短版试听" : "完整试听") : `${voice.name} 试听`;
+    if (sample.kind === "canvas_pick") return "画布精选试听";
+    if (sample.kind === "short") return "短版试听";
+    return voice.samples.length > 1 ? (voice.canvasPick ? "扩展试听" : "完整试听") : `${voice.name} 试听`;
+}
+
+function sampleButtonText(voice: MuseVoicePackVoice, sample: MuseVoiceSample) {
+    if (sample.kind === "canvas_pick") return "画布精选";
+    if (sample.kind === "short") return "短版";
+    if (voice.samples.length > 1) return voice.canvasPick ? "扩展" : "完整";
+    return "试听";
 }
 
 export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, onSelect }: MuseAudioVoicePickerModalProps) {
@@ -67,6 +77,7 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
     const quickOptions = useMemo<Array<{ value: QuickUse; label: string }>>(
         () => [
             { value: "", label: `全部 ${VOICE_PACK.voices.length}` },
+            { value: "画布精选", label: `画布精选 ${VOICE_PACK.canvasPickCount}` },
             { value: "chinese", label: `中文专属 ${VOICE_PACK.voices.filter((voice) => voice.chinese).length}` },
             { value: "短剧角色", label: "短剧角色" },
             { value: "口播讲解", label: "口播讲解" },
@@ -90,6 +101,7 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
     const visibleVoices = filteredVoices.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
     const filtered = Boolean(query.trim() || quickUse || gender || accent || category);
     const duplicateCount = VOICE_PACK.duplicateCount;
+    const selectedVoiceId = findMuseCanvasPickSample(value)?.officialVoiceId || value.trim();
 
     const stopSample = () => {
         audioRef.current?.pause();
@@ -156,7 +168,7 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
                         aria-label="搜索 Muse 音色"
                         prefix={<Search className="size-4" />}
                         value={query}
-                        placeholder="搜索音色名、ID、口音、风格或使用场景"
+                        placeholder="搜索中文名、英文名、ID、口音、语言或使用场景"
                         onChange={(event) => {
                             resetView();
                             setQuery(event.target.value);
@@ -189,6 +201,7 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
                         options={[
                             { value: "F", label: "女声" },
                             { value: "M", label: "男声" },
+                            { value: "N", label: "中性" },
                         ]}
                         onChange={(next) => {
                             resetView();
@@ -228,30 +241,37 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
 
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs" style={{ color: theme.node.muted }}>
                     <span>
-                        源包 {VOICE_PACK.sourceCount} 条{duplicateText(duplicateCount)}，每个音色 ID 只展示一次，重复项保留多段试听
+                        源包 {VOICE_PACK.sourceCount} 条{duplicateText(duplicateCount)}；画布精选 {VOICE_PACK.canvasPickCount} 个均保留独立试听
                     </span>
                     <span>留空仍可自由生成；点击“使用此音色”会直接写入当前音频节点</span>
                 </div>
 
                 <div className="grid max-h-[54vh] grid-cols-1 gap-2 overflow-y-auto pr-1 xl:grid-cols-2" aria-busy={deferredQuery !== query}>
                     {visibleVoices.map((voice) => {
-                        const selected = value.trim() === voice.id;
+                        const selected = selectedVoiceId === voice.id;
+                        const displayName = voice.nameZh || voice.name;
+                        const meta = [voice.nameZh ? voice.name : "", voice.languageLabel || voice.accentLabel, voice.toneLabel, voice.categoryLabel].filter(Boolean).join(" · ") || voice.description;
                         return (
                             <article key={voice.id} className="rounded-lg border p-3" style={cardStyle(selected)}>
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                         <div className="flex min-w-0 items-center gap-2">
-                                            <h3 className="m-0 truncate text-sm font-semibold" title={voice.name}>
-                                                {voice.name}
+                                            <h3 className="m-0 truncate text-sm font-semibold" title={`${displayName}${voice.nameZh ? ` / ${voice.name}` : ""}`}>
+                                                {displayName}
                                             </h3>
+                                            {voice.canvasPick ? (
+                                                <span className="shrink-0 rounded border px-1.5 py-0.5 text-[11px]" style={chipStyle}>
+                                                    画布精选
+                                                </span>
+                                            ) : null}
                                             {voice.chinese ? (
                                                 <span className="shrink-0 rounded border px-1.5 py-0.5 text-[11px]" style={chipStyle}>
                                                     中文专属
                                                 </span>
                                             ) : null}
                                         </div>
-                                        <p className="m-0 mt-1 truncate text-xs" style={{ color: theme.node.muted }} title={voice.description}>
-                                            {[voice.accentLabel, voice.toneZh || voice.tone, voice.categoryLabel].filter(Boolean).join(" · ") || voice.description}
+                                        <p className="m-0 mt-1 truncate text-xs" style={{ color: theme.node.muted }} title={meta}>
+                                            {meta}
                                         </p>
                                     </div>
                                     <span className="shrink-0 text-xs" style={{ color: theme.node.muted }}>
@@ -260,11 +280,13 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
                                 </div>
 
                                 <div className="mt-2 flex flex-wrap gap-1.5">
-                                    {voice.uses.map((use) => (
-                                        <span key={use} className="rounded border px-1.5 py-0.5 text-[11px]" style={chipStyle}>
-                                            {use}
-                                        </span>
-                                    ))}
+                                    {voice.uses
+                                        .filter((use) => use !== "画布精选")
+                                        .map((use) => (
+                                            <span key={use} className="rounded border px-1.5 py-0.5 text-[11px]" style={chipStyle}>
+                                                {use}
+                                            </span>
+                                        ))}
                                     {voice.archetype && voice.archetype !== voice.categoryLabel ? (
                                         <span className="rounded border px-1.5 py-0.5 text-[11px]" style={chipStyle}>
                                             {voice.archetype}
@@ -276,7 +298,7 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
                                     <code className="min-w-0 flex-1 truncate text-[11px]" title={voice.id}>
                                         {voice.id}
                                     </code>
-                                    <Button type="text" size="small" aria-label={`复制 ${voice.name} 的音色 ID`} icon={<Copy className="size-3.5" />} onClick={() => copyText(voice.id, "音色 ID 已复制")} />
+                                    <Button type="text" size="small" aria-label={`复制 ${displayName} 的音色 ID`} icon={<Copy className="size-3.5" />} onClick={() => copyText(voice.id, "音色 ID 已复制")} />
                                 </div>
 
                                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -291,7 +313,7 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
                                                     icon={playing ? <Pause className="size-3.5" /> : <Volume2 className="size-3.5" />}
                                                     onClick={() => toggleSample(voice, sample)}
                                                 >
-                                                    {voice.samples.length > 1 ? (sample.short ? "短版" : "完整") : "试听"}
+                                                    {sampleButtonText(voice, sample)}
                                                 </Button>
                                             );
                                         })}

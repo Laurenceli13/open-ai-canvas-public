@@ -1,10 +1,12 @@
-export const MUSE_VOICE_PACK_SOURCE_COUNT = 455;
-export const MUSE_VOICE_PACK_VOICE_COUNT = 453;
-export const MUSE_VOICE_SAMPLE_ROOT = "muse-voice-samples/v1";
-export const MUSE_VOICE_USES = ["短剧角色", "口播讲解", "直播带货"] as const;
+export const MUSE_VOICE_PACK_SOURCE_COUNT = 486;
+export const MUSE_VOICE_PACK_VOICE_COUNT = 459;
+export const MUSE_VOICE_PACK_CANVAS_PICK_COUNT = 31;
+export const MUSE_VOICE_SAMPLE_ROOT = "muse-voice-samples/v4";
+export const MUSE_VOICE_USES = ["短剧角色", "口播讲解", "直播带货", "画布精选"] as const;
 
 export type MuseVoiceUse = (typeof MUSE_VOICE_USES)[number];
-export type MuseVoiceGender = "F" | "M" | "";
+export type MuseVoiceGender = "F" | "M" | "N" | "";
+export type MuseVoiceSampleKind = "canvas_pick" | "short" | "general";
 
 export type MuseVoiceSample = {
     file: string;
@@ -12,22 +14,29 @@ export type MuseVoiceSample = {
     label: string;
     line: string;
     short: boolean;
+    kind: MuseVoiceSampleKind;
+    category: string;
 };
 
 export type MuseVoicePackVoice = {
     id: string;
     slug: string;
     name: string;
+    nameZh: string;
     gender: MuseVoiceGender;
     genderLabel: string;
     accent: string;
     accentLabel: string;
+    language: string;
+    languageLabel: string;
     tone: string;
     toneZh: string;
     toneLabel: string;
     description: string;
     chinese: boolean;
     uses: MuseVoiceUse[];
+    canvasPick: boolean;
+    canvasPickOrder: number;
     category: string;
     categoryLabel: string;
     archetype: string;
@@ -39,6 +48,7 @@ export type MuseVoicePack = {
     sourceCount: number;
     voiceCount: number;
     chineseDedicated: number;
+    canvasPickCount: number;
     duplicateCount: number;
     voices: MuseVoicePackVoice[];
 };
@@ -74,6 +84,7 @@ const MUSE_VOICE_ACCENT_LABELS: Readonly<Record<string, string>> = {
     chinese: "中文",
     "chinese (china)": "中文（中国大陆）",
     "dutch (netherlands)": "荷兰语（荷兰）",
+    english: "英语",
     "european portuguese": "欧洲葡萄牙语",
     "european spanish": "欧洲西班牙语",
     filipino: "菲律宾英语",
@@ -204,11 +215,11 @@ export function museVoiceCategoryLabel(category: string, archetype = "") {
 
 function normalizeGender(value: unknown): MuseVoiceGender {
     const gender = text(value).toUpperCase();
-    return gender === "F" || gender === "M" ? gender : "";
+    return gender === "F" || gender === "M" || gender === "N" ? gender : "";
 }
 
 function genderLabel(gender: MuseVoiceGender) {
-    return gender === "F" ? "女声" : gender === "M" ? "男声" : "";
+    return gender === "F" ? "女声" : gender === "M" ? "男声" : gender === "N" ? "中性" : "";
 }
 
 function normalizeUseFilter(value: string) {
@@ -216,6 +227,7 @@ function normalizeUseFilter(value: string) {
     const lower = normalized.toLowerCase();
     if (!normalized || lower === "all" || normalized === "全部") return "";
     if (normalized === "中文专属" || lower === "chinese") return "中文专属";
+    if (normalized === "画布精选" || normalized === "精选" || lower === "canvas" || lower === "canvas_pick" || lower === "featured") return "画布精选";
     return normalized;
 }
 
@@ -223,6 +235,7 @@ function normalizeGenderFilter(value: string) {
     const normalized = value.trim().toLowerCase();
     if (["f", "female", "女", "女声"].includes(normalized)) return "F";
     if (["m", "male", "男", "男声"].includes(normalized)) return "M";
+    if (["n", "neutral", "中", "中性"].includes(normalized)) return "N";
     return "";
 }
 
@@ -232,8 +245,15 @@ function sampleFile(value: unknown) {
     return match?.[1]?.toLowerCase() || "";
 }
 
-function sampleLabel(file: string, slug: string) {
-    return slug.endsWith("-short") || file.endsWith("-short.mp3") ? "短版试听" : "试听";
+function sampleKind(file: string, slug: string, uses: MuseVoiceUse[]): MuseVoiceSampleKind {
+    if (uses.includes("画布精选") || slug.startsWith("canvas-") || file.startsWith("canvas-")) return "canvas_pick";
+    return slug.endsWith("-short") || file.endsWith("-short.mp3") ? "short" : "general";
+}
+
+function sampleLabel(kind: MuseVoiceSampleKind) {
+    if (kind === "canvas_pick") return "画布精选试听";
+    if (kind === "short") return "短版试听";
+    return "试听";
 }
 
 function normalizeUses(value: unknown) {
@@ -250,6 +270,7 @@ export function normalizeMuseVoicePack(value: unknown): MuseVoicePack {
     const rawVoices = Array.isArray(payload.voices) ? payload.voices.slice(0, 1000) : [];
     const voices: MuseVoicePackVoice[] = [];
     const indexById = new Map<string, number>();
+    let canvasPickOrder = 0;
 
     for (const raw of rawVoices) {
         const item = record(raw);
@@ -258,7 +279,9 @@ export function normalizeMuseVoicePack(value: unknown): MuseVoicePack {
         const file = sampleFile(item.sample);
         const slug = text(item.slug) || file.replace(/\.mp3$/i, "");
         const name = text(item.name) || slug || id;
+        const nameZh = text(item.name_zh);
         const accent = text(item.accent);
+        const language = text(item.language);
         const category = text(item.category).toLowerCase();
         const archetype = text(item.archetype_zh);
         const tone = text(item.tone);
@@ -266,39 +289,72 @@ export function normalizeMuseVoicePack(value: unknown): MuseVoicePack {
         const description = text(item.desc);
         const chinese = truthy(item.chinese);
         const uses = normalizeUses(item.uses);
-        const sample: MuseVoiceSample | null = file ? { file, fileName: file, label: sampleLabel(file, slug), line: text(item.sample_line), short: slug.endsWith("-short") || file.endsWith("-short.mp3") } : null;
+        const canvasPick = uses.includes("画布精选");
+        const currentCanvasPickOrder = canvasPick ? ++canvasPickOrder : 0;
+        const kind = sampleKind(file, slug, uses);
+        const sample: MuseVoiceSample | null = file
+            ? {
+                  file,
+                  fileName: file,
+                  label: sampleLabel(kind),
+                  line: text(item.sample_line),
+                  short: kind === "short",
+                  kind,
+                  category: text(item.sample_category),
+              }
+            : null;
         const existingIndex = indexById.get(id);
         if (existingIndex !== undefined) {
             const existing = voices[existingIndex];
-            if (sample && !existing.samples.some((item) => item.file === sample.file)) existing.samples.push(sample);
+            if (sample && !existing.samples.some((item) => item.file === sample.file)) {
+                if (sample.kind === "canvas_pick") existing.samples.unshift(sample);
+                else existing.samples.push(sample);
+            }
             for (const use of uses) {
                 if (!existing.uses.includes(use)) existing.uses.push(use);
             }
             existing.chinese ||= chinese;
+            existing.nameZh ||= nameZh;
+            existing.language ||= language;
+            existing.languageLabel ||= language;
+            existing.accent ||= accent;
+            existing.accentLabel ||= museVoiceAccentLabel(accent);
             existing.description ||= description;
             existing.tone ||= tone;
             existing.toneZh ||= toneZh;
+            existing.toneLabel ||= toneZh || tone;
             existing.category ||= category;
             existing.categoryLabel ||= museVoiceCategoryLabel(category, archetype);
             existing.archetype ||= archetype;
+            existing.archetypeLabel ||= archetype || existing.categoryLabel;
+            if (canvasPick) {
+                existing.canvasPick = true;
+                existing.canvasPickOrder = currentCanvasPickOrder;
+            }
             continue;
         }
         indexById.set(id, voices.length);
         const categoryLabel = museVoiceCategoryLabel(category, archetype);
+        const gender = normalizeGender(item.gender);
         voices.push({
             id,
             slug,
             name,
-            gender: normalizeGender(item.gender),
-            genderLabel: genderLabel(normalizeGender(item.gender)),
+            nameZh,
+            gender,
+            genderLabel: genderLabel(gender),
             accent,
             accentLabel: museVoiceAccentLabel(accent),
+            language,
+            languageLabel: language,
             tone,
             toneZh,
             toneLabel: toneZh || tone,
             description,
             chinese,
             uses,
+            canvasPick,
+            canvasPickOrder: currentCanvasPickOrder,
             category,
             categoryLabel,
             archetype,
@@ -311,6 +367,7 @@ export function normalizeMuseVoicePack(value: unknown): MuseVoicePack {
         sourceCount: number(payload.total) || rawVoices.length,
         voiceCount: voices.length,
         chineseDedicated: voices.filter((voice) => voice.chinese).length,
+        canvasPickCount: voices.filter((voice) => voice.canvasPick).length,
         duplicateCount: Math.max(0, rawVoices.length - voices.length),
         voices,
     };
@@ -320,11 +377,14 @@ export function museVoicePackSearchText(voice: MuseVoicePackVoice) {
     return [
         voice.id,
         voice.name,
+        voice.nameZh,
         voice.slug,
         voice.gender,
         voice.genderLabel,
         voice.accent,
         voice.accentLabel,
+        voice.language,
+        voice.languageLabel,
         voice.tone,
         voice.toneZh,
         voice.description,
@@ -332,7 +392,7 @@ export function museVoicePackSearchText(voice: MuseVoicePackVoice) {
         voice.categoryLabel,
         voice.archetype,
         ...voice.uses,
-        ...voice.samples.flatMap((sample) => [sample.file, sample.label, sample.line]),
+        ...voice.samples.flatMap((sample) => [sample.file, sample.label, sample.line, sample.kind, sample.category]),
     ]
         .filter(Boolean)
         .join(" ")
@@ -347,7 +407,7 @@ export function filterMuseVoicePack(input: MuseVoicePack | MuseVoicePackVoice[],
     const accent = text(filters.accent);
     const category = text(filters.category);
     const categoryKey = category.toLowerCase();
-    return voices.filter((voice) => {
+    const filtered = voices.filter((voice) => {
         if (query && !museVoicePackSearchText(voice).includes(query)) return false;
         if (use === "中文专属") {
             if (!voice.chinese) return false;
@@ -359,6 +419,7 @@ export function filterMuseVoicePack(input: MuseVoicePack | MuseVoicePackVoice[],
         if (category && voice.category !== categoryKey && voice.categoryLabel !== category && voice.archetype !== category) return false;
         return true;
     });
+    return use === "画布精选" ? filtered.sort((left, right) => left.canvasPickOrder - right.canvasPickOrder) : filtered;
 }
 
 export function museVoiceSampleUrl(sample: string, baseUrl?: string) {

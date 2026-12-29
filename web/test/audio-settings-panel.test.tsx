@@ -157,6 +157,7 @@ describe("canvas audio settings", () => {
         expect(html).toContain("自由生成");
         expect(html).toContain("正在加载官方音色");
         expect(html).toContain("留空为自由生成");
+        expect(html).toContain("试听");
         expect(html).not.toContain("MUSE2API 音频模式");
         expect(html).not.toContain("MUSE2API 语言");
         expect(html).not.toContain("MUSE2API 背景音乐");
@@ -165,6 +166,23 @@ describe("canvas audio settings", () => {
         expect(freeHtml).toContain("自由生成");
         expect(freeHtml).toContain("搜索官方音色，或输入自定义描述");
         expect(freeHtml).not.toContain('value="alloy"');
+    });
+
+    test("plays the v4 curated sample for selected Muse menu ids and official voice ids", () => {
+        const channel = createModelChannel({ id: "muse-audio", models: ["muse-audio"], interfaceType: "muse2api-audio", baseUrl: "https://muse.aisubroyal.ccwu.cc" });
+        const muse = {
+            ...defaultConfig,
+            model: "muse-audio",
+            audioModel: "muse-audio",
+            channels: [channel],
+        };
+        const menuHtml = renderToStaticMarkup(<AudioSettingsPanel config={{ ...muse, audioVoice: "en-mellow-saxophone" }} theme={theme} onConfigChange={() => {}} />);
+        const officialHtml = renderToStaticMarkup(<AudioSettingsPanel config={{ ...muse, audioVoice: "avocado_v2:Lily" }} theme={theme} onConfigChange={() => {}} />);
+        const extendedHtml = renderToStaticMarkup(<AudioSettingsPanel config={{ ...muse, audioVoice: "avocado_v2:MAI_01" }} theme={theme} onConfigChange={() => {}} />);
+
+        expect(menuHtml).toContain("试听");
+        expect(officialHtml).toContain("试听");
+        expect(extendedHtml).not.toContain('aria-label="试听');
     });
 
     test("adds one Muse voice pack entry without changing other audio providers", () => {
