@@ -56,6 +56,15 @@ test("MiniMax H3 and METASO offer every duration from 4 to 30 seconds", () => {
     }
 });
 
+test("MiniMax H3 Max uses the official 5-15 second, 480P/768P/1080P contract", () => {
+    const profile = defaultModelCapabilityConfig("minimax-video", "MiniMax-H3-Max").video!;
+    assert.deepEqual(profile.duration, { selection: "range", min: 5, max: 15, step: 1, default: 5 });
+    assert.deepEqual(profile.resolutions, ["480P", "768P", "1080P"]);
+    assert.equal(profile.defaultResolution, "768P");
+    assert.deepEqual(profile.generateAudio, { supported: true, default: true });
+    assert.ok(profile.operations.includes("reference_to_video"));
+});
+
 test("video order profiles follow the protocol across upstream model renames", () => {
     for (const model of ["", "Studio/Cut-V3", "新档位-Preview"]) {
         const video = defaultModelCapabilityConfig("video-order-v1", model).video!;

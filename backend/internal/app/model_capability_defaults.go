@@ -321,6 +321,11 @@ func DefaultModelCapabilityConfigForModel(protocol string, modelName string) *Mo
 		video.Resolutions = []string{"768P", "2K"}
 		video.DefaultResolution = "768P"
 		video.Watermark = VideoBooleanConfig{Supported: true, Default: false}
+		if strings.EqualFold(strings.TrimSpace(modelName), "MiniMax-H3-Max") {
+			video.Duration = VideoDurationConfig{Selection: "range", Min: 5, Max: 15, Step: 1, Default: 5}
+			video.Resolutions = []string{"480P", "768P", "1080P"}
+			video.GenerateAudio = VideoBooleanConfig{Supported: true, Default: true}
+		}
 	case model.ChannelInterfaceType("metaso-h3"):
 		video.Operations = append(video.Operations, "reference_to_video")
 		video.References.MaxImages = 9

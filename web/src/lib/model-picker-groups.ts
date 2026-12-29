@@ -26,6 +26,13 @@ function modelSortOrder(config: AiConfig, value: string | undefined) {
     return cost?.sortOrder ?? 0;
 }
 
+function logicalModelGroup(config: AiConfig, value: string) {
+    const model = modelOptionName(value).toLowerCase();
+    const icon = modelIcon(config, value);
+    if (icon === "AgnesAI" || model.startsWith("agnes-")) return { label: "Agnes", icon: "AgnesAI" };
+    return { label: "系统模型", icon };
+}
+
 // 一级按已设置的模型展示名跨渠道聚合，空值归入未分类；二级保留独立调用与售价。
 export function groupModelsForPicker(config: AiConfig, options: string[]): ModelPickerGroup[] {
     const groups = new Map<string, ModelPickerGroup>();
@@ -45,15 +52,24 @@ export function groupModelsForPicker(config: AiConfig, options: string[]): Model
         }
         const otherModels = models.filter((value) => !isDirectSystemModel(config, value));
         if (otherModels.length) {
-            const key = JSON.stringify(["channel", channel.id]);
-            groups.set(key, {
-                key,
-                label: channel.scope === "system" ? "系统模型" : channel.name || "未命名渠道",
-                icon: modelIcon(config, otherModels[0]),
-                scope: channel.id === PUBLIC_MODEL_CATALOG_ID ? "" : "我的模型",
-                kind: "channel",
-                models: groupModelsByDisplayName(config, otherModels),
-            });
+            const buckets = new Map<string, { label: string; icon: string; models: string[] }>();
+            for (const value of otherModels) {
+                const group = channel.id === PUBLIC_MODEL_CATALOG_ID ? logicalModelGroup(config, value) : { label: channel.scope === "system" ? "系统模型" : channel.name || "未命名渠道", icon: modelIcon(config, value) };
+                const current = buckets.get(group.label);
+                if (current) current.models.push(value);
+                else buckets.set(group.label, { ...group, models: [value] });
+            }
+            for (const [label, bucket] of buckets) {
+                const key = JSON.stringify(["channel", channel.id, label]);
+                groups.set(key, {
+                    key,
+                    label,
+                    icon: bucket.icon || modelIcon(config, bucket.models[0]),
+                    scope: channel.id === PUBLIC_MODEL_CATALOG_ID ? "" : "我的模型",
+                    kind: "channel",
+                    models: groupModelsByDisplayName(config, bucket.models),
+                });
+            }
         }
     }
     const result = Array.from(groups.values());

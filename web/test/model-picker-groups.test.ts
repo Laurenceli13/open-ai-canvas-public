@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { groupModelsForPicker, modelChannelLabel } from "../src/lib/model-picker-groups";
 import { groupModelsByDisplayName, modelCompatibilityError, modelGroupReferenceLimits, resolveCompatibleModel } from "../src/lib/model-selection";
 import { modelQuoteRequest, priceTiersForCurrentSelection, priceTierSummaryLabel } from "../src/lib/model-pricing";
-import { systemChannelModelChannels } from "../src/lib/user-session";
-import type { PublicChannelCatalog, PublicChannelModel } from "../src/services/api/logical-models";
-import { defaultConfig, normalizeConfigSnapshot, resolveModelRequestConfig, selectableModelsByCapability } from "../src/stores/use-config-store";
+import { logicalModelChannels, systemChannelModelChannels } from "../src/lib/user-session";
+import type { PublicChannelCatalog, PublicChannelModel, PublicLogicalModel } from "../src/services/api/logical-models";
+import { defaultConfig, normalizeConfigSnapshot, PUBLIC_MODEL_CATALOG_ID, resolveModelRequestConfig, selectableModelsByCapability } from "../src/stores/use-config-store";
 import { defaultModelCapabilityConfig } from "../src/lib/model-capabilities";
 import { buildGenerationConfig } from "../src/lib/canvas/canvas-project-generation";
 import { CanvasNodeType } from "../src/types/canvas";
@@ -193,4 +193,35 @@ test("new models share 未分类 while explicit groups equal to model IDs remain
         ["upstream-b", ["upstream::b"]],
     ]);
     expect(groups[1].models[0].models).toEqual(["upstream::c"]);
+});
+
+test("Agnes logical models use the Agnes first-level group while other logical models stay under 系统模型", () => {
+    const logical = (id: string, code: string, name: string, icon: string): PublicLogicalModel => ({
+        id,
+        code,
+        name,
+        icon,
+        capability: "text",
+        protocol: "chat-completion",
+        sortOrder: 0,
+        pricePolicy: "channel",
+        billingMode: "fixed_request",
+        unitPriceMicrocredits: 1_000_000,
+        inputPriceMicrocredits: 0,
+        outputPriceMicrocredits: 0,
+        cachedPriceMicrocredits: 0,
+        priceTiers: [{ selector: {}, resolution: "*", videoSeconds: 0, billingMode: "fixed_request", unitPriceMicrocredits: 1_000_000, inputTokenPriceMicrocredits: 0, outputTokenPriceMicrocredits: 0, cachedTokenPriceMicrocredits: 0 }],
+        capabilitySpec: { version: 1, capability: "text" },
+        capabilityProfiles: [{ version: 1, capability: "text" }],
+        defaultOptions: {},
+        available: true,
+    });
+    const channels = logicalModelChannels([logical("agnes-text", "agnes-2.5-flash", "Agnes 2.5 Flash", "AgnesAI"), logical("agnes-fast", "agnes-3.0-flash", "Agnes 3.0 Flash", ""), logical("other-text", "other-text", "Other Text", "OpenAI")]);
+    const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels, textModel: `${PUBLIC_MODEL_CATALOG_ID}::agnes-2.5-flash` } }).config;
+    const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "text"));
+    expect(groups.map((group) => [group.label, group.icon, group.kind])).toEqual([
+        ["Agnes", "AgnesAI", "channel"],
+        ["系统模型", "OpenAI", "channel"],
+    ]);
+    expect(groups[0]!.models.map((group) => group.label)).toEqual(["Agnes 2.5 Flash", "Agnes 3.0 Flash"]);
 });

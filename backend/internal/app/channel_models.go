@@ -281,6 +281,9 @@ func (s *Service) SaveAdminChannelModel(actor *model.User, channelID string, id 
 	item.Tags = tags
 	item.Description = description
 	item.Icon = strings.TrimSpace(req.Icon)
+	if item.Icon == "" {
+		item.Icon = defaultChannelModelIcon(channel, modelKey)
+	}
 	item.Capability = capability
 	item.Protocol = protocol
 	if priceCurrency != "" {
@@ -357,6 +360,19 @@ func (s *Service) SaveAdminChannelModel(actor *model.User, channelID string, id 
 	}
 	s.invalidateRouteCatalog()
 	return item, nil
+}
+
+func defaultChannelModelIcon(channel *model.ModelChannel, modelKey string) string {
+	if channel == nil {
+		return ""
+	}
+	if strings.EqualFold(strings.TrimSpace(channel.APIFormat), "agnes") || strings.Contains(strings.ToLower(channel.BaseURL), "agnes-ai.com") {
+		return "AgnesAI"
+	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(modelKey)), "minimax-") {
+		return "Minimax"
+	}
+	return ""
 }
 
 func normalizeChannelModelContract(channel *model.ModelChannel, req ChannelModelRequest) (string, string, string, model.ChannelInterfaceType, error) {

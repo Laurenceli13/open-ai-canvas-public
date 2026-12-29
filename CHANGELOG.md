@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## v1.9.41 - 2026-12-29
+
+### 模型目录与渠道数据
+
+- Agnes 逻辑模型在创作端改为独立一级类目「Agnes」，并统一使用官方 `AgnesAI` 图标；后台后续拉取、导入或保存 Agnes 模型也会自动补齐品牌图标。
+- 实测 7 个免费 Agnes API Key 后，统一收敛模型目录：保留 `agnes-2.5-flash`、`agnes-3.0-flash`、`agnes-image-2.0-flash`、`agnes-image-2.1-flash`、`agnes-image-2.5-flash`、`agnes-video-2.5-flash`，移除 Pro、sys1、标准视频和 3.0 Preview 等付费或不可用模型。
+- 修复 Agnes Image 2.0/2.1 被误配为文本协议的问题；两者暂不启用，等待管理员另行定价。
+- 补齐 MiniMax H3 与 H3 Max 的 `Minimax` 图标；H3 Max 按 MiniMax 官方开放平台实际成本补齐 480P/768P/1080P 价格档，但保持停用，因为当前 METASO 渠道尚未开放该模型。
+- 移除 METASO 静态目录中尚未开放的 H3 Max 幽灵项，并补齐 `minimax-video` 协议的 H3 Max 能力边界：5–15 秒、480P/768P/1080P、支持原生音频与多模态参考。
+
 ## v1.9.40 - 2026-12-29
 
 ### Muse 试听音频 v4

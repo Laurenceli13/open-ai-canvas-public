@@ -259,7 +259,7 @@ func (s *Service) FetchChannelModelCatalog(ctx context.Context, actor *model.Use
 }
 
 // METASO 的 MiniMax H3 网关不提供 OpenAI /models 目录，只提供视频生成接口。
-// 目录拉取使用官方插件已知的模型，避免后台把正常渠道误报为接口故障。
+// 目录拉取使用当前实际开放的模型；H3-Max 尚未开放，不能作为可拉取模型。
 func staticMetasoChannelModelCatalog(baseURL, apiFormat string) ([]ChannelModelCatalogItem, bool) {
 	parsed, err := url.Parse(strings.TrimSpace(baseURL))
 	if err != nil || parsed.Scheme != "https" {
@@ -291,25 +291,6 @@ func staticMetasoChannelModelCatalog(baseURL, apiFormat string) ([]ChannelModelC
 					{Value: "4"}, {Value: "5"}, {Value: "10"}, {Value: "15"}, {Value: "30"},
 				},
 				Resolution: []ChannelModelCatalogOption{{Value: "768P"}, {Value: "2K"}},
-			},
-			SupportsImages: boolPointer(true),
-			MinImages:      intPointer(0),
-			MaxImages:      intPointer(9),
-		},
-		{
-			ID:                     "MiniMax-H3-Max",
-			DisplayName:            "METASO MiniMax H3 Max",
-			ModelType:              "video",
-			SupportedEndpointTypes: []string{"video"},
-			DefaultParameters: ChannelModelCatalogDefaultParameters{
-				AspectRatio: "16:9", DurationSeconds: "5", Resolution: "480P",
-			},
-			Options: ChannelModelCatalogOptions{
-				AspectRatio: ratios,
-				DurationSeconds: []ChannelModelCatalogOption{
-					{Value: "5"}, {Value: "10"}, {Value: "15"},
-				},
-				Resolution: []ChannelModelCatalogOption{{Value: "480P"}, {Value: "768P"}},
 			},
 			SupportsImages: boolPointer(true),
 			MinImages:      intPointer(0),

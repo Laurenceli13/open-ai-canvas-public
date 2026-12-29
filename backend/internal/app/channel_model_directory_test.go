@@ -18,7 +18,7 @@ func TestMetasoChannelModelCatalogUsesKnownModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(models) != 2 || models[0].ID != "MiniMax-H3" || models[1].ID != "MiniMax-H3-Max" {
+	if len(models) != 1 || models[0].ID != "MiniMax-H3" {
 		t.Fatalf("METASO static catalog = %#v", models)
 	}
 }
@@ -66,5 +66,17 @@ func TestChannelModelDirectoryDefaultsAndCustomNames(t *testing.T) {
 	public, err = svc.sanitizeChannelModel(saved)
 	if err != nil || public.ChannelLabel != request.ModelKey || saved.ChannelLabel != "" {
 		t.Fatalf("long default label = %q, %v", public.ChannelLabel, err)
+	}
+}
+
+func TestChannelModelDirectoryDefaultsBrandIcons(t *testing.T) {
+	if got := defaultChannelModelIcon(&model.ModelChannel{APIFormat: "agnes", BaseURL: "https://apihub.agnes-ai.com"}, "agnes-2.5-flash"); got != "AgnesAI" {
+		t.Fatalf("Agnes icon = %q", got)
+	}
+	if got := defaultChannelModelIcon(&model.ModelChannel{APIFormat: "minimax", BaseURL: "https://metaso.cn"}, "MiniMax-H3-Max"); got != "Minimax" {
+		t.Fatalf("MiniMax icon = %q", got)
+	}
+	if got := defaultChannelModelIcon(&model.ModelChannel{APIFormat: "openai", BaseURL: "https://example.com"}, "model-a"); got != "" {
+		t.Fatalf("unrelated icon = %q", got)
 	}
 }
