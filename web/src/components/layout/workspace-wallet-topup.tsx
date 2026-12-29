@@ -7,10 +7,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
 import { PaymentBrandIcon } from "@/components/payment-brand-icons";
+import { WorkspaceState } from "@/components/layout/workspace-state";
 import { formatCredits } from "@/constant/credits";
 import { currentLocale, translate } from "@/i18n";
 import { accountStorageMeter, accountStorageStateMessage, formatStorageCapacity, formatStorageDate, formatStorageDuration } from "@/lib/account-storage-usage";
 import { estimatePaymentCharge, type PaymentOption } from "@/lib/payment-options";
+import { progressFillStyle } from "@/lib/progress-fill";
 import { cn } from "@/lib/utils";
 import { formatPaymentAmount, type TopupProduct, type TopupProductKind } from "@/services/api/payments";
 import type { AccountFileStorageUsage } from "@/services/api/resources";
@@ -169,31 +171,33 @@ function StorageSummary({ usage, grants, onCleanAssets }: { usage?: AccountFileS
     const totalDisplay = meter.unlimited ? t("account.layout.storage.unlimited") : meter.totalLabel;
     return (
         <div className="wallet-topup-storage">
-            <div className="wallet-topup-storage-usage">
-                <span>
-                    <Trans i18nKey="account.wallet.topup.used" values={{ used: usage ? meter.usedLabel : "--", total: usage ? totalDisplay : "--" }} components={{ b: <b /> }} />
-                </span>
-                <span
-                    className={cn("wallet-topup-storage-track", meter.tone !== "ok" && `is-${meter.tone}`)}
-                    role="progressbar"
-                    aria-label={t("account.layout.storage.progress")}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.round(meter.percent)}
-                >
-                    <span style={{ width: `${meter.percent}%` }} />
-                </span>
-                <span className="wallet-topup-storage-split">
-                    {meter.unlimited
-                        ? t("account.layout.storage.unlimitedHint")
-                        : meter.customLimitLabel
-                          ? t("account.layout.storage.personalLimit", { size: meter.customLimitLabel })
-                          : meter.purchasedLabel
-                            ? t("account.wallet.topup.basePurchased", { base: meter.baseLabel, purchased: meter.purchasedLabel })
-                            : t("account.wallet.topup.base", { size: meter.baseLabel })}
-                </span>
-            </div>
-            {stateMessage ? (
+            {usage ? (
+                <div className="wallet-topup-storage-usage">
+                    <span>
+                        <Trans i18nKey="account.wallet.topup.used" values={{ used: meter.usedLabel, total: totalDisplay }} components={{ b: <b /> }} />
+                    </span>
+                    <span
+                        className={cn("wallet-topup-storage-track", meter.tone !== "ok" && `is-${meter.tone}`)}
+                        role="progressbar"
+                        aria-label={t("account.layout.storage.progress")}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(meter.percent)}
+                    >
+                        <span style={progressFillStyle(meter.percent)} />
+                    </span>
+                    <span className="wallet-topup-storage-split">
+                        {meter.unlimited
+                            ? t("account.layout.storage.unlimitedHint")
+                            : meter.customLimitLabel
+                              ? t("account.layout.storage.personalLimit", { size: meter.customLimitLabel })
+                              : meter.purchasedLabel
+                                ? t("account.wallet.topup.basePurchased", { base: meter.baseLabel, purchased: meter.purchasedLabel })
+                                : t("account.wallet.topup.base", { size: meter.baseLabel })}
+                    </span>
+                </div>
+            ) : null}
+            {usage && stateMessage ? (
                 <div className={cn("wallet-topup-storage-alert", meter.state === "read_only" && "is-read-only")} role="status">
                     <CircleAlert aria-hidden="true" />
                     <span>{stateMessage}</span>
@@ -234,6 +238,7 @@ export function WalletTopupPanel({
     membership,
     membershipError,
     onCleanAssets,
+    onRedeem,
 }: {
     loading: boolean;
     products: TopupProduct[];
@@ -255,17 +260,19 @@ export function WalletTopupPanel({
     membership?: MembershipStatus;
     membershipError?: string;
     onCleanAssets: () => void;
+    onRedeem?: () => void;
 }) {
     const { t } = useTranslation();
     const groupsRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (loading || !focusKind) return;
-        const container = groupsRef.current;
-        const target = container?.querySelector<HTMLElement>(`[data-topup-kind="${focusKind}"]`);
-        if (!container || !target) return;
-        // 只滚动分组列表本身。scrollIntoView 会连带滚动 overflow: hidden 的祖先（弹窗外壳、内容区），
-        // 把页头和页签推出可视区且无法滚回。
+        const groups = groupsRef.current;
+        const target = groups?.querySelector<HTMLElement>(`[data-topup-kind="${focusKind}"]`);
+        if (!groups || !target) return;
+        // 窄屏将套餐和结算栏放进同一滚动区，只移动实际滚动容器。
+        const container = getComputedStyle(groups).overflowY === "visible" ? groups.closest<HTMLElement>(".workspace-wallet-shell") : groups;
+        if (!container) return;
         const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
         container.scrollTo({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }, [loading, focusKind, focusToken]);
@@ -295,7 +302,7 @@ export function WalletTopupPanel({
 
     return (
         <div className="workspace-wallet-content wallet-topup">
-            <div ref={groupsRef} className="wallet-topup-groups">
+            <div ref={groupsRef} className={cn("wallet-topup-groups", !products.length && "is-empty")}>
                 {kinds.map((kind) => (
                     <TopupGroup
                         key={kind}
@@ -308,6 +315,15 @@ export function WalletTopupPanel({
                         {kind === "storage" ? <StorageSummary usage={storageUsage} grants={storageGrants} onCleanAssets={onCleanAssets} /> : null}
                     </TopupGroup>
                 ))}
+                {!products.length ? (
+                    <WorkspaceState
+                        compact
+                        icon="wallet"
+                        title={t("account.wallet.topup.unavailableTitle")}
+                        description={onRedeem ? t("account.wallet.topup.unavailableDescription") : undefined}
+                        action={onRedeem ? <Button onClick={onRedeem}>{t("account.wallet.redeemTitle")}</Button> : undefined}
+                    />
+                ) : null}
             </div>
 
             {products.length ? (
@@ -371,15 +387,7 @@ export function WalletTopupPanel({
                         {t("account.wallet.topup.payNow")}
                     </Button>
                 </footer>
-            ) : (
-                <div className="workspace-wallet-inline-state">
-                    <CircleAlert />
-                    <div>
-                        <strong>{t("account.wallet.topup.unavailableTitle")}</strong>
-                        <span>{t("account.wallet.topup.unavailableDescription")}</span>
-                    </div>
-                </div>
-            )}
+            ) : null}
         </div>
     );
 }

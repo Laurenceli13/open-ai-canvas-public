@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { App } from "antd";
 import { ChevronDown, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Trash2, Video } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router";
 
@@ -13,17 +13,36 @@ import { resolveBackendApiUrl } from "@/stores/use-config-store";
 import { useCreationSidebarHistory } from "@/hooks/use-creation-sidebar-history";
 import { useUserStore } from "@/stores/use-user-store";
 import { CanvasNodeType } from "@/types/canvas";
+import { useThemePack } from "@/themes/use-theme-pack";
 
 const PAGE_SIZE = 5;
 
 function HistorySection({ title, action, children, loading }: { title: string; action?: ReactNode; children: ReactNode; loading?: boolean }) {
+    const studio = useThemePack()?.id === "clear-studio";
+    const [open, setOpen] = useState(true);
+    const contentId = useId();
     return (
         <section className="workspace-history-section" aria-label={title} aria-busy={loading || undefined}>
             <header className="workspace-history-heading">
-                <h2>{title}</h2>
+                <h2>
+                    {studio ? (
+                        <button type="button" className="clear-studio-history-toggle" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}>
+                            {title}
+                            <ChevronDown aria-hidden />
+                        </button>
+                    ) : (
+                        title
+                    )}
+                </h2>
                 {action}
             </header>
-            {children}
+            {studio ? (
+                <div id={contentId} className="clear-studio-history-fold" data-open={open} inert={!open}>
+                    <div>{children}</div>
+                </div>
+            ) : (
+                children
+            )}
         </section>
     );
 }

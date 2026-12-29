@@ -24,15 +24,19 @@ export function AssetStorageUsage() {
             aria-busy={query.isPending}
             title={meter.unlimited ? t("library.assets.storage.unlimitedHint") : stateMessage ? t("library.assets.storage.hintWithState", { state: stateMessage }) : t("library.assets.storage.hint")}
         >
-            <span className="assets-storage-usage-icon" aria-hidden="true">
-                <HardDrive />
-            </span>
-            <span className="assets-storage-usage-title">{meter.state === "read_only" ? t("library.assets.storage.readOnly") : meter.state === "grace" ? t("library.assets.storage.overQuota") : t("library.assets.storage.title")}</span>
-            {usage ? (
-                <>
+            <span className="asset-storage-facts">
+                <span className="assets-storage-usage-icon" aria-hidden="true">
+                    <HardDrive />
+                </span>
+                <span className="assets-storage-usage-title">{meter.state === "read_only" ? t("library.assets.storage.readOnly") : meter.state === "grace" ? t("library.assets.storage.overQuota") : t("library.assets.storage.title")}</span>
+                {usage ? (
                     <span className="assets-storage-usage-value" aria-label={meter.unlimited ? t("library.assets.storage.valueTextUnlimited", { used: formatStorageBytes(usage.usedBytes) }) : undefined}>
                         {formatStorageBytes(usage.usedBytes)} / {totalLabel}
                     </span>
+                ) : null}
+            </span>
+            {usage ? (
+                <span className="asset-storage-level" data-tone={meter.tone}>
                     {meter.unlimited ? (
                         <span className="assets-storage-usage-percent">{t("library.assets.storage.unlimited")}</span>
                     ) : (
@@ -54,7 +58,7 @@ export function AssetStorageUsage() {
                             </button>
                         </>
                     )}
-                </>
+                </span>
             ) : query.isError ? (
                 <span className="assets-storage-usage-status">
                     {t("library.assets.storage.unavailable")}

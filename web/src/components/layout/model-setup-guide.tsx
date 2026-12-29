@@ -8,7 +8,7 @@ import { navigateToSettings } from "@/lib/settings-navigation";
 import { useConfigStore } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 
-export function ModelSetupGuide({ hidden = false }: { hidden?: boolean }) {
+export function ModelSetupGuide({ hidden = false, compact = false }: { hidden?: boolean; compact?: boolean }) {
     const { t } = useTranslation();
     const reducedMotion = useReducedMotion();
     const [dismissed, setDismissed] = useState(false);
@@ -27,6 +27,21 @@ export function ModelSetupGuide({ hidden = false }: { hidden?: boolean }) {
         close();
         navigateToSettings({ section: "models" });
     };
+
+    if (compact) {
+        return (
+            <aside className="relative mx-3 flex shrink-0 items-center self-center gap-1 rounded-full bg-[var(--workspace-panel-bg)] px-1 text-xs text-foreground">
+                <button type="button" className="flex min-h-9 min-w-0 items-center gap-2 rounded-full px-3 text-left hover:bg-muted" onClick={openModels} title={t("account.layout.modelGuide.description")}>
+                    <Plug className="size-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
+                    {t("account.layout.modelGuide.title")}
+                    <ArrowRight className="size-3.5 shrink-0" aria-hidden />
+                </button>
+                <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full text-foreground/70 hover:bg-muted hover:text-foreground" onClick={close} aria-label={t("account.layout.modelGuide.close")}>
+                    <X className="size-4" />
+                </button>
+            </aside>
+        );
+    }
 
     return (
         <motion.aside
