@@ -26,10 +26,8 @@ type workflowTemplateSeedItem struct {
 }
 
 func migrateWorkflowTemplateCatalog(tx *gorm.DB) error {
-	if !tx.Migrator().HasColumn(&model.DiscoverCanvas{}, "CoverPath") {
-		if err := tx.Migrator().AddColumn(&model.DiscoverCanvas{}, "CoverPath"); err != nil {
-			return fmt.Errorf("添加发现画布静态封面字段失败: %w", err)
-		}
+	if err := tx.AutoMigrate(&model.DiscoverCanvas{}); err != nil {
+		return fmt.Errorf("迁移发现画布表失败: %w", err)
 	}
 	data, err := builtin.FS.ReadFile("omniboard/discover_catalog.json")
 	if err != nil {

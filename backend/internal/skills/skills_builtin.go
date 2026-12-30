@@ -270,7 +270,7 @@ func loadBuiltinSkillPackages(tombstones interface {
 	}
 	for index := range packages {
 		skill := &packages[index].skill
-		if strings.TrimSpace(skill.ShowcaseMediaJSON) != "" {
+		if strings.HasPrefix(skill.ID, "wf-") && strings.TrimSpace(skill.ShowcaseMediaJSON) != "" {
 			continue
 		}
 		cover, ok := covers[skill.ID]

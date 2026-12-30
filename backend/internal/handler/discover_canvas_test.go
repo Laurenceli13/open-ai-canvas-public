@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -315,7 +316,7 @@ func TestDiscoverCanvasStandaloneCoverDelivery(t *testing.T) {
 	if updated.CoverURL != coverPath || updated.AssetCount != 0 {
 		t.Fatalf("unexpected cover URL or snapshot stats: %+v", updated)
 	}
-	list := request(http.MethodGet, publicPath, "", nil, http.StatusOK)
+	list := request(http.MethodGet, publicPath+"?category="+url.QueryEscape("短剧分镜"), "", nil, http.StatusOK)
 	if !bytes.Contains(list.Body.Bytes(), []byte(coverPath)) {
 		t.Fatalf("public list did not return the cover URL: %s", list.Body.String())
 	}
