@@ -1,6 +1,7 @@
 package database
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -23,28 +24,37 @@ type workflowTemplateSeedItem struct {
 	SnapshotPayloadJSON string   `json:"snapshotPayloadJson"`
 	SourceCanvasID      string   `json:"sourceCanvasId"`
 	SortOrder           int      `json:"sortOrder"`
+	ExecutablePilot     bool     `json:"executablePilot"`
+}
+
+func loadWorkflowTemplates() ([]workflowTemplateSeedItem, error) {
+	data, err := builtin.FS.ReadFile("omniboard/discover_catalog.json")
+	if err != nil {
+		return nil, fmt.Errorf("读取行业工作流画布目录失败: %w", err)
+	}
+	var catalog struct {
+		Items []workflowTemplateSeedItem `json:"items"`
+	}
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		return nil, fmt.Errorf("解析行业工作流画布目录失败: %w", err)
+	}
+	if len(catalog.Items) == 0 {
+		return nil, fmt.Errorf("行业工作流画布目录为空")
+	}
+	return catalog.Items, nil
 }
 
 func migrateWorkflowTemplateCatalog(tx *gorm.DB) error {
 	if err := tx.AutoMigrate(&model.DiscoverCanvas{}); err != nil {
 		return fmt.Errorf("迁移发现画布表失败: %w", err)
 	}
-	data, err := builtin.FS.ReadFile("omniboard/discover_catalog.json")
+	items, err := loadWorkflowTemplates()
 	if err != nil {
-		return fmt.Errorf("读取行业工作流画布目录失败: %w", err)
-	}
-	var catalog struct {
-		Items []workflowTemplateSeedItem `json:"items"`
-	}
-	if err := json.Unmarshal(data, &catalog); err != nil {
-		return fmt.Errorf("解析行业工作流画布目录失败: %w", err)
-	}
-	if len(catalog.Items) == 0 {
-		return fmt.Errorf("行业工作流画布目录为空")
+		return err
 	}
 	stamp := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
-	rows := make([]model.DiscoverCanvas, 0, len(catalog.Items))
-	for _, item := range catalog.Items {
+	rows := make([]model.DiscoverCanvas, 0, len(items))
+	for _, item := range items {
 		if item.ID == "" || item.Title == "" || item.Category == "" || item.SnapshotPayloadJSON == "" {
 			return fmt.Errorf("行业工作流画布 %q 元数据不完整", item.ID)
 		}
@@ -80,4 +90,58 @@ func migrateWorkflowTemplateCatalog(tx *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// Only snapshots shipped in v138 are eligible. Admin-edited display fields
+// are compared independently so a custom title does not block the upgrade.
+type workflowPilotBaseline struct {
+	hash, title, description string
+	sortOrder                int
+}
+
+func migrateExecutableWorkflowPilots(tx *gorm.DB) error {
+	baselines := map[string]workflowPilotBaseline{
+		"wfd-c100541cfbe00002": {"7b60ba41ae236607047a8e7e92ab0412584ab92b72acadf853c8ff108dd7bb5a", "AI 角色设计工作流", "面向插画师、编剧、游戏团队、漫剧团队、创作者的AI 角色设计工作流，包含身份与目标、关系与冲突、外观锚点、动作与语气、连续性检查五个阶段。", 25},
+		"wfd-ebcafc48cac58e9f": {"d3069444131ff3331f6ead2a6460574431a574134588879f3ca3220dc9265095", "短视频脚本与分镜", "面向短视频编导、MCN、品牌账号、直播团队的短视频脚本与分镜，包含开场钩子、信息节奏、镜头变化、行动号召、评论与迭代五个阶段。", 26},
+		"wfd-f245f96385e2ad80": {"8ea59ad054028a35d66cd05a9073ab7718b6f2906540e0b0217384462323c7a1", "旁白脚本创作画布", "面向旁白作者、配音导演、教育内容、视频编导的旁白脚本创作画布，包含观众与目的、画面证据、旁白新增信息、节奏与语气、录音复盘五个阶段。", 13},
+	}
+	items, err := loadWorkflowTemplates()
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		old, ok := baselines[item.ID]
+		if !ok || !item.ExecutablePilot {
+			continue
+		}
+		if err := upgradeWorkflowPilot(tx, item, old); err != nil {
+			return fmt.Errorf("更新可执行工作流 %s 失败: %w", item.ID, err)
+		}
+	}
+	return nil
+}
+
+func upgradeWorkflowPilot(tx *gorm.DB, item workflowTemplateSeedItem, old workflowPilotBaseline) error {
+	var row model.DiscoverCanvas
+	result := tx.Where("id = ? AND source_canvas_id = ? AND source_user_id = ? AND created_by = ? AND deleted_at IS NULL", item.ID, item.SourceCanvasID, "aimerfeng", "yingce-system").Limit(1).Find(&row)
+	if result.Error != nil || result.RowsAffected == 0 {
+		return result.Error
+	}
+	if fmt.Sprintf("%x", sha256.Sum256([]byte(row.SnapshotPayloadJSON))) != old.hash {
+		return nil
+	}
+	updates := map[string]any{"snapshot_payload_json": item.SnapshotPayloadJSON, "node_count": item.NodeCount}
+	if row.Title == old.title {
+		updates["title"] = item.Title
+	}
+	if row.Description == old.description {
+		updates["description"] = item.Description
+	}
+	if row.TagsJSON == model.EncodeDiscoverStringSlice([]string{item.Category, old.title, "行业工作流"}) {
+		updates["tags_json"] = model.EncodeDiscoverStringSlice(item.Tags)
+	}
+	if row.SortOrder == old.sortOrder {
+		updates["sort_order"] = item.SortOrder
+	}
+	return tx.Model(&row).Where("deleted_at IS NULL AND snapshot_payload_json = ?", row.SnapshotPayloadJSON).Updates(updates).Error
 }

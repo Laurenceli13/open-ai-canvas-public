@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { BookOpenCheck, FileText, Image as ImageIcon, Music2, Pencil, Video } from "lucide-react";
+import { BookOpenCheck, FileText, Image as ImageIcon, Music2, Pencil, Upload, Video } from "lucide-react";
 
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -12,7 +12,7 @@ import { useConfigStore } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { canvasNodePalette } from "@/lib/canvas/canvas-node-presentation";
-import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { isUnusedCanvasReference, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { formatBytes } from "@/lib/image-utils";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -47,6 +47,7 @@ export type CanvasNodeContentProps = {
     renderNodeContent?: (node: CanvasNodeData) => ReactNode;
     drawingProjectId?: string;
     onContentChange: (nodeId: string, content: string) => void;
+    onReplaceMedia?: (node: CanvasNodeData) => void;
     onStopEditing: () => void;
     mentionReferences: CanvasResourceReference[];
     onRetry?: (node: CanvasNodeData) => void;
@@ -87,6 +88,32 @@ export function canvasNodeRendersStatusContent(node: CanvasNodeData, options: { 
 }
 
 export function CanvasNodeContent(props: CanvasNodeContentProps) {
+    const { node, onReplaceMedia } = props;
+    if (onReplaceMedia && !props.contentReadOnly && (isUnusedCanvasReference(node) || (node.metadata?.optionalReference && node.metadata.fileUpload === "error"))) {
+        const kind = node.type === CanvasNodeType.Image ? "图片" : node.type === CanvasNodeType.Video ? "视频" : "音频";
+        return (
+            <div className="flex size-full items-center justify-center" style={{ color: props.theme.node.text }}>
+                <button
+                    type="button"
+                    className="canvas-node-inline-action inline-flex h-11 items-center gap-2 px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2"
+                    style={{ outlineColor: props.theme.accent.primary }}
+                    aria-label={node.title}
+                    title={node.metadata?.errorDetails || node.title}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onDoubleClick={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onReplaceMedia(node);
+                    }}
+                >
+                    <Upload className="size-4" aria-hidden />
+                    {node.metadata?.fileUpload === "error" ? "重新上传" : "上传"}
+                    {kind}
+                </button>
+            </div>
+        );
+    }
     if (props.node.metadata?.fileUpload) return <CanvasFileUploadContent node={props.node} theme={props.theme} reduceMotion={props.disableMediaEffects} />;
     // Preserve the decoded image across LOD changes; only its surrounding
     // controls and batch previews become lighter in overview mode.

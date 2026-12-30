@@ -587,7 +587,8 @@ function labelResourceNodes(nodes: CanvasNodeData[], active: boolean) {
         if (!kind) return [];
         const label = nextLabel(node.type === CanvasNodeType.Drawing ? "drawing" : kind);
         const hasMediaContent = Boolean(node.metadata?.content || node.metadata?.storageKey || node.metadata?.previewContent || node.metadata?.drawingPreviewUrl);
-        const generationState = !hasMediaContent && kind !== "text" && kind !== "skill" && kind !== "character" ? (node.metadata?.status === "loading" ? "generating" : "ungenerated") : undefined;
+        const uploading = node.metadata?.optionalReference && node.metadata.fileUpload === "uploading";
+        const generationState = uploading ? "generating" : !hasMediaContent && kind !== "text" && kind !== "skill" && kind !== "character" ? (node.metadata?.status === "loading" ? "generating" : "ungenerated") : undefined;
         return [
             {
                 id: node.id,
@@ -633,7 +634,13 @@ function labelResourceNodes(nodes: CanvasNodeData[], active: boolean) {
 }
 
 function isResourceNode(node: CanvasNodeData) {
+    if (isUnusedCanvasReference(node)) return false;
     return Boolean(resourceKind(node));
+}
+
+export function isUnusedCanvasReference(node: CanvasNodeData) {
+    const metadata = node.metadata;
+    return metadata?.optionalReference === true && !hasResourceContent(node) && !metadata.fileUpload && !metadata.taskId && metadata.status !== "loading" && metadata.status !== "error" && !nodeGenerationPrompt(node).trim();
 }
 
 function resourceKind(node: CanvasNodeData): CanvasResourceKind | null {

@@ -457,6 +457,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                         drawingProjectId={drawingProjectId}
                         mentionReferences={mentionReferences}
                         onContentChange={onContentChange}
+                        onReplaceMedia={isConnecting ? undefined : onReplaceMedia}
                         onStopEditing={() => setIsEditingContent(false)}
                         onRetry={onRetry}
                         onReloadResource={onReloadResource}

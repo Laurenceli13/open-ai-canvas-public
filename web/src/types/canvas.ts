@@ -366,6 +366,9 @@ export type CanvasNodeMetadata = {
     lastGenerationRequestFingerprint?: string;
     fontSize?: number;
     generationMode?: CanvasGenerationMode;
+    /** Empty template upload slots do not count as pending generation inputs. */
+    optionalReference?: boolean;
+    executableTemplate?: boolean;
     generationType?: CanvasImageGenerationType;
     /** 选用模型：下一次生成将使用的模型，随提示词面板下拉变化。 */
     model?: string;

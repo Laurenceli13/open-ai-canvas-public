@@ -57,6 +57,33 @@ FEATURED = [
     "language-learning-video",
 ]
 
+EXECUTABLE_PILOTS = {
+    "character-design": {
+        "modality": "image",
+        "title": "AI 角色设计工作流 · 可直接生成",
+        "description": "直接填写角色文字设定并上传主体、风格参考图，选择图片模型和生成设置后即可生成角色图。",
+        "tags": ["影视、动画与故事创作", "角色设计", "可直接生成"],
+        "sortOrder": 33,
+        "text": "银发女性角色，深蓝战术外套，站在雨夜霓虹街头，电影级写实光影，半身构图，细节清晰。",
+    },
+    "short-video": {
+        "modality": "video",
+        "title": "短视频脚本与分镜 · 可直接生成",
+        "description": "填写视频创意，上传角色或场景参考图，并可补充参考视频和参考音频，选择视频模型与设置后即可直接生成。",
+        "tags": ["影视、动画与故事创作", "短视频", "可直接生成"],
+        "sortOrder": 32,
+        "text": "一位角色在雨夜霓虹街头行走，镜头缓慢推进，角色回头看向镜头，电影感光影，动作自然连贯。",
+    },
+    "voiceover-script": {
+        "modality": "audio",
+        "title": "旁白脚本创作画布 · 可直接生成",
+        "description": "填入旁白正文，选择音色和语速后生成配音。支持音频参考的模型还可使用声音样本。",
+        "tags": ["视频制作、后期与声音", "旁白配音", "可直接生成"],
+        "sortOrder": 31,
+        "text": "天刚亮，第一班渡轮就离开了码头。城市还没醒，江面上已经有了今天的第一道光。",
+    },
+}
+
 
 def body_of(markdown: str) -> str:
     if markdown.startswith("---"):
@@ -142,6 +169,34 @@ def media_node(node_id: str, kind: str, title: str, prompt: str, x: float, y: fl
         "width": 360,
         "height": 300,
         "metadata": {"prompt": prompt, "generationMode": kind, "status": "idle"},
+    }
+
+
+def upload_node(node_id: str, kind: str, title: str, x: float, y: float, width: float, height: float) -> dict:
+    return {
+        "id": node_id,
+        "type": kind,
+        "title": title,
+        "createdAt": STAMP,
+        "updatedAt": STAMP,
+        "position": {"x": x, "y": y},
+        "width": width,
+        "height": height,
+        "metadata": {"content": "", "status": "idle", "optionalReference": True},
+    }
+
+
+def generation_node(node_id: str, kind: str, title: str, prompt: str, x: float, y: float, width: float, height: float) -> dict:
+    return {
+        "id": node_id,
+        "type": kind,
+        "title": title,
+        "createdAt": STAMP,
+        "updatedAt": STAMP,
+        "position": {"x": x, "y": y},
+        "width": width,
+        "height": height,
+        "metadata": {"content": "", "prompt": prompt, "generationMode": kind, "status": "idle", "manualTitle": True, "executableTemplate": True},
     }
 
 
@@ -311,33 +366,163 @@ def build_snapshot(item: dict, parsed: dict[str, list[str] | str]) -> tuple[dict
     return project, len(nodes)
 
 
+def build_executable_snapshot(item: dict, spec: dict) -> tuple[dict, int]:
+    skill_id = item["skillId"]
+    prefix = f"exec-{skill_id[3:]}"
+    modality = spec["modality"]
+    text_id = f"{prefix}-text-input"
+    nodes = [text_node(text_id, "① 文字输入｜可直接修改示例", spec["text"], 0, 0, 420, 280)]
+    connections: list[dict] = []
+
+    if modality == "image":
+        image_one = f"{prefix}-image-ref-subject"
+        image_two = f"{prefix}-image-ref-style"
+        generate_id = f"{prefix}-image-generate"
+        nodes.extend(
+            [
+                upload_node(image_one, "image", "② 上传主体参考图（可选）", 0, 320, 360, 280),
+                upload_node(image_two, "image", "③ 上传风格参考图（可选）", 400, 320, 360, 280),
+                generation_node(
+                    generate_id,
+                    "image",
+                    "④ 生成图片｜选择模型和设置后点击生成",
+                    "根据角色设定绘制一张高完成度角色概念图。突出轮廓、五官、服装材质和标志性配饰，保持人物比例自然。若提供参考图，沿用主体特征和指定的视觉风格。",
+                    820,
+                    120,
+                    640,
+                    480,
+                ),
+            ]
+        )
+        connections.extend(
+            [
+                connection(f"{prefix}-c-text-image", text_id, generate_id),
+                connection(f"{prefix}-c-subject-image", image_one, generate_id),
+                connection(f"{prefix}-c-style-image", image_two, generate_id),
+            ]
+        )
+        viewport = {"x": 80, "y": 80, "k": 0.68}
+    elif modality == "video":
+        image_character = f"{prefix}-image-ref-character"
+        image_scene = f"{prefix}-image-ref-scene"
+        video_ref = f"{prefix}-video-ref"
+        audio_ref = f"{prefix}-audio-ref"
+        generate_id = f"{prefix}-video-generate"
+        nodes.extend(
+            [
+                upload_node(image_character, "image", "② 上传角色 / 商品参考图（可选）", 0, 320, 360, 280),
+                upload_node(image_scene, "image", "③ 上传场景 / 首帧参考图（可选）", 400, 320, 360, 280),
+                upload_node(video_ref, "video", "④ 运镜 / 动作参考视频（可选）", 460, 0, 360, 230),
+                upload_node(audio_ref, "audio", "⑤ 声音 / 音乐参考（可选）", 0, 660, 420, 180),
+                generation_node(
+                    generate_id,
+                    "video",
+                    "⑥ 生成视频｜选择模型和设置后点击生成",
+                    f"按照 @[node:{text_id}] 拍摄一段连贯的短片。开场交代环境，中段跟随主体动作，结尾停留在关键细节。保持人物、光线和空间连续。若有参考，沿用图片中的主体和场景、视频的运镜和音频的节奏。",
+                    920,
+                    180,
+                    640,
+                    440,
+                ),
+            ]
+        )
+        connections.extend(
+            [
+                connection(f"{prefix}-c-text-video", text_id, generate_id),
+                connection(f"{prefix}-c-character-video", image_character, generate_id),
+                connection(f"{prefix}-c-scene-video", image_scene, generate_id),
+                connection(f"{prefix}-c-video-ref", video_ref, generate_id),
+                connection(f"{prefix}-c-audio-ref", audio_ref, generate_id),
+            ]
+        )
+        viewport = {"x": 80, "y": 80, "k": 0.62}
+    else:
+        audio_ref = f"{prefix}-audio-ref"
+        generate_id = f"{prefix}-audio-generate"
+        nodes.extend(
+            [
+                upload_node(audio_ref, "audio", "② 上传参考音色 / 声音样本（可选）", 0, 320, 360, 180),
+                generation_node(
+                    generate_id,
+                    "audio",
+                    "③ 生成音频｜选择模型、音色和设置后点击生成",
+                    f"@[node:{text_id}]",
+                    500,
+                    100,
+                    540,
+                    340,
+                ),
+            ]
+        )
+        connections.extend(
+            [
+                connection(f"{prefix}-c-text-audio", text_id, generate_id),
+                connection(f"{prefix}-c-audio-ref", audio_ref, generate_id),
+            ]
+        )
+        nodes[-1]["metadata"]["audioMuseMode"] = "voice"
+        viewport = {"x": 80, "y": 80, "k": 0.82}
+
+    project = {
+        "id": f"workflow-{skill_id}",
+        "title": spec["title"],
+        "createdAt": STAMP,
+        "updatedAt": STAMP,
+        "backgroundMode": "dots",
+        "showImageInfo": False,
+        "viewport": viewport,
+        "connections": connections,
+        "chatSessions": [],
+        "activeChatId": None,
+        "previsScenes": [],
+        "nodes": nodes,
+    }
+    encoded = json.dumps(project, ensure_ascii=False, separators=(",", ":"))
+    match = FORBIDDEN.search(encoded)
+    if match:
+        raise RuntimeError(f"{item['repo']} executable template contains forbidden text: {match.group(0)}")
+    return project, len(nodes)
+
+
 def main() -> None:
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     items = catalog.get("items") or []
     featured_order = {slug: index for index, slug in enumerate(FEATURED)}
     output_items = []
     for item in items:
-        parsed = parse_skill(item["publicSkill"])
-        project, node_count = build_snapshot(item, parsed)
-        if item["slug"] in featured_order:
-            sort_order = len(FEATURED) - featured_order[item["slug"]]
+        pilot = EXECUTABLE_PILOTS.get(item["slug"])
+        if pilot:
+            project, node_count = build_executable_snapshot(item, pilot)
+            title = pilot["title"]
+            description = pilot["description"]
+            tags = pilot["tags"]
+            sort_order = pilot["sortOrder"]
         else:
-            sort_order = -int(item.get("sortOrder") or 0)
-        output_items.append(
-            {
-                "id": f"wfd-{item['skillId'][3:]}",
-                "skillId": item["skillId"],
-                "title": item["publicTitle"],
-                "description": item["publicDescription"],
-                "category": item["categoryLabel"],
-                "tags": item["tags"],
-                "coverPath": item["coverPath"],
-                "nodeCount": node_count,
-                "snapshotPayloadJson": json.dumps(project, ensure_ascii=False, separators=(",", ":")),
-                "sourceCanvasId": f"OmniBoard:{item['repo']}",
-                "sortOrder": sort_order,
-            }
-        )
+            parsed = parse_skill(item["publicSkill"])
+            project, node_count = build_snapshot(item, parsed)
+            title = item["publicTitle"]
+            description = item["publicDescription"]
+            tags = item["tags"]
+            if item["slug"] in featured_order:
+                sort_order = len(FEATURED) - featured_order[item["slug"]]
+            else:
+                sort_order = -int(item.get("sortOrder") or 0)
+        output_item = {
+            "id": f"wfd-{item['skillId'][3:]}",
+            "skillId": item["skillId"],
+            "title": title,
+            "description": description,
+            "category": item["categoryLabel"],
+            "tags": tags,
+            "coverPath": item["coverPath"],
+            "nodeCount": node_count,
+            "snapshotPayloadJson": json.dumps(project, ensure_ascii=False, separators=(",", ":")),
+            "sourceCanvasId": f"OmniBoard:{item['repo']}",
+            "sortOrder": sort_order,
+        }
+        if pilot:
+            output_item["executablePilot"] = True
+        output_items.append(output_item)
     OUTPUT.write_text(json.dumps({"version": 1, "items": output_items}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"built {len(output_items)} full-depth workflow templates; nodes={sorted({item['nodeCount'] for item in output_items})}; bytes={OUTPUT.stat().st_size}")
 

@@ -349,7 +349,7 @@ export function CanvasNodePromptPanel({
     const remakeUploadAvailable = Boolean(onUploadRemakeImage && !inputSummary.imageCount && !inputSummary.characterCount);
     const pendingReferenceIssue = !(remakeIssue && remakeUploadAvailable) && resolvedMentionReferences.some((item) => item.active && item.pendingGeneration) ? "参考素材未生成或生成中，生成完成后可继续" : "";
     const hasDraftReferences = config.videoDraftMode && videoDraftCapabilityFor(config, config.model)?.referenceOnly && activeReferences.some((reference) => reference.kind !== "text");
-    const hasAudioContent = mode === "audio" && hasMuse2APIAudioContent(config, prompt);
+    const hasAudioContent = mode === "audio" && (Boolean(audioPreviewPrompt.trim()) || hasMuse2APIAudioContent(config, prompt));
     const isSubmitDisabled = Boolean(settingsError || videoIssue || teamGenerationIssue || pendingReferenceIssue || (!prompt.trim() && !hasDraftReferences && !hasAudioContent) || isRunning || pickingCanvasReference);
     const canExpandPrompt = mode === "image" || mode === "video";
     const canOptimizePrompt = Boolean(promptOptimizerProvider) && canExpandPrompt;

@@ -190,8 +190,8 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
                               item.id === id
                                   ? {
                                         ...item,
-                                        width: placeholder.width,
-                                        height: placeholder.height,
+                                        width: item.metadata?.optionalReference ? item.width : placeholder.width,
+                                        height: item.metadata?.optionalReference ? item.height : placeholder.height,
                                         metadata: { ...item.metadata, fileUpload: "uploading", fileUploadProgress: undefined, status: undefined, size: undefined, errorDetails: undefined },
                                     }
                                   : item,
@@ -236,7 +236,7 @@ export function useCanvasUpload({ canvasId, domainProjectId, nodesRef, selectedN
                 }
                 const originalFileName = original?.metadata?.originalFileName;
                 const hasOriginalFileTitle = typeof originalFileName === "string" && originalFileName.length > 0 && (currentNode.title === originalFileName || currentNode.title === audioUploadTitleFromFileName(originalFileName));
-                const useUploadedTitle = replaceId && currentNode.title === original?.title && (placeholder.type !== CanvasNodeType.Audio || hasOriginalFileTitle);
+                const useUploadedTitle = replaceId && !currentNode.metadata?.optionalReference && currentNode.title === original?.title && (placeholder.type !== CanvasNodeType.Audio || hasOriginalFileTitle);
                 const uploadedNode: CanvasNodeData = {
                     ...currentNode,
                     type: placeholder.type,

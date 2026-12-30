@@ -19,6 +19,7 @@ func TestWorkflowTemplateCatalogRendersAndStaysSanitized(t *testing.T) {
 			ID                  string `json:"id"`
 			NodeCount           int    `json:"nodeCount"`
 			SnapshotPayloadJSON string `json:"snapshotPayloadJson"`
+			ExecutablePilot     bool   `json:"executablePilot"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &catalog); err != nil {
@@ -33,7 +34,13 @@ func TestWorkflowTemplateCatalogRendersAndStaysSanitized(t *testing.T) {
 			t.Fatalf("template %s render: %v", item.ID, err)
 		}
 		nodes, _ := project["nodes"].([]any)
-		if len(nodes) < 15 || len(nodes) != item.NodeCount {
+		minimumNodes := 15
+		minimumConnections := 15
+		if item.ExecutablePilot {
+			minimumNodes = 3
+			minimumConnections = 2
+		}
+		if len(nodes) < minimumNodes || len(nodes) != item.NodeCount {
 			t.Fatalf("template %s nodes = %d, declared = %d", item.ID, len(nodes), item.NodeCount)
 		}
 		nodeIDs := make(map[string]bool, len(nodes))
@@ -42,7 +49,7 @@ func TestWorkflowTemplateCatalogRendersAndStaysSanitized(t *testing.T) {
 			nodeIDs[strings.TrimSpace(kernel.StringValue(node["id"]))] = true
 		}
 		connections, _ := project["connections"].([]any)
-		if len(connections) < 15 {
+		if len(connections) < minimumConnections {
 			t.Fatalf("template %s connections = %d", item.ID, len(connections))
 		}
 		for _, raw := range connections {

@@ -127,10 +127,15 @@ function buildRawNodeGenerationContext(nodeId: string, nodes: CanvasNodeData[], 
     const onlyMediaIds = videoMode === "frames" ? frameIds : videoMode === "text" && sourceNode?.metadata?.videoReferenceMode === "text" ? [] : undefined;
     // 豆包音频按连线决定纯文本、参考音频或参考图片，不能因为提示词里没有逐个 @ 就丢掉已连接素材。
     const includeConnectedAudioMedia = Boolean(sourceNode && getNodeGenerationMode(sourceNode) === "audio");
-    if (onlyMediaIds || (promptOnly && hasConnectedMedia) || (sourceNode ? Boolean(nodeGenerationPrompt(sourceNode).trim()) && (sourceNode.type === CanvasNodeType.Config || isWorkflowSource) : false) || hasExplicitResourceMention) {
-        const includeConnectedMedia = isWorkflowSource || includeConnectedAudioMedia || (promptOnly && hasConnectedMedia);
+    if (
+        onlyMediaIds ||
+        (promptOnly && hasConnectedMedia) ||
+        (sourceNode ? Boolean(nodeGenerationPrompt(sourceNode).trim()) && (sourceNode.type === CanvasNodeType.Config || isWorkflowSource || sourceNode.metadata?.executableTemplate === true) : false) ||
+        hasExplicitResourceMention
+    ) {
+        const includeConnectedMedia = isWorkflowSource || includeConnectedAudioMedia || sourceNode?.metadata?.executableTemplate === true || (promptOnly && hasConnectedMedia);
         const autoMediaIds = onlyMediaIds ?? (includeConnectedMedia ? connectedInputs.filter((input) => input.type !== "text").map((input) => input.nodeId) : videoMode ? [] : frameIds);
-        return buildComposerGenerationContext(mentionInputs, prompt, autoMediaIds, onlyMediaIds);
+        return buildComposerGenerationContext(mentionInputs, prompt, autoMediaIds, onlyMediaIds, sourceNode ? getNodeGenerationMode(sourceNode) === "audio" : false);
     }
 
     const isStoryboardMedia = sourceNode?.type === CanvasNodeType.Image || sourceNode?.type === CanvasNodeType.Video;
@@ -210,7 +215,7 @@ function removeTrailingInputBlocks(prompt: string, inputs: NodeGenerationInput[]
     return next;
 }
 
-function buildComposerGenerationContext(inputs: NodeGenerationInput[], prompt: string, autoMediaIds: string[], onlyMediaIds?: string[]): NodeGenerationContext {
+function buildComposerGenerationContext(inputs: NodeGenerationInput[], prompt: string, autoMediaIds: string[], onlyMediaIds?: string[], plainTextInputs = false): NodeGenerationContext {
     const normalizedPrompt = normalizeGenerationNodeMentionTokens(prompt, inputs);
     const slotInputByToken = new Map(generationSlotEntries(inputs).map(({ token, input }) => [token, input]));
     const assetInputById = new Map(inputs.filter((input) => input.nodeId.startsWith("asset:")).map((input) => [input.nodeId.slice("asset:".length), input]));
@@ -240,11 +245,11 @@ function buildComposerGenerationContext(inputs: NodeGenerationInput[], prompt: s
         const index = match.index!;
         nextPrompt += normalizedPrompt.slice(lastIndex, index);
         const label = input ? providerLabels.get(input.nodeId) : undefined;
-        nextPrompt += label ? (input?.type === "text" ? `【${label}】` : `@${label}`) : match[0];
+        nextPrompt += label ? (input?.type === "text" ? (plainTextInputs ? "" : `【${label}】`) : `@${label}`) : match[0];
         lastIndex = index + match[0].length;
     }
     nextPrompt += normalizedPrompt.slice(lastIndex);
-    if (textBlocks.length) nextPrompt = `${nextPrompt.trim()}\n\n${textBlocks.join("\n\n")}`;
+    if (textBlocks.length) nextPrompt = [nextPrompt.trim(), ...textBlocks.map((block) => (plainTextInputs ? block.replace(/^【[^】]+】\n/, "") : block))].filter(Boolean).join("\n\n");
     const referenceImages = selectedInputs.map((input) => input.image).filter((image): image is ReferenceImage => Boolean(image));
     const referenceVideos = selectedInputs.map((input) => input.video).filter((video): video is ReferenceVideo => Boolean(video));
     const referenceAudios = selectedInputs.map((input) => input.audio).filter((audio): audio is ReferenceAudio => Boolean(audio));
