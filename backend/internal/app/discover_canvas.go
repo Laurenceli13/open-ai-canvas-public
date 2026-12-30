@@ -32,26 +32,28 @@ type DiscoverCanvasFilter struct {
 }
 
 type DiscoverCanvasItem struct {
-	ID              string                     `json:"id"`
-	SourceCanvasID  string                     `json:"sourceCanvasId,omitempty"`
-	Title           string                     `json:"title"`
-	Description     string                     `json:"description"`
-	CoverResourceID string                     `json:"coverResourceId"`
-	CoverURL        string                     `json:"coverUrl"`
-	Category        string                     `json:"category"`
-	Tags            []string                   `json:"tags"`
-	NodeCount       int                        `json:"nodeCount"`
-	AssetCount      int                        `json:"assetCount"`
-	TotalBytes      int64                      `json:"totalBytes"`
-	Status          model.DiscoverCanvasStatus `json:"status"`
-	SortOrder       int                        `json:"sortOrder"`
-	ViewCount       int64                      `json:"viewCount"`
-	LikeCount       int64                      `json:"likeCount"`
-	CloneCount      int64                      `json:"cloneCount"`
-	Liked           bool                       `json:"liked"`
-	PublishedAt     *time.Time                 `json:"publishedAt,omitempty"`
-	CreatedAt       time.Time                  `json:"createdAt"`
-	UpdatedAt       time.Time                  `json:"updatedAt"`
+	ID                string                     `json:"id"`
+	SourceCanvasID    string                     `json:"sourceCanvasId,omitempty"`
+	SourceAttribution string                     `json:"sourceAttribution,omitempty"`
+	Builtin           bool                       `json:"builtin,omitempty"`
+	Title             string                     `json:"title"`
+	Description       string                     `json:"description"`
+	CoverResourceID   string                     `json:"coverResourceId"`
+	CoverURL          string                     `json:"coverUrl"`
+	Category          string                     `json:"category"`
+	Tags              []string                   `json:"tags"`
+	NodeCount         int                        `json:"nodeCount"`
+	AssetCount        int                        `json:"assetCount"`
+	TotalBytes        int64                      `json:"totalBytes"`
+	Status            model.DiscoverCanvasStatus `json:"status"`
+	SortOrder         int                        `json:"sortOrder"`
+	ViewCount         int64                      `json:"viewCount"`
+	LikeCount         int64                      `json:"likeCount"`
+	CloneCount        int64                      `json:"cloneCount"`
+	Liked             bool                       `json:"liked"`
+	PublishedAt       *time.Time                 `json:"publishedAt,omitempty"`
+	CreatedAt         time.Time                  `json:"createdAt"`
+	UpdatedAt         time.Time                  `json:"updatedAt"`
 }
 
 type DiscoverCategoryFacet struct {
@@ -163,6 +165,8 @@ func discoverCanvasItem(row model.DiscoverCanvas, liked bool, includeSource bool
 		} else {
 			coverURL = canvas.DiscoverCanvasResourceURL(row.ID, row.CoverResourceID)
 		}
+	} else {
+		coverURL = strings.TrimSpace(row.CoverPath)
 	}
 	item := DiscoverCanvasItem{
 		ID:              row.ID,
@@ -187,6 +191,15 @@ func discoverCanvasItem(row model.DiscoverCanvas, liked bool, includeSource bool
 	}
 	if includeSource {
 		item.SourceCanvasID = row.SourceCanvasID
+		item.Builtin = strings.TrimSpace(row.CoverPath) != ""
+		if strings.HasPrefix(row.SourceCanvasID, "OmniBoard:") {
+			repo := strings.TrimPrefix(row.SourceCanvasID, "OmniBoard:")
+			author := strings.TrimSpace(row.SourceUserID)
+			if author == "" {
+				author = "aimerfeng"
+			}
+			item.SourceAttribution = fmt.Sprintf("OmniBoard / %s · MIT License · github.com/%s/%s", author, author, repo)
+		}
 	}
 	return item
 }
@@ -691,6 +704,9 @@ func (s *Service) AdminUpdateDiscoverCanvas(actor *model.User, id string, req Ad
 		fields["sort_order"] = *req.SortOrder
 	}
 	if req.RefreshSnapshot {
+		if strings.TrimSpace(row.CoverPath) != "" {
+			return DiscoverCanvasItem{}, BadAuthRequest("内置模板快照随版本发布，不支持从源画布刷新")
+		}
 		project, projErr := s.repo.CanvasProjectByID(row.SourceCanvasID)
 		if projErr != nil {
 			if errors.Is(projErr, gorm.ErrRecordNotFound) {

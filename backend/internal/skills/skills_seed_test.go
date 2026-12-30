@@ -23,6 +23,10 @@ func newCatalogTest(t *testing.T) (*Service, *gorm.DB) {
 
 func TestCuratedSkillsSeedOfflineAndPreserveCatalogState(t *testing.T) {
 	svc, db := newCatalogTest(t)
+	packages, err := loadBuiltinSkillPackages(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := svc.EnsureBuiltinSkills(); err != nil {
 		t.Fatal(err)
 	}
@@ -65,10 +69,10 @@ func TestCuratedSkillsSeedOfflineAndPreserveCatalogState(t *testing.T) {
 		t.Fatal(err)
 	}
 	var versions, active int64
-	if err := db.Model(&model.SkillVersion{}).Count(&versions).Error; err != nil || versions != int64(len(entries)) {
+	if err := db.Model(&model.SkillVersion{}).Count(&versions).Error; err != nil || versions != int64(len(packages)) {
 		t.Fatalf("unexpected versions after second boot: %d %v", versions, err)
 	}
-	if err := db.Model(&model.Skill{}).Where("status = 1").Count(&active).Error; err != nil || active != int64(len(entries)-1) {
+	if err := db.Model(&model.Skill{}).Where("status = 1").Count(&active).Error; err != nil || active != int64(len(packages)-2) {
 		t.Fatalf("deleted or disabled seeds returned: %d %v", active, err)
 	}
 }

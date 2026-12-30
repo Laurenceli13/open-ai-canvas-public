@@ -25,11 +25,19 @@ const (
 var ErrNotBuiltinSkill = errors.New("target is not a builtin skill")
 
 var skillCategoryLabels = map[string]string{
-	"drama":     "短剧影视",
-	"ecommerce": "电商营销",
-	"creative":  "创意设计",
-	"social":    "社媒内容",
-	"others":    "其他",
+	"drama":        "短剧影视",
+	"ecommerce":    "电商营销",
+	"creative":     "创意设计",
+	"social":       "社媒内容",
+	"film":         "影视、动画与故事创作",
+	"video-audio":  "视频制作、后期与声音",
+	"commerce":     "电商、品牌与营销",
+	"education":    "教育与知识传播",
+	"enterprise":   "企业运营与专业传播",
+	"architecture": "建筑、空间、文旅与展陈",
+	"strategy":     "内容策略、搜索与多语言",
+	"workflow":     "AI 工作流与画布方法",
+	"others":       "其他",
 }
 
 type SkillShowcaseMedia struct {
@@ -599,6 +607,14 @@ func skillCategories() []SkillCategory {
 		{Value: "ecommerce", Label: skillCategoryLabels["ecommerce"]},
 		{Value: "creative", Label: skillCategoryLabels["creative"]},
 		{Value: "social", Label: skillCategoryLabels["social"]},
+		{Value: "film", Label: skillCategoryLabels["film"]},
+		{Value: "video-audio", Label: skillCategoryLabels["video-audio"]},
+		{Value: "commerce", Label: skillCategoryLabels["commerce"]},
+		{Value: "education", Label: skillCategoryLabels["education"]},
+		{Value: "enterprise", Label: skillCategoryLabels["enterprise"]},
+		{Value: "architecture", Label: skillCategoryLabels["architecture"]},
+		{Value: "strategy", Label: skillCategoryLabels["strategy"]},
+		{Value: "workflow", Label: skillCategoryLabels["workflow"]},
 		{Value: "others", Label: skillCategoryLabels["others"]},
 	}
 }

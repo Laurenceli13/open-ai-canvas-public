@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 137
+const CurrentSchemaVersion int64 = 138
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -475,6 +475,7 @@ var schemaMigrations = []migration{
 		return tx.AutoMigrate(&model.BridgeArtifact{}, &model.BridgeSessionGrant{})
 	}},
 	{version: 137, name: "user_appearances", checksum: "sha256:user-appearances-v137", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.UserAppearance{}) }},
+	{version: 138, name: "workflow_template_catalog", checksum: "sha256:workflow-template-catalog-v138", apply: migrateWorkflowTemplateCatalog},
 }
 
 func migrateCreditSourceBuckets(tx *gorm.DB) error {

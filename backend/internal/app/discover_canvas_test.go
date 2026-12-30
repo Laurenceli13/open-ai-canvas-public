@@ -269,6 +269,40 @@ func TestDiscoverCanvasPlanADeepCopyAndLike(t *testing.T) {
 	}
 }
 
+func TestDiscoverCanvasItemUsesStaticCoverPath(t *testing.T) {
+	row := model.DiscoverCanvas{
+		ID:             "workflow-template",
+		SourceCanvasID: "OmniBoard:omniboard-ai-storyboard-canvas",
+		SourceUserID:   "aimerfeng",
+		Title:          "AI 分镜创作画布",
+		CoverPath:      "/discover/workflows/ai-storyboard-canvas.webp",
+		Category:       "影视、动画与故事创作",
+		Status:         model.DiscoverCanvasStatusPublished,
+	}
+	item := discoverCanvasItem(row, false, false)
+	if item.CoverURL != "/discover/workflows/ai-storyboard-canvas.webp" {
+		t.Fatalf("coverUrl = %q", item.CoverURL)
+	}
+	if item.Builtin || item.SourceAttribution != "" {
+		t.Fatalf("public workflow item leaked admin metadata: %+v", item)
+	}
+	adminItem := discoverCanvasItem(row, false, true)
+	if !adminItem.Builtin || !strings.Contains(adminItem.SourceAttribution, "OmniBoard / aimerfeng · MIT License") {
+		t.Fatalf("admin workflow metadata missing: %+v", adminItem)
+	}
+
+	overridden := discoverCanvasItem(model.DiscoverCanvas{
+		ID:              "workflow-template",
+		Title:           "AI 分镜创作画布",
+		CoverPath:       "/discover/workflows/ai-storyboard-canvas.webp",
+		CoverResourceID: "custom-resource",
+		Status:          model.DiscoverCanvasStatusPublished,
+	}, false, false)
+	if overridden.CoverURL != "/api/public/discover/canvases/workflow-template/resources/custom-resource/file" {
+		t.Fatalf("custom cover should override static cover, got %q", overridden.CoverURL)
+	}
+}
+
 func TestDiscoverCanvasCloneQuotaExceededLeavesNoOrphans(t *testing.T) {
 	svc, db, _ := newResourceDeletionTestService(t)
 	admin := &model.User{ID: "admin-3", Username: "admin-3", Role: model.UserRoleAdmin, Status: model.UserStatusActive}

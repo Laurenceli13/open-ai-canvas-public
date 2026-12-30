@@ -38,8 +38,34 @@ var builtinSkillCovers = sync.OnceValues(func() (map[string]string, error) {
 			return nil, fmt.Errorf("内置技能 %s 的封面路径无效: %q", skillID, cover)
 		}
 	}
+	workflowCovers, err := workflowSkillCoverPaths()
+	if err != nil {
+		return nil, err
+	}
+	for skillID, cover := range workflowCovers {
+		covers[skillID] = cover
+	}
 	return covers, nil
 })
+
+func workflowSkillCoverPaths() (map[string]string, error) {
+	data, err := builtinSkillFiles.ReadFile("omniboard/catalog.json")
+	if err != nil {
+		return nil, err
+	}
+	var catalog workflowCatalog
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		return nil, err
+	}
+	covers := make(map[string]string, len(catalog.Items))
+	for _, item := range catalog.Items {
+		if !builtinCoverPath.MatchString(item.CoverPath) {
+			return nil, fmt.Errorf("行业工作流 %s 的封面路径无效: %q", item.SkillID, item.CoverPath)
+		}
+		covers[item.SkillID] = item.CoverPath
+	}
+	return covers, nil
+}
 
 type builtinSkillMetadata struct {
 	Name             string
@@ -63,6 +89,20 @@ type builtinSkillMetadata struct {
 type builtinSkillPackage struct {
 	skill   model.Skill
 	archive skillPackageArchive
+}
+
+type workflowCatalog struct {
+	Items []workflowCatalogItem `json:"items"`
+}
+
+type workflowCatalogItem struct {
+	SkillID           string `json:"skillId"`
+	PublicTitle       string `json:"publicTitle"`
+	PublicDescription string `json:"publicDescription"`
+	Category          string `json:"category"`
+	PublicSkill       string `json:"publicSkill"`
+	CoverPath         string `json:"coverPath"`
+	SortOrder         int    `json:"sortOrder"`
 }
 
 // EnsureBuiltinSkills syncs embedded Markdown packages to the catalog and version tables.
@@ -219,12 +259,20 @@ func loadBuiltinSkillPackages(tombstones interface {
 			Status: skillStatusEnabled, Source: 3, Tag: entry.Category, AutoUpdate: true, MarkdownURL: source,
 		}, archive: archive})
 	}
+	workflowPackages, err := loadWorkflowSkillPackages(builtinSkillFiles, tombstones)
+	if err != nil {
+		return nil, err
+	}
+	packages = append(packages, workflowPackages...)
 	covers, err := builtinSkillCovers()
 	if err != nil {
 		return nil, err
 	}
 	for index := range packages {
 		skill := &packages[index].skill
+		if strings.TrimSpace(skill.ShowcaseMediaJSON) != "" {
+			continue
+		}
 		cover, ok := covers[skill.ID]
 		if !ok {
 			return nil, fmt.Errorf("内置技能 %s 缺少展示图", skill.ID)
@@ -234,6 +282,69 @@ func loadBuiltinSkillPackages(tombstones interface {
 			return nil, err
 		}
 		skill.ShowcaseMediaJSON = string(media)
+	}
+	return packages, nil
+}
+
+func loadWorkflowSkillPackages(filesystem fs.FS, tombstones interface {
+	BuiltinSkillTombstoned(string) (bool, error)
+}) ([]builtinSkillPackage, error) {
+	data, err := fs.ReadFile(filesystem, "omniboard/catalog.json")
+	if err != nil {
+		return nil, fmt.Errorf("读取行业工作流目录失败: %w", err)
+	}
+	var catalog workflowCatalog
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		return nil, fmt.Errorf("解析行业工作流目录失败: %w", err)
+	}
+	packages := make([]builtinSkillPackage, 0, len(catalog.Items))
+	seen := make(map[string]struct{}, len(catalog.Items))
+	for _, item := range catalog.Items {
+		skillID := strings.TrimSpace(item.SkillID)
+		if skillID == "" || utf8.RuneCountInString(skillID) > 36 || strings.ContainsAny(skillID, `/\\`) {
+			return nil, fmt.Errorf("行业工作流 skillId 非法: %q", item.SkillID)
+		}
+		if _, exists := seen[skillID]; exists {
+			return nil, fmt.Errorf("行业工作流 skillId 重复: %s", skillID)
+		}
+		seen[skillID] = struct{}{}
+		if tombstones != nil {
+			deleted, err := tombstones.BuiltinSkillTombstoned(skillID)
+			if err != nil {
+				return nil, fmt.Errorf("检查行业工作流 %s 删除记录失败: %w", skillID, err)
+			}
+			if deleted {
+				continue
+			}
+		}
+		if strings.TrimSpace(item.PublicTitle) == "" || utf8.RuneCountInString(item.PublicTitle) > 80 ||
+			strings.TrimSpace(item.PublicDescription) == "" || utf8.RuneCountInString(item.PublicDescription) > 500 ||
+			strings.TrimSpace(item.Category) == "" || strings.TrimSpace(item.PublicSkill) == "" || strings.TrimSpace(item.CoverPath) == "" {
+			return nil, fmt.Errorf("行业工作流 %s 的公开元数据不完整", skillID)
+		}
+		files := map[string][]byte{"SKILL.md": []byte(item.PublicSkill)}
+		metadata := parseSkillPackageMetadata(files["SKILL.md"])
+		metadata.Name, metadata.Description = item.PublicTitle, item.PublicDescription
+		archive, err := finalizeSkillArchive(files, metadata)
+		if err != nil {
+			return nil, fmt.Errorf("行业工作流 %s 文件包无效: %w", skillID, err)
+		}
+		media, err := json.Marshal([]SkillShowcaseMedia{{Type: "image", ShowcaseURL: item.CoverPath}})
+		if err != nil {
+			return nil, err
+		}
+		createdAt := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+		sortWeight := 1000 - item.SortOrder
+		if sortWeight < 0 {
+			sortWeight = 0
+		}
+		packages = append(packages, builtinSkillPackage{skill: model.Skill{
+			ID: skillID, OwnerID: "yingce-system", AuthorName: "平台精选",
+			Name: item.PublicTitle, Description: item.PublicDescription, Instruction: string(files["SKILL.md"]),
+			SourceType: "builtin", Status: skillStatusEnabled, Source: 3, Tag: item.Category, SortWeight: sortWeight,
+			IsPrivate: false, MarkdownURL: "workflows/" + skillID + "/SKILL.md", ShowcaseMediaJSON: string(media),
+			CreatedAt: createdAt, UpdatedAt: createdAt,
+		}, archive: archive})
 	}
 	return packages, nil
 }
@@ -248,7 +359,7 @@ func loadBuiltinSkillPackagesFromFS(filesystem fs.FS, tombstones interface {
 	packages := make([]builtinSkillPackage, 0, len(entries))
 	seen := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
-		if !entry.IsDir() || entry.Name() == "curated" {
+		if !entry.IsDir() || entry.Name() == "curated" || entry.Name() == "omniboard" {
 			continue
 		}
 		skillID := strings.TrimSpace(entry.Name())

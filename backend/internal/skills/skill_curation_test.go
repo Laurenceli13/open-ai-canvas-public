@@ -36,7 +36,7 @@ func newCurationTest(t *testing.T) (*Service, *gorm.DB, *model.User) {
 func TestSkillCurationDisabledSnapshot(t *testing.T) {
 	svc, db, actor := newCurationTest(t)
 	// Snapshot of the original empty /skills data and fixed category order.
-	const original = `{"skills":[],"totalCount":0,"hasMore":false,"nextOffset":0,"page":1,"pageSize":20,"categories":[{"value":"drama","label":"短剧影视"},{"value":"ecommerce","label":"电商营销"},{"value":"creative","label":"创意设计"},{"value":"social","label":"社媒内容"},{"value":"others","label":"其他"}]}`
+	const original = `{"skills":[],"totalCount":0,"hasMore":false,"nextOffset":0,"page":1,"pageSize":20,"categories":[{"value":"drama","label":"短剧影视"},{"value":"ecommerce","label":"电商营销"},{"value":"creative","label":"创意设计"},{"value":"social","label":"社媒内容"},{"value":"film","label":"影视、动画与故事创作"},{"value":"video-audio","label":"视频制作、后期与声音"},{"value":"commerce","label":"电商、品牌与营销"},{"value":"education","label":"教育与知识传播"},{"value":"enterprise","label":"企业运营与专业传播"},{"value":"architecture","label":"建筑、空间、文旅与展陈"},{"value":"strategy","label":"内容策略、搜索与多语言"},{"value":"workflow","label":"AI 工作流与画布方法"},{"value":"others","label":"其他"}]}`
 	if err := db.Create(&model.SkillCurationCategory{ID: "hidden", RootTag: "drama", Name: "Hidden", NormalizedName: "hidden", Enabled: true}).Error; err != nil {
 		t.Fatal(err)
 	}

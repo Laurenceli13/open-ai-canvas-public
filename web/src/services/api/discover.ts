@@ -7,6 +7,8 @@ export type DiscoverSortKey = "recommend" | "clones" | "likes" | "latest";
 export type DiscoverCanvasItem = {
     id: string;
     sourceCanvasId?: string;
+    sourceAttribution?: string;
+    builtin?: boolean;
     title: string;
     description: string;
     coverResourceId: string;

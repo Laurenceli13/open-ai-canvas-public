@@ -5,15 +5,19 @@ import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { Tooltip } from "@/components/ui/base/tooltip";
 
 import {
+    AudioLines,
     Boxes,
+    Building2,
     Check,
     ChevronDown,
     ChevronRight,
     Clapperboard,
     FolderInput,
     FolderPlus,
+    GraduationCap,
     Globe2,
     Heart,
+    Landmark,
     Library,
     LoaderCircle,
     Lock,
@@ -23,6 +27,7 @@ import {
     Pencil,
     Plus,
     Puzzle,
+    Search,
     ShoppingBag,
     Sparkles,
     Trash2,
@@ -31,6 +36,7 @@ import {
     Info,
     LayoutGrid,
     Store,
+    Workflow,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -83,6 +89,14 @@ const categoryIcons: Record<string, LucideIcon> = {
     ecommerce: ShoppingBag,
     creative: Palette,
     social: Megaphone,
+    film: Clapperboard,
+    "video-audio": AudioLines,
+    commerce: ShoppingBag,
+    education: GraduationCap,
+    enterprise: Building2,
+    architecture: Landmark,
+    strategy: Search,
+    workflow: Workflow,
     others: Puzzle,
 };
 const categoryIconOf = (value: string) => categoryIcons[value] ?? Boxes;

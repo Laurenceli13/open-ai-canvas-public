@@ -28,7 +28,21 @@ const STATUS_META: Record<DiscoverCanvasStatus, { label: string; tone: "neutral"
     unpublished: { label: "已下架", tone: "warning" },
 };
 
-const CATEGORY_PRESETS = ["短剧分镜", "电商商拍", "剧情广告", "角色一致性", "通用工作流"];
+const CATEGORY_PRESETS = [
+    "短剧分镜",
+    "电商商拍",
+    "剧情广告",
+    "角色一致性",
+    "通用工作流",
+    "影视、动画与故事创作",
+    "视频制作、后期与声音",
+    "电商、品牌与营销",
+    "教育与知识传播",
+    "企业运营与专业传播",
+    "建筑、空间、文旅与展陈",
+    "内容策略、搜索与多语言",
+    "AI 工作流与画布方法",
+];
 
 type DiscoverFormValues = {
     sourceCanvasId?: string;
@@ -187,6 +201,7 @@ export default function AdminDiscoverCanvasesPage() {
         try {
             const tags = parseTagsText(values.tagsText);
             if (editing) {
+                const refreshSnapshot = !editing.builtin && Boolean(values.refreshSnapshot);
                 await updateAdminDiscoverCanvas(editing.id, {
                     title: values.title.trim(),
                     category: values.category.trim(),
@@ -194,9 +209,9 @@ export default function AdminDiscoverCanvasesPage() {
                     description: values.description?.trim() || "",
                     coverResourceId: values.coverResourceId?.trim() || "",
                     sortOrder: values.sortOrder ?? 0,
-                    refreshSnapshot: Boolean(values.refreshSnapshot),
+                    refreshSnapshot,
                 });
-                message.success(values.refreshSnapshot ? "已更新并重新同步源画布快照" : "已保存发现画布信息");
+                message.success(refreshSnapshot ? "已更新并重新同步源画布快照" : "已保存发现画布信息");
             } else {
                 const sourceCanvasId = (values.sourceCanvasId || "").trim();
                 if (!sourceCanvasId) {
@@ -282,6 +297,7 @@ export default function AdminDiscoverCanvasesPage() {
                                 <AdminFieldTag key={tag}>#{tag}</AdminFieldTag>
                             ))}
                         </div>
+                        {record.sourceAttribution ? <div className="text-[11px] text-[var(--admin-text-muted)]">{record.sourceAttribution}</div> : null}
                     </div>
                 </div>
             ),
@@ -470,6 +486,12 @@ export default function AdminDiscoverCanvasesPage() {
                         </Form.Item>
                     ) : null}
 
+                    {editing?.sourceAttribution ? (
+                        <Form.Item label="来源与许可">
+                            <div className="rounded-md border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs text-[var(--admin-text-muted)]">{editing.sourceAttribution}</div>
+                        </Form.Item>
+                    ) : null}
+
                     <Form.Item label="展示标题" name="title" rules={[{ required: true, message: "请输入标题" }]}>
                         <Input placeholder="例如：羽绒服爆款带货分镜模板" maxLength={120} />
                     </Form.Item>
@@ -491,7 +513,7 @@ export default function AdminDiscoverCanvasesPage() {
                         <Input.TextArea rows={2} placeholder="向用户介绍该画布的适用场景和核心玩法" maxLength={500} />
                     </Form.Item>
 
-                    <Form.Item label="自定义封面资源 ID（留空则自动选用画布内首张图片）" name="coverResourceId">
+                    <Form.Item label="自定义封面资源 ID（留空则使用内置封面或画布内首张图片）" name="coverResourceId">
                         <Input
                             placeholder="留空自动选图，或上传图片"
                             suffix={
@@ -504,15 +526,15 @@ export default function AdminDiscoverCanvasesPage() {
                     <input ref={coverInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => void handleUploadCover(e.target.files?.[0] || null)} />
                     {uploadingCover ? <Progress percent={uploadProgress} size="small" className="mb-3" /> : null}
 
-                    {editing ? (
+                    {editing && !editing.builtin ? (
                         <Form.Item label="同步源画布最新节点与素材" name="refreshSnapshot" valuePropName="checked">
                             <Switch checkedChildren="重新生成快照" unCheckedChildren="保持当前快照" />
                         </Form.Item>
-                    ) : (
+                    ) : !editing ? (
                         <Form.Item label="创建后立即上架到发现广场" name="publishNow" valuePropName="checked">
                             <Switch checkedChildren="立即上架" unCheckedChildren="保存为草稿" />
                         </Form.Item>
-                    )}
+                    ) : null}
                 </Form>
             </Modal>
 
