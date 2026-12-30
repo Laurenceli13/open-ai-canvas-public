@@ -1,5 +1,11 @@
 # syntax=docker/dockerfile:1.7
 
+FROM --platform=$BUILDPLATFORM node:22.19-alpine AS runtime-deps
+
+WORKDIR /app
+COPY backend/agent-runtime/pi/package.json backend/agent-runtime/pi/package-lock.json /app/agent-runtime/
+RUN npm ci --omit=dev --ignore-scripts --prefix /app/agent-runtime
+
 FROM node:22.19-alpine
 
 RUN apk add --no-cache ca-certificates wget \
@@ -7,8 +13,7 @@ RUN apk add --no-cache ca-certificates wget \
     && adduser -S app -G app
 
 WORKDIR /app
-COPY backend/agent-runtime/pi/package.json backend/agent-runtime/pi/package-lock.json /app/agent-runtime/
-RUN npm ci --omit=dev --ignore-scripts --prefix /app/agent-runtime
+COPY --from=runtime-deps /app/agent-runtime /app/agent-runtime
 COPY backend/agent-runtime/pi/agent-runtime.mjs /app/agent-runtime/agent-runtime.mjs
 COPY yingce-agent/server.mjs yingce-agent/run-directories.mjs yingce-agent/session-admission.mjs /app/
 
