@@ -439,6 +439,8 @@ type (
 	WorkbenchToolView                      = app.WorkbenchToolView
 	WorkbenchPresetView                    = app.WorkbenchPresetView
 	WorkbenchTaskInput                     = app.WorkbenchTaskInput
+	WorkbenchTaskDeleteRequest             = app.WorkbenchTaskDeleteRequest
+	WorkbenchTaskDeletionResult            = app.WorkbenchTaskDeletionResult
 	UserAnnouncementFeed                   = app.UserAnnouncementFeed
 	UserAssetPage                          = app.UserAssetPage
 	UserAssetPageFilter                    = app.UserAssetPageFilter

@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { Clapperboard, Image as ImageIcon, RotateCcw } from "lucide-react";
+import { Clapperboard, FolderOpen, Image as ImageIcon, RotateCcw, Trash2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -26,8 +26,22 @@ import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import { quoteModel } from "@/services/api/logical-models";
 import { resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { cancelGenerationTask, createGenerationTask, queryGenerationTask, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
-import { capabilitySupportedModes, createWorkbenchTask, listWorkbenchTasks, listWorkbenchTools, resolveWorkbenchResourceURL, type WorkbenchKind, type WorkbenchPromptPreset, type WorkbenchReferenceSlot, type WorkbenchTool } from "@/services/api/workbench";
+import {
+    capabilitySupportedModes,
+    createWorkbenchTask,
+    deleteWorkbenchTasks,
+    listWorkbenchTasks,
+    listWorkbenchTools,
+    resolveWorkbenchResourceURL,
+    type WorkbenchAssetAction,
+    type WorkbenchKind,
+    type WorkbenchPromptPreset,
+    type WorkbenchReferenceSlot,
+    type WorkbenchTool,
+} from "@/services/api/workbench";
+import { appQueryClient } from "@/lib/query-client";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { flushAssetStorePersistence, useAssetStore } from "@/stores/use-asset-store";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 
@@ -210,6 +224,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const [measuredRatios, setMeasuredRatios] = useState<Record<string, number>>({});
     const [busy, setBusy] = useState(false);
     const [busyTaskIds, setBusyTaskIds] = useState<ReadonlySet<string>>(() => new Set());
+    const [deletingBatchKeys, setDeletingBatchKeys] = useState<ReadonlySet<string>>(() => new Set());
+    const [deleteTarget, setDeleteTarget] = useState<GalleryBatch | null>(null);
+    const [deleteAssetAction, setDeleteAssetAction] = useState<WorkbenchAssetAction>("keep");
     const [viewer, setViewer] = useState<{ batchKey: string; outputKey: string } | null>(null);
     const [filter, setFilter] = useState<GalleryFilter>("all");
     const [query, setQuery] = useState("");
@@ -1156,6 +1173,67 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         }
     };
 
+    const markBatchDeleting = (key: string, value: boolean) =>
+        setDeletingBatchKeys((current) => {
+            const next = new Set(current);
+            if (value) next.add(key);
+            else next.delete(key);
+            return next;
+        });
+
+    const confirmDeleteBatch = async () => {
+        const target = deleteTarget;
+        if (!target || deletingBatchKeys.has(target.key)) return;
+        const taskIds = [...new Set(target.tasks.map((task) => task.id))];
+        markBatchDeleting(target.key, true);
+        try {
+            if (!taskIds.length) {
+                setLocalBatches((current) => current.filter((item) => `batch:${item.id}` !== target.key));
+                setDeleteTarget(null);
+                message.success("已移除这组未提交记录");
+                return;
+            }
+            const result = await deleteWorkbenchTasks(kind, taskIds, deleteAssetAction);
+            const deletedTaskIds = new Set(result.deletedTaskIds);
+            setTasks((current) => current.filter((task) => !deletedTaskIds.has(task.id)));
+            setLocalBatches((current) => current.filter((item) => `batch:${item.id}` !== target.key && !Object.values(item.receipts).some((receipt) => deletedTaskIds.has(receipt.id))));
+            setDetails((current) => {
+                const next = { ...current };
+                for (const id of deletedTaskIds) delete next[id];
+                return next;
+            });
+            setDetailErrors((current) => new Set([...current].filter((id) => !deletedTaskIds.has(id))));
+            setViewer((current) => (current?.batchKey === target.key ? null : current));
+            if (result.deletedAssetIds.length) {
+                try {
+                    await useAssetStore.getState().removeAssets(result.deletedAssetIds);
+                    await flushAssetStorePersistence();
+                    void Promise.all([appQueryClient.invalidateQueries({ queryKey: ["asset-library"] }, { throwOnError: true }), appQueryClient.invalidateQueries({ queryKey: ["asset-picker"] }, { throwOnError: true })]).catch((error) =>
+                        console.warn("作品删除后素材列表刷新失败", error),
+                    );
+                } catch (error) {
+                    console.warn("作品删除后本地素材缓存清理失败", error);
+                }
+            }
+            const deletedAssets = result.deletedAssetIds.length;
+            const retainedAssets = result.retainedAssetIds.length;
+            if (deleteAssetAction === "delete" && retainedAssets > 0) {
+                message.warning(`已删除 ${result.deletedTaskIds.length} 条任务记录${deletedAssets ? `和 ${deletedAssets} 个素材` : ""}，${retainedAssets} 个素材因仍被其他内容使用已保留在资产库`);
+            } else if (deleteAssetAction === "delete" && deletedAssets > 0) {
+                message.success(`已删除 ${result.deletedTaskIds.length} 条任务记录和 ${deletedAssets} 个素材`);
+            } else if (deleteAssetAction === "keep" && retainedAssets > 0) {
+                message.success(`已删除 ${result.deletedTaskIds.length} 条任务记录，${retainedAssets} 个素材已保留在资产库`);
+            } else {
+                message.success(`已删除 ${result.deletedTaskIds.length} 条任务记录`);
+            }
+            setDeleteTarget(null);
+        } catch (error) {
+            message.error(errorMessage(error, "删除作品失败"));
+        } finally {
+            markBatchDeleting(target.key, false);
+        }
+    };
+
     const restoreBatch = async (batch: GalleryBatch, sourceTask?: GenerationTask) => {
         const first = sourceTask || batch.tasks[0];
         if (!first) return;
@@ -1331,6 +1409,11 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             if (indices.length) void runBatchSubmission(local.id, indices);
         },
         dismiss: (batch) => setLocalBatches((current) => current.filter((item) => `batch:${item.id}` !== batch.key || item.submitting)),
+        deleteBatch: (batch) => {
+            if (batch.counts.active > 0 || batch.submitting) return;
+            setDeleteAssetAction("keep");
+            setDeleteTarget(batch);
+        },
         visible: (batchKey) =>
             setVisibleBatchKeys((current) => {
                 if (current.has(batchKey)) return current;
@@ -1355,6 +1438,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             retryFailed: (...args) => handlersRef.current!.retryFailed(...args),
             resume: (...args) => handlersRef.current!.resume(...args),
             dismiss: (...args) => handlersRef.current!.dismiss(...args),
+            deleteBatch: (...args) => handlersRef.current!.deleteBatch(...args),
             visible: (...args) => handlersRef.current!.visible(...args),
             measure: (...args) => handlersRef.current!.measure(...args),
         }),
@@ -1395,6 +1479,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         : [];
     const bothKinds = features.imageWorkbenchEnabled && features.videoWorkbenchEnabled;
     const galleryCount = galleryBatches.reduce((sum, batch) => sum + batch.outputs.length, 0);
+    const deleteBusy = Boolean(deleteTarget && deletingBatchKeys.has(deleteTarget.key));
 
     const specControls =
         kind === "image" && imageProfile ? (
@@ -1613,6 +1698,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     filter={filter}
                     query={query}
                     busyTaskIds={busyTaskIds}
+                    deletingBatchKeys={deletingBatchKeys}
                     actions={galleryActions}
                     quickTools={quickTools}
                     historyCapped={tasks.length >= 100}
@@ -1694,6 +1780,56 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     />
                 </Suspense>
             ) : null}
+
+            <AppModal
+                title="删除这组作品？"
+                open={Boolean(deleteTarget)}
+                onCancel={() => {
+                    if (!deleteBusy) setDeleteTarget(null);
+                }}
+                onOk={() => void confirmDeleteBatch()}
+                okText={deleteTarget?.tasks.length ? "确认删除" : "移除记录"}
+                cancelText="取消"
+                confirmLoading={deleteBusy}
+                okButtonProps={{ danger: true }}
+                cancelButtonProps={{ disabled: deleteBusy }}
+                closable={!deleteBusy}
+                keyboard={!deleteBusy}
+                mask={{ closable: !deleteBusy }}
+            >
+                {deleteTarget ? (
+                    <div className="wb-delete-dialog">
+                        <p className="wb-modal-copy">
+                            {deleteTarget.tasks.length
+                                ? `将从作品列表删除 ${deleteTarget.tasks.length} 条任务记录${deleteTarget.outputs.length ? `（共 ${deleteTarget.outputs.length} 个作品）` : ""}。请选择生成素材的处理方式。`
+                                : "这组记录尚未提交到服务器，移除后不会影响资产库。"}
+                        </p>
+                        {deleteTarget.tasks.length ? (
+                            <>
+                                <div className="wb-delete-options" role="radiogroup" aria-label="生成素材处理方式">
+                                    <label className={`wb-delete-option${deleteAssetAction === "keep" ? " is-selected" : ""}`}>
+                                        <input type="radio" name="workbench-delete-assets" value="keep" checked={deleteAssetAction === "keep"} disabled={deleteBusy} onChange={() => setDeleteAssetAction("keep")} />
+                                        <FolderOpen aria-hidden />
+                                        <span>
+                                            <strong>仅删除任务，素材保留在资产库</strong>
+                                            <small>只移除作品列表中的记录，本任务生成的素材继续保留在「资产」中。</small>
+                                        </span>
+                                    </label>
+                                    <label className={`wb-delete-option${deleteAssetAction === "delete" ? " is-selected" : ""}`}>
+                                        <input type="radio" name="workbench-delete-assets" value="delete" checked={deleteAssetAction === "delete"} disabled={deleteBusy} onChange={() => setDeleteAssetAction("delete")} />
+                                        <Trash2 aria-hidden />
+                                        <span>
+                                            <strong>同时删除任务和生成素材</strong>
+                                            <small>删除本任务生成的素材和文件；若素材已被画布、项目或其他任务使用，会继续保留在资产库。</small>
+                                        </span>
+                                    </label>
+                                </div>
+                                <p className="wb-delete-note">积分流水、任务计费与请求审计记录会保留。删除后无法恢复。</p>
+                            </>
+                        ) : null}
+                    </div>
+                ) : null}
+            </AppModal>
 
             <AppModal
                 title="描述里已有内容"

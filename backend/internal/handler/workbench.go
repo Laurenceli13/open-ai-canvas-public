@@ -55,6 +55,19 @@ func RegisterWorkbenchRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, task)
 	}))
+	r.DELETE("/workbench/tasks", withUser(svc, func(c *gin.Context, user *model.User) {
+		var req service.WorkbenchTaskDeleteRequest
+		if err := decodeStrictJSON(c, &req, 64<<10); err != nil {
+			failBind(c, err)
+			return
+		}
+		result, err := svc.DeleteWorkbenchTasks(user.ID, req)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, result)
+	}))
 	admin := r.Group("/admin/workbench/tools")
 	admin.GET("", func(c *gin.Context) {
 		user, err := currentUser(c, svc)

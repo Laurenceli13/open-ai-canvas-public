@@ -1,5 +1,5 @@
 import { Button, Dropdown, Input } from "antd";
-import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, Ellipsis, ImageOff, ImagePlus, LoaderCircle, Maximize2, Play, RefreshCw, RotateCcw, Search, SquarePen, X } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, Ellipsis, ImageOff, ImagePlus, LoaderCircle, Maximize2, Play, RefreshCw, RotateCcw, Search, SquarePen, Trash2, X } from "lucide-react";
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { WorkspaceNoResultsState, WorkspaceState } from "@/components/layout/workspace-state";
@@ -56,6 +56,7 @@ export type GalleryActions = {
     retryFailed: (batch: GalleryBatch) => void;
     resume: (batch: GalleryBatch) => void;
     dismiss: (batch: GalleryBatch) => void;
+    deleteBatch: (batch: GalleryBatch) => void;
     visible: (batchKey: string) => void;
     measure: (batchKey: string, ratio: number) => void;
 };
@@ -238,9 +239,11 @@ function FailedTile({ task, actions, busy }: { task: GenerationTask; actions: Ga
     );
 }
 
-const BatchCard = memo(function BatchCard({ batch, kind, actions, busyTaskIds }: { batch: GalleryBatch; kind: WorkbenchKind; actions: GalleryActions; busyTaskIds: ReadonlySet<string> }) {
+const BatchCard = memo(function BatchCard({ batch, kind, actions, busyTaskIds, deletingBatchKeys }: { batch: GalleryBatch; kind: WorkbenchKind; actions: GalleryActions; busyTaskIds: ReadonlySet<string>; deletingBatchKeys: ReadonlySet<string> }) {
     const ref = useOnceVisible<HTMLElement>(() => actions.visible(batch.key));
     const { counts } = batch;
+    const deleting = deletingBatchKeys.has(batch.key);
+    const deleteBlocked = counts.active > 0 || batch.submitting;
     const style = { "--wb-tile-ratio": batch.ratio ? String(batch.ratio) : "1", "--wb-tile-min": `${tileMinWidth(batch.ratio)}px` } as CSSProperties;
     const unit = kind === "image" ? "张" : "条";
     const status =
@@ -285,6 +288,11 @@ const BatchCard = memo(function BatchCard({ batch, kind, actions, busyTaskIds }:
                             </button>
                         </Tooltip>
                     ) : null}
+                    <Tooltip title={deleting ? "正在删除作品" : deleteBlocked ? "请先取消或等待生成任务结束" : "删除这组作品"}>
+                        <button type="button" className="wb-icon-button is-danger" data-icon-only aria-label="删除这组作品" disabled={deleting || deleteBlocked} onClick={() => actions.deleteBatch(batch)}>
+                            {deleting ? <LoaderCircle className="wb-spin" /> : <Trash2 />}
+                        </button>
+                    </Tooltip>
                     {menuItems.length ? (
                         <Dropdown
                             trigger={["click"]}
@@ -362,6 +370,7 @@ export function WorkbenchGallery({
     filter,
     query,
     busyTaskIds,
+    deletingBatchKeys,
     actions,
     quickTools,
     historyCapped,
@@ -377,6 +386,7 @@ export function WorkbenchGallery({
     filter: GalleryFilter;
     query: string;
     busyTaskIds: ReadonlySet<string>;
+    deletingBatchKeys: ReadonlySet<string>;
     actions: GalleryActions;
     quickTools: WorkbenchTool[];
     historyCapped: boolean;
@@ -488,7 +498,7 @@ export function WorkbenchGallery({
                 ) : (
                     <div className="wb-batch-list">
                         {visible.map((batch) => (
-                            <BatchCard key={batch.key} batch={batch} kind={kind} actions={actions} busyTaskIds={busyTaskIds} />
+                            <BatchCard key={batch.key} batch={batch} kind={kind} actions={actions} busyTaskIds={busyTaskIds} deletingBatchKeys={deletingBatchKeys} />
                         ))}
                         {historyCapped ? <p className="wb-gallery-end">这里显示最近 100 个任务，更早的记录可在任务中心查看。</p> : null}
                     </div>

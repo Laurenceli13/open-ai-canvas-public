@@ -5985,6 +5985,40 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+    delete:
+      tags: [workbench]
+      summary: 删除单组图片或视频作品记录
+      description: 仅允许删除当前用户已完成、失败或已取消且账单已结算或已退款的任务。assetAction=keep 时保留生成素材在资产库；assetAction=delete 时会尝试一并删除本任务确定性生成的素材与文件，仍被画布、项目、其他任务或其他业务引用的素材会保留在资产库。积分流水、计费订单和请求审计保留。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, ids, assetAction]
+              properties:
+                kind: { type: string, enum: [image, video] }
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { type: string }
+                assetAction:
+                  type: string
+                  enum: [keep, delete]
+                  description: keep 仅删除任务记录并保留资产；delete 同时清理该任务生成的素材，受其他引用的素材继续保留。
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /admin/workbench/tools:
     get:
       tags: [workbench, admin]

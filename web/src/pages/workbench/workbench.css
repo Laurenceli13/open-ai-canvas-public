@@ -84,6 +84,10 @@
     background: var(--wb-muted);
     color: var(--wb-ink);
 }
+.wb-icon-button.is-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--status-error) 10%, transparent);
+    color: var(--status-error);
+}
 .wb-icon-button:disabled {
     cursor: not-allowed;
     opacity: 0.42;
@@ -200,6 +204,68 @@
     color: var(--user-ink-muted);
     font-size: var(--fs-body);
     line-height: var(--lh-body);
+}
+.wb-delete-dialog {
+    display: grid;
+    gap: var(--space-3);
+    color: var(--user-ink);
+}
+.wb-delete-options {
+    display: grid;
+    gap: var(--space-2);
+}
+.wb-delete-option {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-dur-base) var(--motion-ease-out),
+        border-color var(--motion-dur-base) var(--motion-ease-out);
+}
+.wb-delete-option:hover {
+    background: var(--user-surface-hover);
+}
+.wb-delete-option.is-selected {
+    border-color: var(--control-selected-border);
+    background: var(--control-selected-bg);
+}
+.wb-delete-option input {
+    margin: 3px 0 0;
+    accent-color: var(--control-selected-border);
+}
+.wb-delete-option > svg {
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    color: var(--user-ink-muted);
+}
+.wb-delete-option.is-selected > svg {
+    color: var(--control-selected-fg);
+}
+.wb-delete-option span {
+    display: grid;
+    gap: 2px;
+}
+.wb-delete-option strong {
+    color: var(--user-ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+}
+.wb-delete-option small,
+.wb-delete-note {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: var(--lh-body);
+}
+.wb-delete-note {
+    margin: 0;
+    color: var(--user-ink-soft);
 }
 .wb-skeleton-chip,
 .wb-skeleton-line {

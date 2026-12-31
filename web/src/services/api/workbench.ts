@@ -99,6 +99,12 @@ export type CreateWorkbenchTaskInput = {
 };
 
 export type WorkbenchTaskBatch = { id: string; index: number; count: number };
+export type WorkbenchAssetAction = "keep" | "delete";
+export type WorkbenchTaskDeletionResult = {
+    deletedTaskIds: string[];
+    deletedAssetIds: string[];
+    retainedAssetIds: string[];
+};
 
 export async function listWorkbenchTasks(kind: WorkbenchKind, limit = 100, activeOnly = false, signal?: AbortSignal) {
     const pageSize = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.trunc(limit))) : 100;
@@ -233,6 +239,10 @@ export async function createWorkbenchTask(input: WorkbenchTaskIntent) {
     // 与 createGenerationTask 一致：创建时积分已被预占，钱包余额需要立即刷新。
     window.dispatchEvent(new CustomEvent("wallet:updated"));
     return task;
+}
+
+export function deleteWorkbenchTasks(kind: WorkbenchKind, ids: string[], assetAction: WorkbenchAssetAction) {
+    return http.deleteWithBody<WorkbenchTaskDeletionResult>("/workbench/tasks", { kind, ids, assetAction });
 }
 
 export type WorkbenchTaskReceipt = {
