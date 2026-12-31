@@ -1,6 +1,7 @@
 export const MUSE_VOICE_PACK_SOURCE_COUNT = 486;
 export const MUSE_VOICE_PACK_VOICE_COUNT = 459;
 export const MUSE_VOICE_PACK_CANVAS_PICK_COUNT = 31;
+export const MUSE_VOICE_PACK_STARTER_COUNT = 37;
 export const MUSE_VOICE_SAMPLE_ROOT = "muse-voice-samples/v4";
 export const MUSE_VOICE_USES = ["短剧角色", "口播讲解", "直播带货", "画布精选"] as const;
 
@@ -35,6 +36,9 @@ export type MuseVoicePackVoice = {
     description: string;
     chinese: boolean;
     uses: MuseVoiceUse[];
+    starter: boolean;
+    starterGroup: string;
+    starterOrder: number;
     canvasPick: boolean;
     canvasPickOrder: number;
     category: string;
@@ -49,6 +53,7 @@ export type MuseVoicePack = {
     voiceCount: number;
     chineseDedicated: number;
     canvasPickCount: number;
+    starterCount: number;
     duplicateCount: number;
     voices: MuseVoicePackVoice[];
 };
@@ -226,6 +231,7 @@ function normalizeUseFilter(value: string) {
     const normalized = value.trim();
     const lower = normalized.toLowerCase();
     if (!normalized || lower === "all" || normalized === "全部") return "";
+    if (normalized === "首选" || normalized.replace(/\s+/g, "") === "首选37" || lower === "starter" || lower === "starter37" || lower === "starter_pack") return "首选";
     if (normalized === "中文专属" || lower === "chinese") return "中文专属";
     if (normalized === "画布精选" || normalized === "精选" || lower === "canvas" || lower === "canvas_pick" || lower === "featured") return "画布精选";
     return normalized;
@@ -265,9 +271,17 @@ function normalizeUses(value: unknown) {
     return uses;
 }
 
-export function normalizeMuseVoicePack(value: unknown): MuseVoicePack {
+export function normalizeMuseVoicePack(value: unknown, starterValue?: unknown): MuseVoicePack {
     const payload = record(value);
     const rawVoices = Array.isArray(payload.voices) ? payload.voices.slice(0, 1000) : [];
+    const starterPayload = record(starterValue);
+    const starterVoices = Array.isArray(starterPayload.voices) ? starterPayload.voices.slice(0, 1000) : [];
+    const starterBySlug = new Map<string, { order: number; group: string }>();
+    for (const [index, raw] of starterVoices.entries()) {
+        const item = record(raw);
+        const slug = text(item.slug);
+        if (slug && !starterBySlug.has(slug)) starterBySlug.set(slug, { order: index + 1, group: text(item.starter_group) });
+    }
     const voices: MuseVoicePackVoice[] = [];
     const indexById = new Map<string, number>();
     let canvasPickOrder = 0;
@@ -289,6 +303,7 @@ export function normalizeMuseVoicePack(value: unknown): MuseVoicePack {
         const description = text(item.desc);
         const chinese = truthy(item.chinese);
         const uses = normalizeUses(item.uses);
+        const starter = starterBySlug.get(slug);
         const canvasPick = uses.includes("画布精选");
         const currentCanvasPickOrder = canvasPick ? ++canvasPickOrder : 0;
         const kind = sampleKind(file, slug, uses);
@@ -327,6 +342,11 @@ export function normalizeMuseVoicePack(value: unknown): MuseVoicePack {
             existing.categoryLabel ||= museVoiceCategoryLabel(category, archetype);
             existing.archetype ||= archetype;
             existing.archetypeLabel ||= archetype || existing.categoryLabel;
+            if (starter && (!existing.starter || starter.order < existing.starterOrder)) {
+                existing.starter = true;
+                existing.starterGroup = starter.group;
+                existing.starterOrder = starter.order;
+            }
             if (canvasPick) {
                 existing.canvasPick = true;
                 existing.canvasPickOrder = currentCanvasPickOrder;
@@ -353,6 +373,9 @@ export function normalizeMuseVoicePack(value: unknown): MuseVoicePack {
             description,
             chinese,
             uses,
+            starter: Boolean(starter),
+            starterGroup: starter?.group || "",
+            starterOrder: starter?.order || 0,
             canvasPick,
             canvasPickOrder: currentCanvasPickOrder,
             category,
@@ -368,6 +391,7 @@ export function normalizeMuseVoicePack(value: unknown): MuseVoicePack {
         voiceCount: voices.length,
         chineseDedicated: voices.filter((voice) => voice.chinese).length,
         canvasPickCount: voices.filter((voice) => voice.canvasPick).length,
+        starterCount: voices.filter((voice) => voice.starter).length,
         duplicateCount: Math.max(0, rawVoices.length - voices.length),
         voices,
     };
@@ -392,6 +416,7 @@ export function museVoicePackSearchText(voice: MuseVoicePackVoice) {
         voice.categoryLabel,
         voice.archetype,
         ...voice.uses,
+        voice.starterGroup,
         ...voice.samples.flatMap((sample) => [sample.file, sample.label, sample.line, sample.kind, sample.category]),
     ]
         .filter(Boolean)
@@ -403,6 +428,7 @@ export function filterMuseVoicePack(input: MuseVoicePack | MuseVoicePackVoice[],
     const voices = Array.isArray(input) ? input : input.voices;
     const query = text(filters.query).toLowerCase();
     const use = normalizeUseFilter(text(filters.use));
+    const starterOnly = use === "首选";
     const gender = normalizeGenderFilter(text(filters.gender));
     const accent = text(filters.accent);
     const category = text(filters.category);
@@ -411,6 +437,8 @@ export function filterMuseVoicePack(input: MuseVoicePack | MuseVoicePackVoice[],
         if (query && !museVoicePackSearchText(voice).includes(query)) return false;
         if (use === "中文专属") {
             if (!voice.chinese) return false;
+        } else if (starterOnly) {
+            if (!voice.starter) return false;
         } else if (use && !voice.uses.includes(use as MuseVoiceUse)) {
             return false;
         }
@@ -419,6 +447,7 @@ export function filterMuseVoicePack(input: MuseVoicePack | MuseVoicePackVoice[],
         if (category && voice.category !== categoryKey && voice.categoryLabel !== category && voice.archetype !== category) return false;
         return true;
     });
+    if (starterOnly) return filtered.sort((left, right) => left.starterOrder - right.starterOrder);
     return use === "画布精选" ? filtered.sort((left, right) => left.canvasPickOrder - right.canvasPickOrder) : filtered;
 }
 

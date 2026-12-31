@@ -6,6 +6,7 @@ import {
     filterMuseVoicePack,
     MUSE_VOICE_PACK_CANVAS_PICK_COUNT,
     MUSE_VOICE_PACK_SOURCE_COUNT,
+    MUSE_VOICE_PACK_STARTER_COUNT,
     MUSE_VOICE_PACK_VOICE_COUNT,
     museVoiceAccentLabel,
     museVoiceCategoryLabel,
@@ -21,7 +22,12 @@ const rawPack = JSON.parse(readFileSync(new URL("../src/lib/muse-audio-voices-48
     canvas_picks: number;
     voices: Array<{ id: string; slug: string; sample: string; uses: string[]; chinese: boolean; sample_category?: string }>;
 };
-const pack: MuseVoicePack = normalizeMuseVoicePack(rawPack);
+const rawStarterPack = JSON.parse(readFileSync(new URL("../src/lib/muse-audio-voices-starter-37-v2.json", import.meta.url), "utf8")) as {
+    total: number;
+    version: string;
+    voices: Array<{ id: string; slug: string; sample: string; sample_line: string; starter_group: string; sample_category: string }>;
+};
+const pack: MuseVoicePack = normalizeMuseVoicePack(rawPack, rawStarterPack);
 const sampleDir = fileURLToPath(new URL("../public/muse-voice-samples/v4/", import.meta.url));
 
 describe("Muse voice pack v4", () => {
@@ -29,6 +35,7 @@ describe("Muse voice pack v4", () => {
         expect(MUSE_VOICE_PACK_SOURCE_COUNT).toBe(486);
         expect(MUSE_VOICE_PACK_VOICE_COUNT).toBe(459);
         expect(MUSE_VOICE_PACK_CANVAS_PICK_COUNT).toBe(31);
+        expect(MUSE_VOICE_PACK_STARTER_COUNT).toBe(37);
         expect(rawPack.total).toBe(486);
         expect(rawPack.chinese_dedicated).toBe(15);
         expect(rawPack.canvas_picks).toBe(31);
@@ -37,10 +44,53 @@ describe("Muse voice pack v4", () => {
         expect(pack.duplicateCount).toBe(27);
         expect(pack.chineseDedicated).toBe(15);
         expect(pack.canvasPickCount).toBe(31);
+        expect(pack.starterCount).toBe(37);
         expect(pack.voices).toHaveLength(459);
         expect(new Set(pack.voices.map((voice) => voice.id)).size).toBe(459);
         expect(new Set(pack.voices.map((voice) => voice.slug)).size).toBe(459);
         expect(pack.voices.flatMap((voice) => voice.samples)).toHaveLength(486);
+    });
+
+    test("keeps every duplicate-ID sample group required by the v4 dedupe patch", () => {
+        const duplicateGroups = pack.voices.filter((voice) => voice.samples.length > 1);
+        expect(duplicateGroups).toHaveLength(26);
+        expect(duplicateGroups.reduce((count, voice) => count + voice.samples.length - 1, 0)).toBe(27);
+        expect(duplicateGroups.filter((voice) => voice.canvasPick)).toHaveLength(25);
+        expect(duplicateGroups.every((voice) => new Set(voice.samples.map((sample) => sample.file)).size === voice.samples.length)).toBe(true);
+    });
+
+    test("adds the v2 starter pack in source order without losing merged samples", () => {
+        const starter = filterMuseVoicePack(pack, { use: "首选" });
+        expect(rawStarterPack.total).toBe(37);
+        expect(rawStarterPack.version).toBe("v2-2026-12-29");
+        expect(rawStarterPack.voices).toHaveLength(37);
+        expect(starter).toHaveLength(37);
+        expect(starter.map((voice) => voice.starterOrder)).toEqual(Array.from({ length: 37 }, (_, index) => index + 1));
+        expect(new Set(starter.map((voice) => voice.id)).size).toBe(37);
+        expect(starter.every((voice) => voice.starter)).toBe(true);
+        expect(starter[0]).toMatchObject({
+            id: "avocado_v2:vd2_exacting_pillar",
+            slug: "deliberate-pillar",
+            starterGroup: "中文专属15（口播/直播优先）",
+        });
+        expect(starter[36]).toMatchObject({
+            slug: "heartfelt-boot",
+            starterGroup: "短剧原型·少年",
+        });
+        expect(filterMuseVoicePack(pack, { use: "starter" })).toHaveLength(37);
+        expect(filterMuseVoicePack(pack, { use: "首选 37" })).toHaveLength(37);
+
+        const bySlug = new Map(pack.voices.map((voice) => [voice.slug, voice]));
+        for (const raw of rawStarterPack.voices) {
+            const voice = bySlug.get(raw.slug);
+            const file = raw.sample.replace(/^samples\//, "");
+            expect(voice?.id).toBe(raw.id);
+            expect(voice?.samples.find((sample) => sample.file === file)).toMatchObject({
+                file,
+                line: raw.sample_line,
+                category: raw.sample_category,
+            });
+        }
     });
 
     test("merges old long/short samples and puts curated samples first", () => {

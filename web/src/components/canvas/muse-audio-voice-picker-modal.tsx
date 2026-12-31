@@ -7,12 +7,13 @@ import { useCopyText } from "@/hooks/use-copy-text";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { findMuseCanvasPickSample } from "@/lib/muse-canvas-pick-samples";
 import rawVoicePack from "@/lib/muse-audio-voices-486-v4.json";
+import rawStarterPack from "@/lib/muse-audio-voices-starter-37-v2.json";
 import { filterMuseVoicePack, museVoiceSampleUrl, normalizeMuseVoicePack, type MuseVoicePackFilter, type MuseVoiceSample, type MuseVoicePackVoice } from "@/lib/muse-voice-pack";
 
 const PAGE_SIZE = 36;
-const VOICE_PACK = normalizeMuseVoicePack(rawVoicePack);
+const VOICE_PACK = normalizeMuseVoicePack(rawVoicePack, rawStarterPack);
 
-type QuickUse = "" | "画布精选" | "chinese" | "短剧角色" | "口播讲解" | "直播带货";
+type QuickUse = "" | "首选" | "画布精选" | "chinese" | "短剧角色" | "口播讲解" | "直播带货";
 
 type MuseAudioVoicePickerModalProps = {
     open: boolean;
@@ -77,6 +78,7 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
     const quickOptions = useMemo<Array<{ value: QuickUse; label: string }>>(
         () => [
             { value: "", label: `全部 ${VOICE_PACK.voices.length}` },
+            { value: "首选", label: `首选 ${VOICE_PACK.starterCount}` },
             { value: "画布精选", label: `画布精选 ${VOICE_PACK.canvasPickCount}` },
             { value: "chinese", label: `中文专属 ${VOICE_PACK.voices.filter((voice) => voice.chinese).length}` },
             { value: "短剧角色", label: "短剧角色" },
@@ -241,7 +243,7 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
 
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs" style={{ color: theme.node.muted }}>
                     <span>
-                        源包 {VOICE_PACK.sourceCount} 条{duplicateText(duplicateCount)}；画布精选 {VOICE_PACK.canvasPickCount} 个均保留独立试听
+                        源包 {VOICE_PACK.sourceCount} 条{duplicateText(duplicateCount)}；首选 {VOICE_PACK.starterCount} 个，画布精选 {VOICE_PACK.canvasPickCount} 个均保留独立试听
                     </span>
                     <span>留空仍可自由生成；点击“使用此音色”会直接写入当前音频节点</span>
                 </div>
@@ -259,6 +261,11 @@ export function MuseAudioVoicePickerModal({ open, value = "", theme, onClose, on
                                             <h3 className="m-0 truncate text-sm font-semibold" title={`${displayName}${voice.nameZh ? ` / ${voice.name}` : ""}`}>
                                                 {displayName}
                                             </h3>
+                                            {voice.starter ? (
+                                                <span className="shrink-0 rounded border px-1.5 py-0.5 text-[11px]" style={chipStyle}>
+                                                    首选
+                                                </span>
+                                            ) : null}
                                             {voice.canvasPick ? (
                                                 <span className="shrink-0 rounded border px-1.5 py-0.5 text-[11px]" style={chipStyle}>
                                                     画布精选
