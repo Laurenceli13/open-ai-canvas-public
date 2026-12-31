@@ -137,7 +137,7 @@ func TestAdminChannelModelMiMoUsesModelSpecificRequests(t *testing.T) {
 	}
 	var requests []map[string]any
 	upstream := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if request.Method != http.MethodPost || request.URL.Path != "/chat/completions" {
+		if request.Method != http.MethodPost || request.URL.Path != "/v1/chat/completions" {
 			t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
 			http.NotFound(response, request)
 			return
