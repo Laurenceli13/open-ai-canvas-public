@@ -186,9 +186,7 @@ export function DiscoverHall() {
                                     )}
                                     <div className="discover-card-top-badges">
                                         {item.category ? <span className="discover-card-badge">{item.category}</span> : <span />}
-                                        <span className={`discover-card-badge${item.templateKind === "agent-blueprint" ? " is-blueprint" : ""}`}>
-                                            {item.templateKind === "agent-blueprint" ? `编排蓝图 · ${item.nodeCount} 节点` : `${item.nodeCount} 节点`}
-                                        </span>
+                                        <span className="discover-card-badge">{item.nodeCount} 节点</span>
                                     </div>
                                 </button>
                                 <div className="discover-card-overlay">

@@ -302,31 +302,31 @@ func TestDiscoverCanvasItemUsesStaticCoverPath(t *testing.T) {
 		t.Fatalf("custom cover should override static cover, got %q", overridden.CoverURL)
 	}
 
-	blueprint := discoverCanvasItem(model.DiscoverCanvas{
+	mineAgent := discoverCanvasItem(model.DiscoverCanvas{
 		ID:             "wfd-ma-blueprint",
 		SourceCanvasID: "MineAgent:AutoGen还原",
 		SourceUserID:   "YT-Proteus-bot",
-		Title:          "AutoGen还原 · 编排蓝图",
+		Title:          "AutoGen还原 · 可直接生成",
 		CoverPath:      "/discover/workflows/mineagent-test.webp",
 		Category:       "Agent 编排",
-		TemplateKind:   "agent-blueprint",
+		TemplateKind:   "executable",
 		Status:         model.DiscoverCanvasStatusPublished,
 	}, false, false)
-	if blueprint.TemplateKind != "agent-blueprint" || blueprint.SourceAttribution != "" {
-		t.Fatalf("public blueprint item mismatch: %+v", blueprint)
+	if mineAgent.TemplateKind != "executable" || mineAgent.SourceAttribution != "" {
+		t.Fatalf("public MineAgent item mismatch: %+v", mineAgent)
 	}
-	adminBlueprint := discoverCanvasItem(model.DiscoverCanvas{
+	adminMineAgent := discoverCanvasItem(model.DiscoverCanvas{
 		ID:             "wfd-ma-blueprint",
 		SourceCanvasID: "MineAgent:AutoGen还原",
 		SourceUserID:   "YT-Proteus-bot",
-		Title:          "AutoGen还原 · 编排蓝图",
+		Title:          "AutoGen还原 · 可直接生成",
 		CoverPath:      "/discover/workflows/mineagent-test.webp",
 		Category:       "Agent 编排",
-		TemplateKind:   "agent-blueprint",
+		TemplateKind:   "executable",
 		Status:         model.DiscoverCanvasStatusPublished,
 	}, false, true)
-	if !adminBlueprint.Builtin || !strings.Contains(adminBlueprint.SourceAttribution, "MineAgent / YT-Proteus-bot · 原始仓库未附许可证") {
-		t.Fatalf("admin blueprint attribution missing: %+v", adminBlueprint)
+	if !adminMineAgent.Builtin || !strings.Contains(adminMineAgent.SourceAttribution, "MineAgent / YT-Proteus-bot · 原始仓库未附许可证") {
+		t.Fatalf("admin MineAgent attribution missing: %+v", adminMineAgent)
 	}
 }
 

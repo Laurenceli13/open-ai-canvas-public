@@ -39,8 +39,7 @@ type PublicCanvasShare struct {
 
 var publicCanvasMetadataKeys = map[string]bool{
 	"optionalReference": true, "executableTemplate": true,
-	"blueprintReference": true,
-	"content":            true, "textFormat": true, "composerContent": true, "prompt": true, "status": true, "fontSize": true,
+	"content": true, "textFormat": true, "composerContent": true, "prompt": true, "status": true, "fontSize": true,
 	"generationMode": true, "generationType": true, "model": true, "size": true, "quality": true, "transparentBackground": true,
 	"count": true, "seconds": true, "vquality": true, "generateAudio": true, "watermark": true,
 	"audioVoice": true, "audioFormat": true, "audioSpeed": true, "audioInstructions": true,

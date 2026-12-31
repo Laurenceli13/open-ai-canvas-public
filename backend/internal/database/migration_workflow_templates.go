@@ -48,19 +48,36 @@ func loadWorkflowTemplates() ([]workflowTemplateSeedItem, error) {
 	return catalog.Items, nil
 }
 
-func loadMineAgentTemplates() ([]workflowTemplateSeedItem, error) {
-	data, err := builtin.FS.ReadFile("mineagent/discover_catalog.json")
+func loadAgentBlueprintTemplates() ([]workflowTemplateSeedItem, error) {
+	data, err := builtin.FS.ReadFile("mineagent/blueprint_catalog.json")
 	if err != nil {
-		return nil, fmt.Errorf("读取 MineAgent 编排蓝图目录失败: %w", err)
+		return nil, fmt.Errorf("读取 Agent 编排历史蓝图目录失败: %w", err)
 	}
 	var catalog struct {
 		Items []workflowTemplateSeedItem `json:"items"`
 	}
 	if err := json.Unmarshal(data, &catalog); err != nil {
-		return nil, fmt.Errorf("解析 MineAgent 编排蓝图目录失败: %w", err)
+		return nil, fmt.Errorf("解析 Agent 编排历史蓝图目录失败: %w", err)
 	}
 	if len(catalog.Items) == 0 {
-		return nil, fmt.Errorf("MineAgent 编排蓝图目录为空")
+		return nil, fmt.Errorf("Agent 编排历史蓝图目录为空")
+	}
+	return catalog.Items, nil
+}
+
+func loadMineAgentExecutableTemplates() ([]workflowTemplateSeedItem, error) {
+	data, err := builtin.FS.ReadFile("mineagent/discover_catalog.json")
+	if err != nil {
+		return nil, fmt.Errorf("读取 MineAgent 可执行媒体模板目录失败: %w", err)
+	}
+	var catalog struct {
+		Items []workflowTemplateSeedItem `json:"items"`
+	}
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		return nil, fmt.Errorf("解析 MineAgent 可执行媒体模板目录失败: %w", err)
+	}
+	if len(catalog.Items) == 0 {
+		return nil, fmt.Errorf("MineAgent 可执行媒体模板目录为空")
 	}
 	return catalog.Items, nil
 }
@@ -229,7 +246,7 @@ func migrateAgentBlueprintCatalog(tx *gorm.DB) error {
 		return fmt.Errorf("回填媒体模板类型失败: %w", err)
 	}
 
-	items, err := loadMineAgentTemplates()
+	items, err := loadAgentBlueprintTemplates()
 	if err != nil {
 		return err
 	}
@@ -307,6 +324,134 @@ func migrateAgentBlueprintCatalog(tx *gorm.DB) error {
 		batch := pending[start:end]
 		if err := tx.Create(&batch).Error; err != nil {
 			return fmt.Errorf("写入 MineAgent 编排蓝图失败: %w", err)
+		}
+	}
+
+	var rows []model.DiscoverCanvas
+	if err := tx.Unscoped().
+		Where("created_by = ? AND source_user_id = ?", "yingce-system", "YT-Proteus-bot").
+		Find(&rows).Error; err != nil {
+		return err
+	}
+	staleIDs := make([]string, 0)
+	for _, row := range rows {
+		if _, ok := wanted[row.ID]; !ok {
+			staleIDs = append(staleIDs, row.ID)
+		}
+	}
+	if len(staleIDs) > 0 {
+		if err := deleteWorkflowTemplateArtifacts(tx, staleIDs); err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Where("id IN ?", staleIDs).Delete(&model.DiscoverCanvas{}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func migrateExecutableMineAgentCatalog(tx *gorm.DB) error {
+	if err := tx.AutoMigrate(&model.DiscoverCanvas{}); err != nil {
+		return fmt.Errorf("迁移发现画布表失败: %w", err)
+	}
+	items, err := loadMineAgentExecutableTemplates()
+	if err != nil {
+		return err
+	}
+	stamp := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	wanted := make(map[string]struct{}, len(items))
+	pending := make([]model.DiscoverCanvas, 0, len(items))
+	for _, item := range items {
+		if item.ID == "" || item.Title == "" || item.Category == "" || item.SnapshotPayloadJSON == "" || item.CoverPath == "" {
+			return fmt.Errorf("MineAgent 可执行媒体模板 %q 元数据不完整", item.ID)
+		}
+		if item.TemplateKind != "executable" || !item.ExecutableTemplate {
+			return fmt.Errorf("MineAgent 媒体模板 %s 缺少可执行标记", item.ID)
+		}
+		sourceUserID := strings.TrimSpace(item.SourceUserID)
+		if sourceUserID == "" {
+			sourceUserID = "YT-Proteus-bot"
+		}
+		wanted[item.ID] = struct{}{}
+
+		var row model.DiscoverCanvas
+		result := tx.Unscoped().
+			Where("id = ? AND created_by = ? AND source_user_id = ?", item.ID, "yingce-system", sourceUserID).
+			Limit(1).
+			Find(&row)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected > 0 && row.DeletedAt == nil {
+			updates := map[string]any{
+				"source_canvas_id":      item.SourceCanvasID,
+				"snapshot_payload_json": item.SnapshotPayloadJSON,
+				"node_count":            item.NodeCount,
+				"template_kind":         item.TemplateKind,
+			}
+			baseTitle := strings.TrimSuffix(item.Title, " · 可直接生成")
+			if row.Title == baseTitle+" · 编排蓝图" || row.Title == baseTitle {
+				updates["title"] = item.Title
+			}
+			if row.Description == "" || strings.HasPrefix(row.Description, "基于 YT-Proteus-bot/MineAgent-Templates 的公开结构整理") {
+				updates["description"] = item.Description
+			}
+			oldBlueprintTags := false
+			for _, tag := range model.DecodeDiscoverStringSlice(row.TagsJSON) {
+				if tag == "编排蓝图" {
+					oldBlueprintTags = true
+					break
+				}
+			}
+			if oldBlueprintTags || strings.TrimSpace(row.TagsJSON) == "" || row.TagsJSON == "[]" {
+				updates["tags_json"] = model.EncodeDiscoverStringSlice(item.Tags)
+			}
+			if strings.TrimSpace(row.CoverPath) == "" {
+				updates["cover_path"] = item.CoverPath
+			}
+			if strings.TrimSpace(row.Category) == "" {
+				updates["category"] = item.Category
+			}
+			if err := tx.Model(&model.DiscoverCanvas{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {
+				return fmt.Errorf("更新 MineAgent 可执行媒体模板 %s 失败: %w", item.ID, err)
+			}
+			continue
+		}
+		if result.RowsAffected > 0 {
+			if err := deleteWorkflowTemplateArtifacts(tx, []string{row.ID}); err != nil {
+				return err
+			}
+			if err := tx.Unscoped().Delete(&row).Error; err != nil {
+				return err
+			}
+		}
+		publishedAt := stamp
+		pending = append(pending, model.DiscoverCanvas{
+			ID:                      item.ID,
+			SourceCanvasID:          item.SourceCanvasID,
+			SourceUserID:            sourceUserID,
+			Title:                   item.Title,
+			Description:             item.Description,
+			CoverPath:               item.CoverPath,
+			Category:                item.Category,
+			TemplateKind:            item.TemplateKind,
+			TagsJSON:                model.EncodeDiscoverStringSlice(item.Tags),
+			SnapshotPayloadJSON:     item.SnapshotPayloadJSON,
+			SnapshotResourceIDsJSON: "[]",
+			NodeCount:               item.NodeCount,
+			Status:                  model.DiscoverCanvasStatusPublished,
+			SortOrder:               item.SortOrder,
+			CreatedBy:               "yingce-system",
+			PublishedAt:             &publishedAt,
+			CreatedAt:               stamp,
+			UpdatedAt:               stamp,
+		})
+	}
+	for start := 0; start < len(pending); start += 25 {
+		end := min(start+25, len(pending))
+		batch := pending[start:end]
+		if err := tx.Create(&batch).Error; err != nil {
+			return fmt.Errorf("写入 MineAgent 可执行媒体模板失败: %w", err)
 		}
 	}
 

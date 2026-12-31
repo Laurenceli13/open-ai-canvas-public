@@ -81,7 +81,7 @@ func TestWorkflowTemplateCatalogRendersAndStaysSanitized(t *testing.T) {
 	}
 }
 
-func TestAgentBlueprintCatalogRendersAsReferenceCanvas(t *testing.T) {
+func TestMineAgentMediaCatalogRendersExecutableTemplates(t *testing.T) {
 	data, err := builtin.FS.ReadFile("mineagent/discover_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -99,12 +99,13 @@ func TestAgentBlueprintCatalogRendersAsReferenceCanvas(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(catalog.Items) != 35 {
-		t.Fatalf("Agent blueprint count = %d, want 35", len(catalog.Items))
+		t.Fatalf("MineAgent media template count = %d, want 35", len(catalog.Items))
 	}
 	totalNodes := 0
 	totalConnections := 0
+	modalityCounts := map[string]int{}
 	for _, item := range catalog.Items {
-		if item.TemplateKind != "agent-blueprint" || item.ExecutableTemplate {
+		if item.TemplateKind != "executable" || !item.ExecutableTemplate {
 			t.Fatalf("template %s kind=%q executable=%v", item.ID, item.TemplateKind, item.ExecutableTemplate)
 		}
 		project, _, err := RenderDiscoverSnapshotForPreview(item.ID, item.SnapshotPayloadJSON)
@@ -112,32 +113,52 @@ func TestAgentBlueprintCatalogRendersAsReferenceCanvas(t *testing.T) {
 			t.Fatalf("template %s render: %v", item.ID, err)
 		}
 		nodes, _ := project["nodes"].([]any)
-		if len(nodes) < 5 || len(nodes) > 12 || len(nodes) != item.NodeCount {
+		if len(nodes) < 3 || len(nodes) > 6 || len(nodes) != item.NodeCount {
 			t.Fatalf("template %s nodes = %d, declared = %d", item.ID, len(nodes), item.NodeCount)
 		}
 		totalNodes += len(nodes)
 		nodeIDs := make(map[string]bool, len(nodes))
+		generationCount := 0
+		optionalReferenceCount := 0
+		textInputID := ""
+		generationMode := ""
+		generationPrompt := ""
 		for _, raw := range nodes {
 			node, _ := raw.(map[string]any)
-			nodeIDs[kernel.StringValue(node["id"])] = true
-			if kernel.StringValue(node["type"]) != "text" {
-				t.Fatalf("template %s node type = %q, want text", item.ID, kernel.StringValue(node["type"]))
-			}
+			nodeID := kernel.StringValue(node["id"])
+			nodeIDs[nodeID] = true
 			metadata, _ := node["metadata"].(map[string]any)
-			for _, key := range []string{"content", "composerContent", "prompt"} {
-				if strings.TrimSpace(kernel.StringValue(metadata[key])) == "" {
-					t.Fatalf("template %s node %s missing %s", item.ID, kernel.StringValue(node["id"]), key)
+			if metadata["blueprintReference"] == true {
+				t.Fatalf("template %s node %s still carries blueprint metadata", item.ID, nodeID)
+			}
+			if metadata["optionalReference"] == true {
+				optionalReferenceCount++
+				continue
+			}
+			if metadata["executableTemplate"] == true {
+				generationCount++
+				generationMode = kernel.StringValue(metadata["generationMode"])
+				generationPrompt = kernel.StringValue(metadata["prompt"])
+				if generationMode != "image" && generationMode != "video" && generationMode != "audio" {
+					t.Fatalf("template %s generation mode = %q", item.ID, generationMode)
 				}
+				continue
 			}
-			if metadata["blueprintReference"] != true {
-				t.Fatalf("template %s node %s missing blueprint reference marker", item.ID, kernel.StringValue(node["id"]))
+			if kernel.StringValue(node["type"]) != "text" || strings.TrimSpace(kernel.StringValue(metadata["content"])) == "" || strings.TrimSpace(kernel.StringValue(metadata["composerContent"])) == "" || strings.TrimSpace(kernel.StringValue(metadata["prompt"])) == "" {
+				t.Fatalf("template %s node %s is not a usable text input", item.ID, nodeID)
 			}
-			if metadata["executableTemplate"] == true || kernel.StringValue(metadata["generationMode"]) != "" {
-				t.Fatalf("template %s node %s must stay non-executable", item.ID, kernel.StringValue(node["id"]))
-			}
+			textInputID = nodeID
 		}
+		if generationCount != 1 || textInputID == "" || !strings.Contains(generationPrompt, "@[node:"+textInputID+"]") {
+			t.Fatalf("template %s executable inputs incomplete: generation=%d input=%q prompt=%q", item.ID, generationCount, textInputID, generationPrompt)
+		}
+		expectedReferences := map[string]int{"image": 2, "video": 4, "audio": 1}[generationMode]
+		if optionalReferenceCount != expectedReferences {
+			t.Fatalf("template %s %s references = %d, want %d", item.ID, generationMode, optionalReferenceCount, expectedReferences)
+		}
+		modalityCounts[generationMode]++
 		connections, _ := project["connections"].([]any)
-		if len(connections) < 4 || len(connections) > 15 {
+		if len(connections) < 2 || len(connections) > 5 {
 			t.Fatalf("template %s connections = %d", item.ID, len(connections))
 		}
 		totalConnections += len(connections)
@@ -155,7 +176,10 @@ func TestAgentBlueprintCatalogRendersAsReferenceCanvas(t *testing.T) {
 			}
 		}
 	}
-	if totalNodes != 263 || totalConnections != 261 {
-		t.Fatalf("Agent blueprint graph totals nodes=%d connections=%d", totalNodes, totalConnections)
+	if totalNodes != 168 || totalConnections != 133 {
+		t.Fatalf("MineAgent media graph totals nodes=%d connections=%d", totalNodes, totalConnections)
+	}
+	if modalityCounts["image"] != 18 || modalityCounts["video"] != 15 || modalityCounts["audio"] != 2 {
+		t.Fatalf("MineAgent modality counts = %#v", modalityCounts)
 	}
 }

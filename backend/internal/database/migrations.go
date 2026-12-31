@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 141
+const CurrentSchemaVersion int64 = 142
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -479,6 +479,7 @@ var schemaMigrations = []migration{
 	{version: 139, name: "executable_workflow_pilots", checksum: "sha256:executable-workflow-pilots-v139", apply: migrateExecutableWorkflowPilots},
 	{version: 140, name: "executable_workflow_catalog", checksum: "sha256:executable-workflow-catalog-v140", apply: migrateExecutableWorkflowCatalog},
 	{version: 141, name: "agent_blueprint_catalog", checksum: "sha256:agent-blueprint-catalog-v141", apply: migrateAgentBlueprintCatalog},
+	{version: 142, name: "executable_mineagent_media_catalog", checksum: "sha256:executable-mineagent-media-catalog-v142", apply: migrateExecutableMineAgentCatalog},
 }
 
 func migrateCreditSourceBuckets(tx *gorm.DB) error {

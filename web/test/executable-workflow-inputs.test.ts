@@ -24,4 +24,29 @@ describe("executable workflow inputs", () => {
         expect(context.prompt).toBe("第一班渡轮离开了码头。");
         expect(context.textCount).toBe(1);
     });
+
+    test("MineAgent media templates resolve text and optional references", async () => {
+        const catalog = await Bun.file(new URL("../../backend/builtin/mineagent/discover_catalog.json", import.meta.url)).json();
+        expect(catalog.items).toHaveLength(35);
+        const modes: Record<string, number> = {};
+        for (const item of catalog.items) {
+            const project = JSON.parse(item.snapshotPayloadJson);
+            const nodes = project.nodes as CanvasNodeData[];
+            const connections = project.connections as CanvasConnection[];
+            const generation = nodes.find((candidate) => candidate.metadata?.executableTemplate === true);
+            expect(generation).toBeDefined();
+            if (!generation) continue;
+            const input = nodes.find((candidate) => candidate.type === CanvasNodeType.Text && candidate.metadata?.executableTemplate !== true);
+            expect(input?.metadata?.content?.trim()).toBeTruthy();
+            const context = buildNodeGenerationContext(generation.id, nodes, connections, generation.metadata?.prompt || "", []);
+            expect(context.prompt).toContain(input?.metadata?.content?.trim() || "");
+            expect(context.textCount).toBe(1);
+            expect(context.referenceImages).toHaveLength(0);
+            expect(context.referenceVideos).toHaveLength(0);
+            expect(context.referenceAudios).toHaveLength(0);
+            const mode = generation.metadata?.generationMode || "";
+            modes[mode] = (modes[mode] || 0) + 1;
+        }
+        expect(modes).toEqual({ image: 18, video: 15, audio: 2 });
+    });
 });
