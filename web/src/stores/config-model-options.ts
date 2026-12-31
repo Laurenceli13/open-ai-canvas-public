@@ -44,6 +44,13 @@ export function modelDisplayName(config: AiConfig, value: string) {
     const channel = resolveModelChannel(config, value);
     const displayName = channel.modelCosts?.find((item) => item.model === model)?.displayName?.trim();
     if (displayName) return displayName;
+    const mimoNames: Record<string, string> = {
+        "mimo-v2.5-tts": "MiMo-V2.5-TTS",
+        "mimo-v2.5-tts-voicedesign": "MiMo-V2.5-TTS · 音色设计",
+        "mimo-v2.5-tts-voiceclone": "MiMo-V2.5-TTS · 音色复刻",
+    };
+    const mimoName = mimoNames[model.trim().toLowerCase()];
+    if (mimoName) return mimoName;
     return channel.scope === "system" ? "系统模型" : model;
 }
 

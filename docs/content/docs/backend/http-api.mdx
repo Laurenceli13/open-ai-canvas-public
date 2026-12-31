@@ -337,6 +337,18 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 - `muse2api-audio-speech` 是同步兼容 Provider：`POST /v1/audio/speech`，支持 `model=muse-audio` 或 `tts-1`、`input`、可选 `voice/speed/instructions`、`response_format=mp3`，返回 `audio/mpeg` 字节流。
 - 自定义渠道与系统渠道的 GET 轮询/结果请求只允许插件 manifest 明确声明的路径模板；POST 音频入口仍受模型授权、媒体类型和请求大小限制。`mix` 表示 Muse 同轨直接生成旁白与背景音乐，不是客户端二次混音。
 
+## 小米 MiMo-V2.5 TTS 音频协议
+
+官方插件 `mimo-audio` 调用 `POST https://api.xiaomimimo.com/v1/chat/completions`，系统渠道使用 `api-key` 请求头；自定义渠道的受限直连同样遵循小米官方支持的 Bearer 鉴权。插件覆盖三款模型：
+
+- `mimo-v2.5-tts`：预置音色，支持 9 个官方 Voice ID（`mimo_default`、冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean）、自然语言风格、导演模式、音频标签和唱歌。
+- `mimo-v2.5-tts-voicedesign`：`audioInstructions` 为必填音色描述，写入 `user` 消息；不发送 `audio.voice`。
+- `mimo-v2.5-tts-voiceclone`：连接 1 段 MP3/WAV 参考音频，插件将 Data URI 写入 `audio.voice`，Base64 后不超过 10 MB；不创建持久音色档案。
+
+要朗读的正文固定写入 `assistant` 消息；自然语言风格/导演指令写入可选的 `user` 消息。`audio.format` 当前仅支持 `wav`，响应音频位于 `choices[0].message.audio.data` 的 Base64 数据。MiMo 没有数值语速或情绪参数，语速、停顿和气声通过自然语言或正文中的 `(风格)`、`[音频标签]` 控制。
+
+画布音频设置提供 9 个预置音色、试听文件和「MiMo 音色挑选」弹窗；音色设计模型显示必填描述框，音色复刻模型要求连接 1 段参考音频。三款模型当前均标注**限时免费**，未公布截止日期；界面展示限时免费提示，管理员仍应在固定价格档中显式配置 0 价并在官方公告变化后调整。MiMo 当前不启用按字符计费，也不接入持久声音复刻策略，不进入按用户管理的「我的音色」。
+
 ## 豆包、阿里与腾讯官方音色
 
 三家官方音色由版本化后端目录提供，接口为 `GET /api/audio/official-voices?provider=<doubao|aliyun|tencent>&modelKey=<model>`，需要登录且不下发渠道密钥。管理员在「渠道与模型 → 音频音色与复刻」手动同步新版本：
@@ -347,7 +359,7 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 三家统一使用现有音色输入框的可搜索自动完成控件，并可通过「音色库」按语言、性别、场景、年龄、音色档、收藏和最近使用筛选。手动输入只在失焦后归一化，腾讯数字 ID 会保存为 `tencent:<VoiceType>`，复刻音色保存为 `tencent:<VoiceType>:<FastVoiceType>`；阿里音色保存为 `aliyun:<voice_id>`。
 
-官方 TTS 使用 `per_character` 价格档，服务端从真实提示词计算 Unicode 字符数；腾讯音色档由 `audioVoiceTier` 选择器自动命中。腾讯长文本自动按 150 汉字 / 500 英文字母权重分段，调用后由服务端合并为一个音频。阿里与腾讯仅支持文本朗读，`unified_edit` 或参考音频会在 admission 阶段直接拒绝。
+官方 TTS（豆包、阿里云和腾讯云）使用 `per_character` 价格档，服务端从真实提示词计算 Unicode 字符数；腾讯音色档由 `audioVoiceTier` 选择器自动命中。腾讯长文本自动按 150 汉字 / 500 英文字母权重分段，调用后由服务端合并为一个音频。阿里与腾讯仅支持文本朗读，`unified_edit` 或参考音频会在 admission 阶段直接拒绝；MiMo 三款模型也固定为文本朗读模式，只有音色复刻模型接受 1 段参考音频。
 
 声音复刻默认仅对阿里开放普通用户，腾讯和豆包默认管理员专用；管理员可通过 `GET/PUT /api/admin/audio-voice-clone-settings` 调整供应商开关和每用户音色上限。复刻任务先按 `operation=voice_clone` 的固定价格档预授权，明确失败自动退款，结果不明确进入待核对：
 

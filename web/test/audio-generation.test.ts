@@ -1,18 +1,26 @@
 import { describe, expect, test } from "bun:test";
+import { audioReferenceCapacity, modelCompatibilityError } from "../src/lib/model-selection";
 import {
     aliyunAudioFormatOptions,
     aliyunAudioVoiceOptions,
     aliyunAudioVoiceOptionsForModel,
     aliyunCosyVoiceOptions,
+    audioFormatOptionsForConfig,
     audioModeOptionsForConfig,
     audioTextStats,
     audioVoiceLabelForConfig,
     audioVoiceOptionSearchText,
     audioVoiceOptionsForConfig,
     audioVoiceRequest,
+    canvasAudioSource,
     doubaoAudioVoiceOptions,
     isAliyunCosyVoiceConfig,
     isDoubaoAudioConfig,
+    isMiMoAudioConfig,
+    isMiMoPresetAudioConfig,
+    isMiMoVoiceCloneConfig,
+    isMiMoVoiceDesignConfig,
+    isMiMoTemporaryFreeAudioModel,
     isMuse2APIAudioConfig,
     isTencentTTSConfig,
     normalizeAudioFormatForConfig,
@@ -27,6 +35,8 @@ import {
     normalizeMuseAudioSpeed,
     normalizeMuseAudioTimeout,
     normalizeMuseAudioVoice,
+    mimoAudioModelDisplayName,
+    mimoAudioVoiceLabel,
     resolveOfficialAudioVoiceSelection,
     tencentAudioVoiceTier,
     tencentTTSSegments,
@@ -208,5 +218,70 @@ describe("Muse2API audio protocol handling", () => {
         expect(normalizeMuseAudioDuration("301")).toBe("300");
         expect(normalizeMuseAudioTimeout("3600")).toBe("3600");
         expect(normalizeMuseAudioTimeout("9000")).toBe("3600");
+    });
+});
+
+describe("MiMo-V2.5 TTS audio protocol handling", () => {
+    const mimo = (model: string, voice = "alloy") =>
+        ({
+            ...config("mimo-audio"),
+            model,
+            audioModel: model,
+            audioVoice: voice,
+        }) as any;
+
+    test("uses the nine official preset voices, WAV output and text-only mode", () => {
+        const preset = mimo("mimo-v2.5-tts");
+        expect(isMiMoAudioConfig(preset)).toBe(true);
+        expect(isMiMoPresetAudioConfig(preset)).toBe(true);
+        expect(isMiMoVoiceDesignConfig(preset)).toBe(false);
+        expect(isMiMoVoiceCloneConfig(preset)).toBe(false);
+        expect(audioVoiceOptionsForConfig(preset)).toHaveLength(9);
+        expect(normalizeAudioVoiceForConfig(preset, "alloy")).toBe("mimo_default");
+        expect(normalizeAudioVoiceForConfig(preset, "冰糖")).toBe("冰糖");
+        expect(audioVoiceRequest(preset)).toEqual({ audioVoice: "mimo_default" });
+        expect(audioFormatOptionsForConfig(preset).map((item) => item.value)).toEqual(["wav"]);
+        expect(normalizeAudioFormatForConfig(preset, "mp3")).toBe("wav");
+        expect(normalizeAudioFormatForConfig(preset, "wav")).toBe("wav");
+        expect(normalizeAudioFormatForConfig(preset, "flac")).toBe("wav");
+        expect(audioModeOptionsForConfig(preset).map((item) => item.value)).toEqual(["tts"]);
+        expect(normalizeAudioModeForConfig(preset, "unified_edit", true)).toBe("tts");
+        expect(normalizeAudioSpeedForConfig(preset, "4")).toBe("1");
+    });
+
+    test("distinguishes voice design and voice clone models", () => {
+        const design = mimo("mimo-v2.5-tts-voicedesign");
+        const clone = mimo("mimo-v2.5-tts-voiceclone");
+        expect(isMiMoVoiceDesignConfig(design)).toBe(true);
+        expect(isMiMoVoiceCloneConfig(clone)).toBe(true);
+        expect(audioVoiceOptionsForConfig(design)).toEqual([]);
+        expect(audioVoiceOptionsForConfig(clone)).toEqual([]);
+        expect(normalizeAudioVoiceForConfig(design, "冰糖")).toBe("");
+        expect(normalizeAudioVoiceForConfig(clone, "冰糖")).toBe("");
+        expect(audioVoiceRequest(design)).toEqual({});
+        expect(audioVoiceRequest(clone)).toEqual({});
+        expect(canvasAudioSource({ ...clone, audioMode: "tts" }, ["参考.mp3"]).label).toBe("参考音频：参考.mp3");
+        expect(canvasAudioSource({ ...clone, audioMode: "tts" }, []).label).toBe("音色复刻待连接参考音频");
+    });
+
+    test("shows the official model names and limited-time-free status", () => {
+        expect(mimoAudioModelDisplayName("mimo-v2.5-tts")).toBe("MiMo-V2.5-TTS");
+        expect(mimoAudioModelDisplayName("channel::mimo-v2.5-tts-voicedesign")).toBe("MiMo-V2.5-TTS · 音色设计");
+        expect(mimoAudioModelDisplayName("mimo-v2.5-tts-voiceclone")).toBe("MiMo-V2.5-TTS · 音色复刻");
+        expect(isMiMoTemporaryFreeAudioModel("mimo-v2.5-tts")).toBe(true);
+        expect(isMiMoTemporaryFreeAudioModel("mimo-v2.5-tts-voicedesign")).toBe(true);
+        expect(isMiMoTemporaryFreeAudioModel("mimo-v2.5-tts-voiceclone")).toBe(true);
+        expect(isMiMoTemporaryFreeAudioModel("other-tts")).toBe(false);
+        expect(mimoAudioVoiceLabel("冰糖")).toBe("冰糖 · 中文 · 女声");
+    });
+
+    test("only voice clone accepts one connected reference audio", () => {
+        const clone = mimo("mimo-v2.5-tts-voiceclone");
+        const preset = mimo("mimo-v2.5-tts");
+        expect(audioReferenceCapacity(clone, "mimo-v2.5-tts-voiceclone")).toBe(1);
+        expect(audioReferenceCapacity(preset, "mimo-v2.5-tts")).toBe(0);
+        expect(modelCompatibilityError(clone, "mimo-v2.5-tts-voiceclone", { capability: "audio", input: { textCount: 1, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 } })).toContain("1 段参考音频");
+        expect(modelCompatibilityError(clone, "mimo-v2.5-tts-voiceclone", { capability: "audio", input: { textCount: 1, imageCount: 0, videoCount: 0, audioCount: 1, characterCount: 0 } })).toBe("");
+        expect(modelCompatibilityError(preset, "mimo-v2.5-tts", { capability: "audio", input: { textCount: 1, imageCount: 0, videoCount: 0, audioCount: 1, characterCount: 0 } })).toContain("不支持参考音频");
     });
 });

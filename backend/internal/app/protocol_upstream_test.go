@@ -31,6 +31,7 @@ func TestProtocolUpstreamCatalog(t *testing.T) {
 		{"kimi-chat", "kimi-chat", upstreamOfficial},
 		{"tencent-tts", "tencent-tts", upstreamOfficial},
 		{"aliyun-cosyvoice", "aliyun-cosyvoice", upstreamOfficial},
+		{"mimo-audio", "mimo-audio", upstreamOfficial},
 		{"async-audio", "async-audio", upstreamRelay},
 		{"pika-via-fal", "pika-via-fal", upstreamRelay},
 		{"dashscope-minimax-video", "dashscope-minimax-video", upstreamRelay},

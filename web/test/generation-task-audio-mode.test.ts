@@ -55,4 +55,26 @@ describe("audio mode reference delivery", () => {
             }),
         ).rejects.toThrow("全能配音需要连接参考音频");
     });
+
+    test("MiMo voice clone keeps its single reference audio in tts mode and rejects missing input", async () => {
+        const channel = createModelChannel({
+            id: "mimo-clone",
+            name: "MiMo",
+            baseUrl: "https://api.xiaomimimo.com/v1",
+            apiKey: "test-key",
+            interfaceType: "mimo-audio",
+            models: ["mimo-v2.5-tts-voiceclone"],
+        });
+        const model = encodeChannelModel(channel.id, "mimo-v2.5-tts-voiceclone");
+        const config = { ...defaultConfig, channels: [channel], model, audioModel: model, audioMode: "tts" };
+        const task = await prepareBackendGenerationTask({
+            mode: "audio",
+            prompt: "复刻这段声音说你好",
+            config,
+            referenceAudios: [{ id: "sample", name: "voice.mp3", type: "audio/mpeg", storageKey: "resource:sample" }],
+        });
+        expect((task.input as { referenceAudios: unknown[] }).referenceAudios).toHaveLength(1);
+        expect((task.input as { config: { audioFormat: string } }).config.audioFormat).toBe("wav");
+        await expect(prepareBackendGenerationTask({ mode: "audio", prompt: "复刻这段声音说你好", config })).rejects.toThrow("MiMo 音色复刻需要连接 1 段");
+    });
 });

@@ -1,7 +1,7 @@
 import { assertMediaSettings, resolvedMediaConfig } from "@/lib/media-settings";
 import type { ThinkingRequest } from "@/lib/text-thinking";
 import { createClientUUID } from "@/lib/client-id";
-import { audioVoiceRequest, isMuse2APIAudioConfig, normalizeAudioFormatForConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import { audioVoiceRequest, isMiMoVoiceCloneConfig, isMuse2APIAudioConfig, normalizeAudioFormatForConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import { imageParameterRequest } from "@/lib/image-parameters";
 import { getMediaBlob } from "@/services/file-storage";
 import { getImageBlob } from "@/services/image-storage";
@@ -299,11 +299,13 @@ async function prepareGenerationReferences({
     // asset:// 仅视频生成可用；Agent Plan Seedream 与 Seedance 共用 /api/plan/v3，不能按 BaseURL 误判。
     const preferArkAssetUrl = mode === "video" && usesArkVideoAssetReference(config);
     const museAudio = mode === "audio" && isMuse2APIAudioConfig(config);
+    const mimoVoiceClone = mode === "audio" && isMiMoVoiceCloneConfig(config);
     const requiresAudioReference = !museAudio && mode === "audio" && (config.audioMode === "unified_edit" || (config.audioMode !== "tts" && referenceAudios.length > 0));
     if (requiresAudioReference && referenceAudios.length === 0) throw new Error("全能配音需要连接参考音频；请检查音频是否已连接，或切换为文本朗读");
+    if (mimoVoiceClone && referenceAudios.length !== 1) throw new Error("MiMo 音色复刻需要连接 1 段 MP3 或 WAV 参考音频");
     const preparedImages = await Promise.all(referenceImages.map((image) => prepareBackendImageReference(image, preferArkAssetUrl)));
     const preparedVideos = await Promise.all(referenceVideos.map(prepareBackendMediaReference));
-    const effectiveAudios = mode === "audio" && (config.audioMode === "tts" || museAudio) ? [] : referenceAudios;
+    const effectiveAudios = mode === "audio" && (config.audioMode === "tts" || museAudio) && !mimoVoiceClone ? [] : referenceAudios;
     const preparedAudios = await Promise.all(effectiveAudios.map(prepareBackendMediaReference));
     const preparedMask = mask ? await prepareBackendImageReference(mask, false) : undefined;
     return { referenceImages: preparedImages, referenceVideos: preparedVideos, referenceAudios: preparedAudios, mask: preparedMask };

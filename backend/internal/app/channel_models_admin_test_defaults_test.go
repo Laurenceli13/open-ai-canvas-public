@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -115,12 +116,81 @@ func TestAdminChannelModelAudioTestVoices(t *testing.T) {
 		"aliyun-cosyvoice":         "aliyun:longanyang",
 		"minimax-speech":           "male-qn-qingse",
 		"evolink-qwen-audio-tts":   "longanhuan_v3.1",
+		"mimo-audio":               "mimo_default",
 		"openai-audio":             "alloy",
 		"some-other-audio-adapter": "alloy",
 	} {
 		if got := audioTestVoice(protocol); got != want {
 			t.Errorf("audioTestVoice(%q) = %q, want %q", protocol, got, want)
 		}
+	}
+}
+
+func TestAdminChannelModelMiMoUsesModelSpecificRequests(t *testing.T) {
+	allowLoopbackProviderTest(t)
+	t.Setenv("REDIS_URL", "")
+	service, db := newMediaRecoveryTestService(t)
+	var err error
+	service.coordinator, err = platform.NewCoordinator("sqlite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests []map[string]any
+	upstream := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPost || request.URL.Path != "/chat/completions" {
+			t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
+			http.NotFound(response, request)
+			return
+		}
+		if got := request.Header.Get("api-key"); got != "fixture" {
+			t.Errorf("api-key = %q, want fixture", got)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Error(err)
+			response.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		requests = append(requests, body)
+		response.Header().Set("Content-Type", "application/json")
+		_, _ = response.Write([]byte(`{"choices":[{"message":{"audio":{"data":"` + base64.StdEncoding.EncodeToString(buildSilentWAVProbe()) + `"}}}]}`))
+	}))
+	defer upstream.Close()
+	channel := model.ModelChannel{ID: "mimo-test", Scope: model.ChannelScopeSystem, Enabled: true, BaseURL: upstream.URL, APIKey: "fixture"}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+	for _, modelKey := range []string{"mimo-v2.5-tts", "mimo-v2.5-tts-voicedesign", "mimo-v2.5-tts-voiceclone"} {
+		req := ChannelModelRequest{
+			ModelKey: modelKey, Capability: "audio", Protocol: "mimo-audio",
+			CapabilityConfig: DefaultModelCapabilityConfigForModel("mimo-audio", modelKey),
+		}
+		if _, err := service.TestAdminChannelModel(t.Context(), admin, channel.ID, req); err != nil {
+			t.Fatalf("%s: %v", modelKey, err)
+		}
+	}
+	if len(requests) != 3 {
+		t.Fatalf("requests = %d, want 3", len(requests))
+	}
+	preset := requests[0]
+	presetAudio := preset["audio"].(map[string]any)
+	if preset["model"] != "mimo-v2.5-tts" || presetAudio["format"] != "wav" || presetAudio["voice"] != "mimo_default" || len(preset["messages"].([]any)) != 1 {
+		t.Fatalf("preset request = %#v", preset)
+	}
+	design := requests[1]
+	designAudio := design["audio"].(map[string]any)
+	designMessages := design["messages"].([]any)
+	if design["model"] != "mimo-v2.5-tts-voicedesign" || designAudio["format"] != "wav" || designAudio["voice"] != nil || len(designMessages) != 2 || designMessages[0].(map[string]any)["role"] != "user" {
+		t.Fatalf("voice design request = %#v", design)
+	}
+	clone := requests[2]
+	cloneAudio := clone["audio"].(map[string]any)
+	if clone["model"] != "mimo-v2.5-tts-voiceclone" || cloneAudio["format"] != "wav" || cloneAudio["voice"] == nil {
+		t.Fatalf("voice clone request = %#v", clone)
+	}
+	if voice, _ := cloneAudio["voice"].(string); len(voice) <= len("data:audio/wav;base64,") || voice[:len("data:audio/wav;base64,")] != "data:audio/wav;base64," {
+		t.Fatalf("voice clone reference = %#v", cloneAudio["voice"])
 	}
 }
 

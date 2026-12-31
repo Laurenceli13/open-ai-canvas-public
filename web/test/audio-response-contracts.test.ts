@@ -63,4 +63,51 @@ describe("audio response contracts", () => {
         await expect(requestAudioGeneration({ ...defaultConfig, channels: [channel], model, audioModel: model }, "测试音频")).rejects.toThrow("上游拒绝");
         expect(request).toHaveBeenCalledTimes(1);
     });
+
+    test("MiMo 预置音色通过 Bearer 提交 messages 并解码 WAV", async () => {
+        const channel = createModelChannel({
+            id: "mimo-contract",
+            name: "MiMo",
+            baseUrl: "https://api.xiaomimimo.com/v1",
+            apiKey: "mimo-key",
+            interfaceType: "mimo-audio",
+            models: ["mimo-v2.5-tts"],
+        });
+        const model = encodeChannelModel(channel.id, "mimo-v2.5-tts");
+        const wav = Buffer.from("RIFF-mimo").toString("base64");
+        const request = spyOn(axios, "request").mockResolvedValue({ data: { choices: [{ message: { audio: { data: wav } } }] } } as never);
+        const blob = await requestAudioGeneration({ ...defaultConfig, channels: [channel], model, audioModel: model, audioFormat: "wav", audioVoice: "冰糖", audioInstructions: "用温柔的语气自然地说" }, "(温柔)[轻笑]你好");
+        expect(blob.type).toBe("audio/wav");
+        expect(await blob.text()).toBe("RIFF-mimo");
+        const call = request.mock.calls[0][0] as { url: string; data: Record<string, unknown>; headers: Record<string, string> };
+        expect(call.url).toContain("/ai/custom");
+        expect(call.headers.authorization).toBe("Bearer mimo-key");
+        expect(call.data).toMatchObject({ model: "mimo-v2.5-tts", stream: false, audio: { format: "wav", voice: "冰糖" } });
+        expect(call.data.messages).toEqual([
+            { role: "user", content: "用温柔的语气自然地说" },
+            { role: "assistant", content: "(温柔)[轻笑]你好" },
+        ]);
+    });
+
+    test("MiMo 音色设计要求描述且不发送 voice，音色复刻提示需要参考音频", async () => {
+        const channel = createModelChannel({
+            id: "mimo-design",
+            name: "MiMo",
+            baseUrl: "https://api.xiaomimimo.com/v1",
+            apiKey: "mimo-key",
+            interfaceType: "mimo-audio",
+            models: ["mimo-v2.5-tts-voicedesign", "mimo-v2.5-tts-voiceclone"],
+        });
+        const designModel = encodeChannelModel(channel.id, "mimo-v2.5-tts-voicedesign");
+        const designRequest = spyOn(axios, "request").mockResolvedValue({ data: { choices: [{ message: { audio: { data: Buffer.from("wav").toString("base64") } } }] } } as never);
+        await requestAudioGeneration(
+            { ...defaultConfig, channels: [channel], model: designModel, audioModel: designModel, audioFormat: "wav", audioVoice: "alloy", audioInstructions: "青年女性，声音清亮温柔，语速偏慢，自然播音风格。" },
+            "Yes, I had a sandwich.",
+        );
+        const designCall = designRequest.mock.calls[0][0] as { data: { audio: Record<string, unknown> } };
+        expect(designCall.data.audio).toEqual({ format: "wav" });
+
+        const cloneModel = encodeChannelModel(channel.id, "mimo-v2.5-tts-voiceclone");
+        await expect(requestAudioGeneration({ ...defaultConfig, channels: [channel], model: cloneModel, audioModel: cloneModel }, "测试")).rejects.toThrow("参考音频");
+    });
 });

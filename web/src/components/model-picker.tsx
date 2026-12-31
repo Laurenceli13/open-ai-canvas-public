@@ -4,6 +4,7 @@ import { Popover } from "antd";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
 
 import { imageQualityLabel } from "@/lib/image-quality";
+import { isMiMoTemporaryFreeAudioModel, mimoAudioModelDisplayName } from "@/lib/audio-generation";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { modelCapabilityConfigFor, videoDraftCapabilityFor, videoDurationOptions } from "@/lib/model-capabilities";
 import { formatPriceRange, modelQuoteDescription, modelQuoteRequest, normalizeTierResolution, priceTierSummaryLabel, priceTiersForCurrentSelection, tokenPriceRuleDescription } from "@/lib/model-pricing";
@@ -567,7 +568,8 @@ export function ModelLabel({
     // 文本模型同样标出能识别几张图、几个视频；未开启识图 / 视频识别时上限为 0，不出标签。
     const textReferences = capability === "text" ? modelCapabilityConfigFor(config, model).text?.references : undefined;
     const capabilityTag = referenceCapabilityTag(videoProfile?.references ?? textReferences);
-    const modelTags = capabilityTag ? [capabilityTag, ...(logicalCost?.tags || [])] : logicalCost?.tags;
+    const temporaryFree = capability === "audio" && isMiMoTemporaryFreeAudioModel(model);
+    const modelTags = [...(capabilityTag ? [capabilityTag] : []), ...(temporaryFree ? [{ text: "限时免费", color: "gold" as const }] : []), ...(logicalCost?.tags || [])];
     const capabilitySummary = disabledReason || logicalCost?.description?.trim() || (isDirectSystemModel(config, model) ? "" : logicalSpec ? logicalCapabilitySummary(logicalSpec) : videoProfile ? videoSummary : meta.description);
     return (
         <span className="flex w-full min-w-0 items-center gap-2 overflow-hidden py-0">
@@ -679,6 +681,9 @@ type ModelMenuPrice = { kind: "tiers"; label: string; compactLabel: string; titl
 
 function modelMenuPrice(config: AiConfig, model: string, capability?: ModelCapability, summary = false, requirements?: ModelRequirements): ModelMenuPrice | null | undefined {
     if (!model) return undefined;
+    if (capability === "audio" && isMiMoTemporaryFreeAudioModel(model)) {
+        return { kind: "estimate", label: "限时免费", title: "小米官方当前标注限时免费，未公布截止日期；以官方价格页为准" };
+    }
     const channel = resolveModelChannel(config, model);
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(model));
     if (!cost) return channel.scope === "system" ? null : undefined;
@@ -960,7 +965,10 @@ function modelMenuMeta(model: string, capability?: ModelCapability): { descripti
         if (name.includes("seedance") || name.includes("sora")) return { description: "镜头生成与图生视频，适合成片流程", time: "3m" };
         return { description: "视频生成模型", time: "3m" };
     }
-    if (capability === "audio") return { description: "语音、音效或音乐生成", time: "20s" };
+    if (capability === "audio") {
+        if (mimoAudioModelDisplayName(model)) return { description: "小米 MiMo-V2.5 TTS，支持预置音色、音色设计与音色复刻", time: "20s" };
+        return { description: "语音、音效或音乐生成", time: "20s" };
+    }
     if (name.includes("claude")) return { description: "长文本、推理与创意写作", time: "10s" };
     if (name.includes("gemini")) return { description: "多模态理解与快速文本生成", time: "10s" };
     if (name.includes("deepseek")) return { description: "推理、代码和结构化文本", time: "10s" };

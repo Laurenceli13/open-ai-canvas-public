@@ -47,7 +47,11 @@ export type ModelReferenceLimits = {
  */
 export function audioReferenceCapacity(config: AiConfig, model: string) {
     const protocol = audioProtocol(config, model);
-    return protocol === "doubao-streaming-tts" || protocol === "evolink-seed-audio" ? 3 : 0;
+    return protocol === "doubao-streaming-tts" || protocol === "evolink-seed-audio" ? 3 : isMiMoVoiceCloneAudioModel(config, model) ? 1 : 0;
+}
+
+export function isMiMoVoiceCloneAudioModel(config: AiConfig, model: string) {
+    return audioProtocol(config, model) === "mimo-audio" && modelOptionName(model).toLowerCase() === "mimo-v2.5-tts-voiceclone";
 }
 
 export function isDoubaoAudioModel(config: AiConfig, model: string) {
@@ -181,6 +185,7 @@ export function modelCompatibilityError(config: AiConfig, model: string, require
     if (isDoubaoAudioModel(config, model)) return doubaoAudioInputError(input);
     if (input.imageCount > 0 || input.videoCount > 0) return "音频模型不能连接参考图片或参考视频";
     if (input.characterCount > 1) return "角色配音一次只能引用一个角色卡";
+    if (isMiMoVoiceCloneAudioModel(config, model) && input.audioCount === 0) return "MiMo 音色复刻需要连接 1 段参考音频";
     const maxAudios = audioReferenceCapacity(config, model);
     if (input.audioCount > maxAudios) {
         return maxAudios > 0 ? `当前音频模型最多支持 ${maxAudios} 个参考音频` : "当前音频模型不支持参考音频";

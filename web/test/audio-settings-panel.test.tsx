@@ -247,4 +247,35 @@ describe("canvas audio settings", () => {
         const reloaded = JSON.parse(JSON.stringify(edited)) as CanvasNodeData;
         expect(buildNodeConfig(global, reloaded, "audio", { capability: "audio" }).audioMuseMusic).toBe("");
     });
+
+    test("renders MiMo preset voices, WAV output and limited-time-free status without numeric speed controls", () => {
+        const html = renderToStaticMarkup(<AudioSettingsPanel config={systemConfig("mimo-audio", "mimo-v2.5-tts")} prompt="(温柔)[轻笑]你好，欢迎来到影策。" theme={theme} onConfigChange={() => {}} onOpenMiMoVoicePicker={() => {}} />);
+        expect(html).toContain('aria-label="MiMo 预置音色"');
+        expect(html).toContain("9 个官方预置音色");
+        expect(html).toContain("限时免费");
+        expect(html).toContain("MiMo 音色挑选");
+        expect(html).toContain("试听");
+        expect(html).toContain('aria-label="音频格式"');
+        expect(html).toContain("WAV");
+        expect(html).not.toContain("MP3");
+        expect(html).not.toContain('aria-label="常用语速"');
+        expect(html).not.toContain('aria-label="自定义语速"');
+        expect(html).toContain('aria-label="MiMo 风格指令"');
+        expect(html).toContain("MiMo 风格与标签写法");
+        expect(html).toContain("正文 18 字");
+    });
+
+    test("shows MiMo voice design requirements and voice clone reference audio guidance", () => {
+        const designHtml = renderToStaticMarkup(<AudioSettingsPanel config={systemConfig("mimo-audio", "mimo-v2.5-tts-voicedesign")} theme={theme} onConfigChange={() => {}} />);
+        expect(designHtml).toContain("音色设计描述（必填）");
+        expect(designHtml).toContain('aria-label="MiMo 音色设计描述"');
+        expect(designHtml).toContain("请填写音色设计描述后再生成");
+        expect(designHtml).not.toContain("MiMo 音色挑选");
+
+        const cloneHtml = renderToStaticMarkup(<AudioSettingsPanel config={systemConfig("mimo-audio", "mimo-v2.5-tts-voiceclone")} referenceAudioLabels={["参考.mp3"]} theme={theme} onConfigChange={() => {}} />);
+        expect(cloneHtml).toContain("将使用参考音频：参考.mp3");
+        expect(cloneHtml).toContain("Data URI");
+        expect(cloneHtml).not.toContain('aria-label="MiMo 预置音色"');
+        expect(cloneHtml).not.toContain("MiMo 音色挑选");
+    });
 });

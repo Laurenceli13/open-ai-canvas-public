@@ -95,6 +95,21 @@ func (s *Service) TestAdminChannelModel(ctx context.Context, actor *model.User, 
 			videoSeconds = profile.Video.Duration.Default
 			input.Config.VideoSeconds = strconv.Itoa(videoSeconds)
 		}
+	case "audio":
+		if strings.EqualFold(string(protocol), "mimo-audio") {
+			input.Config.AudioFormat = "wav"
+			switch strings.ToLower(strings.TrimSpace(providerModelKey)) {
+			case "mimo-v2.5-tts-voicedesign":
+				input.Config.AudioInstructions = "青年女性，声音清亮温柔，语速偏慢，自然播音风格。"
+			case "mimo-v2.5-tts-voiceclone":
+				input.ReferenceAudios = []providerMedia{{
+					ID: "model-test-voice", Name: "model-test.wav", MimeType: "audio/wav",
+					DataURL: dataURL("audio/wav", buildSilentWAVProbe()),
+				}}
+			default:
+				input.Config.AudioVoice = "mimo_default"
+			}
+		}
 	}
 
 	// 测试复用真实生成协议、运行时并发和熔断策略，但不创建用户任务或计费订单。
@@ -186,6 +201,8 @@ func audioTestVoice(protocol string) string {
 		return "male-qn-qingse"
 	case "evolink-qwen-audio-tts":
 		return "longanhuan_v3.1"
+	case "mimo-audio":
+		return "mimo_default"
 	default:
 		return "alloy"
 	}

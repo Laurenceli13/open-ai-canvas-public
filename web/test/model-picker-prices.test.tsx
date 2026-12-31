@@ -122,6 +122,24 @@ test("candidate rows do not disguise missing prices as zero", () => {
     expect(markup).not.toContain("0 积分");
 });
 
+test("MiMo audio models show limited-time-free status instead of a permanent zero price", () => {
+    const channel = createModelChannel({
+        id: "mimo",
+        name: "MiMo",
+        scope: "system",
+        models: ["mimo-v2.5-tts"],
+        modelCosts: [{ model: "mimo-v2.5-tts", displayName: "MiMo-V2.5-TTS", capability: "audio", billingMode: "fixed_request", unitPriceMicrocredits: 0 }],
+    });
+    const model = "mimo::mimo-v2.5-tts";
+    const config = normalizeConfigSnapshot({
+        config: { ...defaultConfig, channels: [channel], models: [model], audioModels: [model], model, audioModel: model },
+    }).config;
+    const markup = renderToStaticMarkup(<ModelLabel config={config} model={model} capability="audio" theme={canvasThemes.dark} creationVariant showConfiguredModelName showPrice showDescription />);
+    expect(markup).toContain("MiMo-V2.5-TTS");
+    expect(markup).toContain("限时免费");
+    expect(markup).not.toContain("0 积分/次");
+});
+
 test("model rows preserve multiple promotional labels and colors without altering prices", () => {
     const config = fixture();
     config.channels[0].modelCosts![0].tags = [

@@ -1,0 +1,574 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "mimo-audio",
+  "name": "小米 MiMo-V2.5 TTS",
+  "version": "1.0.0",
+  "author": "Xiaomi MiMo / 影策",
+  "description": "小米 MiMo-V2.5 TTS 语音合成协议，覆盖预置音色、音色设计和音色复刻。",
+  "documentation": "# 小米 MiMo-V2.5 TTS\n\n小米 MiMo-V2.5 TTS 官方声明式协议插件，使用 `api-key` 请求头调用 `/chat/completions`，覆盖预置音色、音色设计和音色复刻三款模型。\n\n后端从生成的 `mimo-audio.yingce-plugin` 包加载，不依赖系统内置 `host:` 适配器。\n\n完整接口见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# 小米 MiMo-V2.5 TTS 接口字段\n\n## 协议身份\n\n- 插件 ID：`mimo-audio`。\n- Provider ID：`mimo-audio`。\n- 能力：`audio`。\n- 默认 Base URL：`https://api.xiaomimimo.com/v1`。\n- 鉴权驱动：`header`。\n- 创建：`POST /chat/completions`。\n- 生命周期：同步响应。\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | MiMo API Key |\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | 模型 ID：mimo-v2.5-tts、mimo-v2.5-tts-voicedesign 或 mimo-v2.5-tts-voiceclone。 |\n| `prompt` | string | 是 | `messages[assistant].content` | 真正要朗读或演唱的文本，可带 (风格) 与 [音频标签]。 |\n| `audioVoice` | string | 否 | `audio.voice` | 预置音色模型使用官方 Voice ID；音色复刻使用参考音频 Data URL。 |\n| `audioInstructions` | string | 否 | `messages[user].content` | 自然语言风格/导演指令；音色设计模型必填，用于描述目标音色。 |\n| `audioFormat` | string | 否 | `audio.format` | 当前仅支持 wav。 |\n| `audios` | media[] | 否 | `audio.voice` | 音色复刻模型使用 1 段 MP3/WAV 参考音频，转为 Data URI。 |\n| `providerOptions` | object | 否 | `audio.optimize_text_preview` | 音色设计可选 optimize_text_preview。 |\n\n## 上游请求模板逐字段清单\n\n下表由插件请求模板生成，覆盖 body、query、headers 和 multipart 文件声明中的每个字段。\n\n| 上游位置 | 值或转换表达式 |\n| --- | --- |\n| `create.method` | `\"POST\"` |\n| `create.path` | `\"/chat/completions\"` |\n| `create.contentType` | `\"application/json\"` |\n| `create.body.model` | `{\"$ref\":\"request.model\"}` |\n| `create.body.messages` | `{\"$concatArrays\":[{\"$if\":{\"condition\":{\"$gt\":[{\"$len\":{\"$trim\":{\"$ref\":\"request.extra.audioInstructions\"}}},0]},\"then\":[{\"role\":\"user\",\"content\":{\"$trim\":{\"$ref\":\"request.extra.audioInstructions\"}}}],\"else\":[]}},[{\"role\":\"assistant\",\"content\":{\"$ref\":\"request.prompt\"}}]]}` |\n| `create.body.audio.format` | `\"wav\"` |\n| `create.body.audio.voice` | `{\"$if\":{\"condition\":{\"$eq\":[{\"$lower\":{\"$trim\":{\"$ref\":\"request.model\"}}},\"mimo-v2.5-tts-voiceclone\"]},\"then\":{\"$trim\":{\"$ref\":\"bindings.referenceAudio.dataUrl\"}},\"else\":{\"$if\":{\"condition\":{\"$eq\":[{\"$lower\":{\"$trim\":{\"$ref\":\"request.model\"}}},\"mimo-v2.5-tts-voicedesign\"]},\"then\":null,\"else\":{\"$if\":{\"condition\":{\"$or\":[{\"$eq\":[{\"$lower\":{\"$trim\":{\"$ref\":\"request.extra.audioVoice\"}}},\"\"]},{\"$eq\":[{\"$lower\":{\"$trim\":{\"$ref\":\"request.extra.audioVoice\"}}},\"alloy\"]}]},\"then\":\"mimo_default\",\"else\":{\"$trim\":{\"$ref\":\"request.extra.audioVoice\"}}}}}}}}` |\n| `create.body.audio.optimize_text_preview` | `{\"$if\":{\"condition\":{\"$and\":[{\"$eq\":[{\"$lower\":{\"$trim\":{\"$ref\":\"request.model\"}}},\"mimo-v2.5-tts-voicedesign\"]},{\"$eq\":[{\"$toBool\":{\"$ref\":\"request.providerOptions.mimo-audio.optimize_text_preview\"}},true]}]},\"then\":true,\"else\":null}}` |\n| `create.body.stream` | `false` |\n\n## Provider 扩展键\n\n- `providerOptions.mimo-audio.optimize_text_preview`\n\n动态模型或工作流允许使用文档声明的完整 `parameters/input/extra_body` 对象；该对象是协议本身的开放 schema，不会被宿主裁剪。\n\n## 响应映射逐字段清单\n\n| 映射位置 | 上游路径或转换表达式 |\n| --- | --- |\n| `response.status` | `\"succeeded\"` |\n| `response.resultKind` | `\"audio\"` |\n| `response.audios[0].b64_json` | `{\"$ref\":\"response.choices.0.message.audio.data\"}` |\n| `response.audios[0].output_format` | `\"wav\"` |\n| `response.audios[0].mimeType` | `\"audio/wav\"` |\n| `response.usage` | `{\"$ref\":\"response.usage\"}` |\n| `response.errorPaths[0]` | `\"error.code\"` |\n| `response.errorPaths[1]` | `\"error.type\"` |\n| `response.messagePaths[0]` | `\"error.message\"` |\n| `response.messagePaths[1]` | `\"message\"` |\n\n## 响应与错误\n\n插件把上游 task/status/text/media/usage 映射为统一结果。临时媒体 URL 标记为 ephemeral，由宿主立即下载持久化。HTTP 错误、业务 code 和 error object 保持失败语义，不包装成成功。\n\n## 兼容边界\n\n三款模型共用同一端点：mimo-v2.5-tts 使用预置 Voice ID；mimo-v2.5-tts-voicedesign 必须提供音色描述且不传 voice；mimo-v2.5-tts-voiceclone 将 1 段 MP3/WAV 参考音频作为 audio.voice 的 Data URI 发送。朗读文本位于 assistant.content，风格/导演/音色描述位于 user.content；非流式输出 WAV，响应音频位于 choices[0].message.audio.data。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"mimo-audio\",\n  \"name\": \"小米 MiMo-V2.5 TTS\",\n  \"version\": \"1.0.0\",\n  \"author\": \"Xiaomi MiMo / 影策\",\n  \"description\": \"小米 MiMo-V2.5 TTS 语音合成协议，覆盖预置音色、音色设计和音色复刻。\",\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"MiMo API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"mimo-audio\",\n        \"label\": \"小米 MiMo-V2.5 TTS\",\n        \"capabilities\": [\n          \"audio\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.xiaomimimo.com/v1\",\n        \"requiresPublicMediaUrls\": false,\n        \"auth\": {\n          \"type\": \"header\",\n          \"field\": \"apiKey\",\n          \"header\": \"api-key\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"模型 ID：mimo-v2.5-tts、mimo-v2.5-tts-voicedesign 或 mimo-v2.5-tts-voiceclone。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"messages[assistant].content\",\n            \"description\": \"真正要朗读或演唱的文本，可带 (风格) 与 [音频标签]。\"\n          },\n          {\n            \"name\": \"audioVoice\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"audio.voice\",\n            \"description\": \"预置音色模型使用官方 Voice ID；音色复刻使用参考音频 Data URL。\"\n          },\n          {\n            \"name\": \"audioInstructions\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"messages[user].content\",\n            \"description\": \"自然语言风格/导演指令；音色设计模型必填，用于描述目标音色。\"\n          },\n          {\n            \"name\": \"audioFormat\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"audio.format\",\n            \"description\": \"当前仅支持 wav。\"\n          },\n          {\n            \"name\": \"audios\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"audio.voice\",\n            \"description\": \"音色复刻模型使用 1 段 MP3/WAV 参考音频，转为 Data URI。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"audio.optimize_text_preview\",\n            \"description\": \"音色设计可选 optimize_text_preview。\"\n          }\n        ],\n        \"requestBindings\": [\n          {\n            \"name\": \"referenceAudio\",\n            \"value\": {\n              \"$first\": {\n                \"$sortByOrder\": {\n                  \"$ref\": \"request.audios\"\n                }\n              }\n            }\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$in\": [\n                {\n                  \"$lower\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.model\"\n                    }\n                  }\n                },\n                [\n                  \"mimo-v2.5-tts\",\n                  \"mimo-v2.5-tts-voicedesign\",\n                  \"mimo-v2.5-tts-voiceclone\"\n                ]\n              ]\n            },\n            \"message\": \"MiMo 音频模型仅支持 mimo-v2.5-tts、mimo-v2.5-tts-voicedesign 或 mimo-v2.5-tts-voiceclone\"\n          },\n          {\n            \"assert\": {\n              \"$gt\": [\n                {\n                  \"$len\": {\n                    \"$trim\": {\n                      \"$ref\": \"request.prompt\"\n                    }\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"MiMo TTS 输入文本不能为空\"\n          },\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$lower\": {\n                    \"$trim\": {\n                      \"$coalesce\": [\n                        {\n                          \"$ref\": \"request.extra.audioFormat\"\n                        },\n                        \"wav\"\n                      ]\n                    }\n                  }\n                },\n                \"wav\"\n              ]\n            },\n            \"message\": \"MiMo TTS 当前仅支持 WAV 输出\"\n          },\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"MiMo TTS 不支持参考图片\"\n          },\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"request.videos\"\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"MiMo TTS 不支持参考视频\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$eq\": [\n                    {\n                      \"$lower\": {\n                        \"$trim\": {\n                          \"$ref\": \"request.model\"\n                        }\n                      }\n                    },\n                    \"mimo-v2.5-tts-voiceclone\"\n                  ]\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"request.audios\"\n                      }\n                    },\n                    0\n                  ]\n                }\n              ]\n            },\n            \"message\": \"只有 mimo-v2.5-tts-voiceclone 支持参考音频\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$eq\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.model\"\n                          }\n                        }\n                      },\n                      \"mimo-v2.5-tts-voiceclone\"\n                    ]\n                  }\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"request.audios\"\n                      }\n                    },\n                    1\n                  ]\n                }\n              ]\n            },\n            \"message\": \"音色复刻模型需要且只能连接 1 段参考音频\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$eq\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.model\"\n                          }\n                        }\n                      },\n                      \"mimo-v2.5-tts-voicedesign\"\n                    ]\n                  }\n                },\n                {\n                  \"$gt\": [\n                    {\n                      \"$len\": {\n                        \"$trim\": {\n                          \"$ref\": \"request.extra.audioInstructions\"\n                        }\n                      }\n                    },\n                    0\n                  ]\n                }\n              ]\n            },\n            \"message\": \"音色设计模型需要填写音色设计描述\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$eq\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.model\"\n                          }\n                        }\n                      },\n                      \"mimo-v2.5-tts-voiceclone\"\n                    ]\n                  }\n                },\n                {\n                  \"$gt\": [\n                    {\n                      \"$len\": {\n                        \"$trim\": {\n                          \"$ref\": \"bindings.referenceAudio.dataUrl\"\n                        }\n                      }\n                    },\n                    0\n                  ]\n                }\n              ]\n            },\n            \"message\": \"音色复刻参考音频需要以内嵌音频 Data URL 提交，请上传 MP3 或 WAV 素材\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$eq\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.model\"\n                          }\n                        }\n                      },\n                      \"mimo-v2.5-tts-voiceclone\"\n                    ]\n                  }\n                },\n                {\n                  \"$in\": [\n                    {\n                      \"$lower\": {\n                        \"$trim\": {\n                          \"$ref\": \"bindings.referenceAudio.mimeType\"\n                        }\n                      }\n                    },\n                    [\n                      \"audio/mpeg\",\n                      \"audio/mp3\",\n                      \"audio/wav\",\n                      \"audio/x-wav\",\n                      \"audio/wave\"\n                    ]\n                  ]\n                }\n              ]\n            },\n            \"message\": \"音色复刻参考音频仅支持 MP3 或 WAV\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$eq\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.model\"\n                          }\n                        }\n                      },\n                      \"mimo-v2.5-tts-voiceclone\"\n                    ]\n                  }\n                },\n                {\n                  \"$lte\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"bindings.referenceAudio.dataUrl\"\n                      }\n                    },\n                    10485760\n                  ]\n                }\n              ]\n            },\n            \"message\": \"音色复刻参考音频 Base64 后不能超过 10 MB\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/chat/completions\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"messages\": {\n              \"$concatArrays\": [\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$gt\": [\n                        {\n                          \"$len\": {\n                            \"$trim\": {\n                              \"$ref\": \"request.extra.audioInstructions\"\n                            }\n                          }\n                        },\n                        0\n                      ]\n                    },\n                    \"then\": [\n                      {\n                        \"role\": \"user\",\n                        \"content\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.extra.audioInstructions\"\n                          }\n                        }\n                      }\n                    ],\n                    \"else\": []\n                  }\n                },\n                [\n                  {\n                    \"role\": \"assistant\",\n                    \"content\": {\n                      \"$ref\": \"request.prompt\"\n                    }\n                  }\n                ]\n              ]\n            },\n            \"audio\": {\n              \"format\": \"wav\",\n              \"voice\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$eq\": [\n                      {\n                        \"$lower\": {\n                          \"$trim\": {\n                            \"$ref\": \"request.model\"\n                          }\n                        }\n                      },\n                      \"mimo-v2.5-tts-voiceclone\"\n                    ]\n                  },\n                  \"then\": {\n                    \"$trim\": {\n                      \"$ref\": \"bindings.referenceAudio.dataUrl\"\n                    }\n                  },\n                  \"else\": {\n                    \"$if\": {\n                      \"condition\": {\n                        \"$eq\": [\n                          {\n                            \"$lower\": {\n                              \"$trim\": {\n                                \"$ref\": \"request.model\"\n                              }\n                            }\n                          },\n                          \"mimo-v2.5-tts-voicedesign\"\n                        ]\n                      },\n                      \"then\": null,\n                      \"else\": {\n                        \"$if\": {\n                          \"condition\": {\n                            \"$or\": [\n                              {\n                                \"$eq\": [\n                                  {\n                                    \"$lower\": {\n                                      \"$trim\": {\n                                        \"$ref\": \"request.extra.audioVoice\"\n                                      }\n                                    }\n                                  },\n                                  \"\"\n                                ]\n                              },\n                              {\n                                \"$eq\": [\n                                  {\n                                    \"$lower\": {\n                                      \"$trim\": {\n                                        \"$ref\": \"request.extra.audioVoice\"\n                                      }\n                                    }\n                                  },\n                                  \"alloy\"\n                                ]\n                              }\n                            ]\n                          },\n                          \"then\": \"mimo_default\",\n                          \"else\": {\n                            \"$trim\": {\n                              \"$ref\": \"request.extra.audioVoice\"\n                            }\n                          }\n                        }\n                      }\n                    }\n                  }\n                }\n              },\n              \"optimize_text_preview\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$and\": [\n                      {\n                        \"$eq\": [\n                          {\n                            \"$lower\": {\n                              \"$trim\": {\n                                \"$ref\": \"request.model\"\n                              }\n                            }\n                          },\n                          \"mimo-v2.5-tts-voicedesign\"\n                        ]\n                      },\n                      {\n                        \"$eq\": [\n                          {\n                            \"$toBool\": {\n                              \"$ref\": \"request.providerOptions.mimo-audio.optimize_text_preview\"\n                            }\n                          },\n                          true\n                        ]\n                      }\n                    ]\n                  },\n                  \"then\": true,\n                  \"else\": null\n                }\n              }\n            },\n            \"stream\": false\n          }\n        },\n        \"response\": {\n          \"status\": \"succeeded\",\n          \"resultKind\": \"audio\",\n          \"audios\": [\n            {\n              \"b64_json\": {\n                \"$ref\": \"response.choices.0.message.audio.data\"\n              },\n              \"output_format\": \"wav\",\n              \"mimeType\": \"audio/wav\"\n            }\n          ],\n          \"usage\": {\n            \"$ref\": \"response.usage\"\n          },\n          \"errorPaths\": [\n            \"error.code\",\n            \"error.type\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"message\"\n          ]\n        }\n      }\n    ]\n  }\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "MiMo API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "mimo-audio",
+        "label": "小米 MiMo-V2.5 TTS",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://api.xiaomimimo.com/v1",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "header",
+          "field": "apiKey",
+          "header": "api-key"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "模型 ID：mimo-v2.5-tts、mimo-v2.5-tts-voicedesign 或 mimo-v2.5-tts-voiceclone。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "messages[assistant].content",
+            "description": "真正要朗读或演唱的文本，可带 (风格) 与 [音频标签]。"
+          },
+          {
+            "name": "audioVoice",
+            "type": "string",
+            "required": false,
+            "mapping": "audio.voice",
+            "description": "预置音色模型使用官方 Voice ID；音色复刻使用参考音频 Data URL。"
+          },
+          {
+            "name": "audioInstructions",
+            "type": "string",
+            "required": false,
+            "mapping": "messages[user].content",
+            "description": "自然语言风格/导演指令；音色设计模型必填，用于描述目标音色。"
+          },
+          {
+            "name": "audioFormat",
+            "type": "string",
+            "required": false,
+            "mapping": "audio.format",
+            "description": "当前仅支持 wav。"
+          },
+          {
+            "name": "audios",
+            "type": "media[]",
+            "required": false,
+            "mapping": "audio.voice",
+            "description": "音色复刻模型使用 1 段 MP3/WAV 参考音频，转为 Data URI。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "audio.optimize_text_preview",
+            "description": "音色设计可选 optimize_text_preview。"
+          }
+        ],
+        "requestBindings": [
+          {
+            "name": "referenceAudio",
+            "value": {
+              "$first": {
+                "$sortByOrder": {
+                  "$ref": "request.audios"
+                }
+              }
+            }
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$lower": {
+                    "$trim": {
+                      "$ref": "request.model"
+                    }
+                  }
+                },
+                [
+                  "mimo-v2.5-tts",
+                  "mimo-v2.5-tts-voicedesign",
+                  "mimo-v2.5-tts-voiceclone"
+                ]
+              ]
+            },
+            "message": "MiMo 音频模型仅支持 mimo-v2.5-tts、mimo-v2.5-tts-voicedesign 或 mimo-v2.5-tts-voiceclone"
+          },
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$trim": {
+                      "$ref": "request.prompt"
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "MiMo TTS 输入文本不能为空"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$lower": {
+                    "$trim": {
+                      "$coalesce": [
+                        {
+                          "$ref": "request.extra.audioFormat"
+                        },
+                        "wav"
+                      ]
+                    }
+                  }
+                },
+                "wav"
+              ]
+            },
+            "message": "MiMo TTS 当前仅支持 WAV 输出"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$ref": "request.images"
+                  }
+                },
+                0
+              ]
+            },
+            "message": "MiMo TTS 不支持参考图片"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$ref": "request.videos"
+                  }
+                },
+                0
+              ]
+            },
+            "message": "MiMo TTS 不支持参考视频"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$eq": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$ref": "request.model"
+                        }
+                      }
+                    },
+                    "mimo-v2.5-tts-voiceclone"
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "request.audios"
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "只有 mimo-v2.5-tts-voiceclone 支持参考音频"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.model"
+                          }
+                        }
+                      },
+                      "mimo-v2.5-tts-voiceclone"
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "request.audios"
+                      }
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "音色复刻模型需要且只能连接 1 段参考音频"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.model"
+                          }
+                        }
+                      },
+                      "mimo-v2.5-tts-voicedesign"
+                    ]
+                  }
+                },
+                {
+                  "$gt": [
+                    {
+                      "$len": {
+                        "$trim": {
+                          "$ref": "request.extra.audioInstructions"
+                        }
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "音色设计模型需要填写音色设计描述"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.model"
+                          }
+                        }
+                      },
+                      "mimo-v2.5-tts-voiceclone"
+                    ]
+                  }
+                },
+                {
+                  "$gt": [
+                    {
+                      "$len": {
+                        "$trim": {
+                          "$ref": "bindings.referenceAudio.dataUrl"
+                        }
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "音色复刻参考音频需要以内嵌音频 Data URL 提交，请上传 MP3 或 WAV 素材"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.model"
+                          }
+                        }
+                      },
+                      "mimo-v2.5-tts-voiceclone"
+                    ]
+                  }
+                },
+                {
+                  "$in": [
+                    {
+                      "$lower": {
+                        "$trim": {
+                          "$ref": "bindings.referenceAudio.mimeType"
+                        }
+                      }
+                    },
+                    [
+                      "audio/mpeg",
+                      "audio/mp3",
+                      "audio/wav",
+                      "audio/x-wav",
+                      "audio/wave"
+                    ]
+                  ]
+                }
+              ]
+            },
+            "message": "音色复刻参考音频仅支持 MP3 或 WAV"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.model"
+                          }
+                        }
+                      },
+                      "mimo-v2.5-tts-voiceclone"
+                    ]
+                  }
+                },
+                {
+                  "$lte": [
+                    {
+                      "$len": {
+                        "$ref": "bindings.referenceAudio.dataUrl"
+                      }
+                    },
+                    10485760
+                  ]
+                }
+              ]
+            },
+            "message": "音色复刻参考音频 Base64 后不能超过 10 MB"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/chat/completions",
+          "contentType": "application/json",
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "messages": {
+              "$concatArrays": [
+                {
+                  "$if": {
+                    "condition": {
+                      "$gt": [
+                        {
+                          "$len": {
+                            "$trim": {
+                              "$ref": "request.extra.audioInstructions"
+                            }
+                          }
+                        },
+                        0
+                      ]
+                    },
+                    "then": [
+                      {
+                        "role": "user",
+                        "content": {
+                          "$trim": {
+                            "$ref": "request.extra.audioInstructions"
+                          }
+                        }
+                      }
+                    ],
+                    "else": []
+                  }
+                },
+                [
+                  {
+                    "role": "assistant",
+                    "content": {
+                      "$ref": "request.prompt"
+                    }
+                  }
+                ]
+              ]
+            },
+            "audio": {
+              "format": "wav",
+              "voice": {
+                "$if": {
+                  "condition": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$trim": {
+                            "$ref": "request.model"
+                          }
+                        }
+                      },
+                      "mimo-v2.5-tts-voiceclone"
+                    ]
+                  },
+                  "then": {
+                    "$trim": {
+                      "$ref": "bindings.referenceAudio.dataUrl"
+                    }
+                  },
+                  "else": {
+                    "$if": {
+                      "condition": {
+                        "$eq": [
+                          {
+                            "$lower": {
+                              "$trim": {
+                                "$ref": "request.model"
+                              }
+                            }
+                          },
+                          "mimo-v2.5-tts-voicedesign"
+                        ]
+                      },
+                      "then": null,
+                      "else": {
+                        "$if": {
+                          "condition": {
+                            "$or": [
+                              {
+                                "$eq": [
+                                  {
+                                    "$lower": {
+                                      "$trim": {
+                                        "$ref": "request.extra.audioVoice"
+                                      }
+                                    }
+                                  },
+                                  ""
+                                ]
+                              },
+                              {
+                                "$eq": [
+                                  {
+                                    "$lower": {
+                                      "$trim": {
+                                        "$ref": "request.extra.audioVoice"
+                                      }
+                                    }
+                                  },
+                                  "alloy"
+                                ]
+                              }
+                            ]
+                          },
+                          "then": "mimo_default",
+                          "else": {
+                            "$trim": {
+                              "$ref": "request.extra.audioVoice"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "optimize_text_preview": {
+                "$if": {
+                  "condition": {
+                    "$and": [
+                      {
+                        "$eq": [
+                          {
+                            "$lower": {
+                              "$trim": {
+                                "$ref": "request.model"
+                              }
+                            }
+                          },
+                          "mimo-v2.5-tts-voicedesign"
+                        ]
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$toBool": {
+                              "$ref": "request.providerOptions.mimo-audio.optimize_text_preview"
+                            }
+                          },
+                          true
+                        ]
+                      }
+                    ]
+                  },
+                  "then": true,
+                  "else": null
+                }
+              }
+            },
+            "stream": false
+          }
+        },
+        "response": {
+          "status": "succeeded",
+          "resultKind": "audio",
+          "audios": [
+            {
+              "b64_json": {
+                "$ref": "response.choices.0.message.audio.data"
+              },
+              "output_format": "wav",
+              "mimeType": "audio/wav"
+            }
+          ],
+          "usage": {
+            "$ref": "response.usage"
+          },
+          "errorPaths": [
+            "error.code",
+            "error.type"
+          ],
+          "messagePaths": [
+            "error.message",
+            "message"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -677,6 +677,7 @@ export function defaultBaseUrlForChannelInterface(interfaceType?: ChannelInterfa
     if (interfaceType === "muse2api-audio" || interfaceType === "muse2api-audio-speech") return "https://muse.aisubroyal.ccwu.cc";
     if (interfaceType === "tencent-tts") return "https://tts.tencentcloudapi.com";
     if (interfaceType === "aliyun-cosyvoice") return "https://cn-beijing.maas.aliyuncs.com";
+    if (interfaceType === "mimo-audio") return "https://api.xiaomimimo.com/v1";
     if (interfaceType === "evolink-seed-audio" || interfaceType === "evolink-qwen-audio-tts") return "https://api.evolink.ai";
     if (interfaceType === "grok-image" || interfaceType === "newapi" || interfaceType === "newapi-channel-1" || interfaceType === "newapi-channel-2" || interfaceType === "xai-video") return "";
     return OPENAI_BASE_URL;

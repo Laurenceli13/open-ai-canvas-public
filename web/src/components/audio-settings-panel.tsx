@@ -14,8 +14,14 @@ import {
     isEvoLinkSeedAudioConfig,
     isEvoLinkQwenAudioConfig,
     isMiniMaxSpeechConfig,
+    isMiMoAudioConfig,
+    isMiMoPresetAudioConfig,
+    isMiMoVoiceCloneConfig,
+    isMiMoVoiceDesignConfig,
     isMuse2APIAudioConfig,
     isTencentTTSConfig,
+    mimoAudioModelDisplayName,
+    mimoAudioVoiceLabel,
     normalizeAudioFormatForConfig,
     normalizeAudioModeForConfig,
     normalizeAudioSpeedForConfig,
@@ -51,6 +57,7 @@ import { AudioVoiceCloneModal } from "@/components/audio-voice-clone-modal";
 import { AudioVoiceLibraryModal } from "@/components/audio-voice-library-modal";
 import { AudioVoiceSampleButton } from "@/components/audio-voice-sample-button";
 import { useUserStore } from "@/stores/use-user-store";
+import { findMiMoAudioVoice, MIMO_AUDIO_VOICE_OPTIONS, mimoAudioVoiceOptionLabel, mimoAudioVoiceSampleUrl } from "@/lib/mimo-audio-voices";
 
 type AudioSettingsPanelProps = {
     voicePicker?: ReactNode;
@@ -62,6 +69,7 @@ type AudioSettingsPanelProps = {
     onBindingsChange?: (bindings: CanvasAudioVoiceBinding[]) => void;
     onConfigChange: (key: CanvasAudioSettingKey, value: string) => void;
     onOpenMuseVoicePicker?: () => void;
+    onOpenMiMoVoicePicker?: () => void;
     theme: CanvasTheme;
     showTitle?: boolean;
     className?: string;
@@ -122,6 +130,7 @@ export function AudioSettingsPanel({
     onBindingsChange,
     onConfigChange,
     onOpenMuseVoicePicker,
+    onOpenMiMoVoicePicker,
     theme,
     showTitle = true,
     className = "w-[var(--panel-width-compact)] space-y-4",
@@ -134,6 +143,10 @@ export function AudioSettingsPanel({
     const tencentTTS = isTencentTTSConfig(config);
     const aliyunCosyVoice = isAliyunCosyVoiceConfig(config);
     const museAudio = isMuse2APIAudioConfig(config);
+    const mimoAudio = isMiMoAudioConfig(config);
+    const mimoPreset = isMiMoPresetAudioConfig(config);
+    const mimoVoiceDesign = isMiMoVoiceDesignConfig(config);
+    const mimoVoiceClone = isMiMoVoiceCloneConfig(config);
     const officialProvider = officialAudioVoiceProvider(config);
     const currentModel = String(resolveModelRequestConfig(config, config.model || config.audioModel).model || "")
         .trim()
@@ -286,6 +299,9 @@ export function AudioSettingsPanel({
     const textStats = audioTextStats(prompt || "", officialProvider);
     const voice = normalizeAudioVoiceForConfig(config, config.audioVoice);
     const voices = audioVoiceOptionsForConfig(config);
+    const mimoVoiceItem = mimoPreset ? findMiMoAudioVoice(voice) : undefined;
+    const mimoVoiceSampleUrl = mimoPreset ? mimoAudioVoiceSampleUrl(mimoVoiceItem?.voiceId || voice) : "";
+    const mimoVoiceSampleLabel = mimoVoiceItem ? mimoAudioVoiceOptionLabel(mimoVoiceItem) : mimoAudioVoiceLabel(voice);
     const currentVoice = voices.some((item) => item.value === voice) ? voices : [{ value: voice, label: voice || "不指定音色" }, ...voices];
     const museVoiceOptions: OfficialVoiceOption[] = (museVoiceCatalog?.data || []).map((item) => ({ value: museAudioVoiceOptionLabel(item), label: museAudioVoiceOptionLabel(item), search: museAudioVoiceSearchText(item), voiceId: item.id }));
     const museVoiceItem = museVoiceCatalog?.data.find((item) => item.id === voice || item.officialVoiceId === voice);
@@ -434,6 +450,45 @@ export function AudioSettingsPanel({
                         <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
                             当前使用参考音色：{referenceAudioLabels!.join("、")}。可用 @音频编号或上方角色对应指定音色；本次不使用音色 ID。
                         </p>
+                    ) : mimoAudio ? (
+                        mimoPreset ? (
+                            <>
+                                <Select
+                                    aria-label="MiMo 预置音色"
+                                    className="w-full"
+                                    showSearch
+                                    filterOption={(input, option) => String((option as { search?: string } | undefined)?.search || "").includes(input.trim().toLowerCase())}
+                                    value={mimoVoiceItem?.voiceId || voice}
+                                    options={MIMO_AUDIO_VOICE_OPTIONS}
+                                    onChange={(value) => onConfigChange("audioVoice", value)}
+                                />
+                                <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                                    9 个官方预置音色 · 限时免费 · 试听来自当前音色包
+                                </p>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="min-w-0 text-xs leading-5" style={{ color: theme.node.muted }}>
+                                        当前：{mimoVoiceSampleLabel}
+                                    </span>
+                                    <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                                        {mimoVoiceSampleUrl ? <AudioVoiceSampleButton url={mimoVoiceSampleUrl} label={mimoVoiceSampleLabel} /> : null}
+                                        {onOpenMiMoVoicePicker ? (
+                                            <Button size="small" icon={<LibraryBig className="size-3.5" />} onClick={onOpenMiMoVoicePicker}>
+                                                MiMo 音色挑选
+                                            </Button>
+                                        ) : null}
+                                    </div>
+                                </div>
+                            </>
+                        ) : mimoVoiceDesign ? (
+                            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                                音色设计模型不使用预置音色；请在下方填写音色设计描述，由文字生成目标音色。
+                            </p>
+                        ) : mimoVoiceClone ? (
+                            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                                {referenceAudioLabels?.length ? `将使用参考音频：${referenceAudioLabels.join("、")}。` : "请连接 1 段 MP3 或 WAV 参考音频（Base64 后不超过 10 MB）。"}
+                                参考音频会作为 Data URI 随本次任务发送给小米，不创建持久音色。
+                            </p>
+                        ) : null
                     ) : voicePicker ? (
                         voicePicker
                     ) : evoLinkSeed ? (
@@ -517,11 +572,18 @@ export function AudioSettingsPanel({
                         </>
                     )}
                 </fieldset>
-                {prompt !== undefined && officialProvider ? (
+                {prompt !== undefined && (officialProvider || mimoAudio) ? (
                     <div aria-label="音频计费信息" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" style={{ color: theme.node.muted }}>
+                        {mimoAudio ? <span>{mimoAudioModelDisplayName(currentModel)}</span> : null}
                         <span>正文 {textStats.characters.toLocaleString("zh-CN")} 字</span>
-                        {tencentTTS ? <span>{textStats.segments > 1 ? `自动分成 ${textStats.segments} 段合成并合并` : "单次合成"}</span> : null}
-                        {estimatedCredits !== undefined && estimatedCredits !== null ? <span>预计 {formatEstimatedCredits(estimatedCredits)} 积分</span> : null}
+                        {mimoAudio ? (
+                            <span title="小米官方当前标注限时免费，未公布截止日期；以官方价格页为准">限时免费</span>
+                        ) : (
+                            <>
+                                {tencentTTS ? <span>{textStats.segments > 1 ? `自动分成 ${textStats.segments} 段合成并合并` : "单次合成"}</span> : null}
+                                {estimatedCredits !== undefined && estimatedCredits !== null ? <span>预计 {formatEstimatedCredits(estimatedCredits)} 积分</span> : null}
+                            </>
+                        )}
                     </div>
                 ) : null}
                 <fieldset>
@@ -532,9 +594,13 @@ export function AudioSettingsPanel({
                 </fieldset>
                 <fieldset className="space-y-2">
                     <legend className="mb-2 text-xs" style={{ color: theme.node.muted, fontSize: "var(--fs-caption)", lineHeight: 1.5 }}>
-                        语速
+                        {mimoAudio ? "表演控制" : "语速"}
                     </legend>
-                    {referenceVoice ? (
+                    {mimoAudio ? (
+                        <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                            MiMo 没有独立的数值语速或情绪参数。请用自然语言或提示词中的风格/音频标签控制语速、情绪、停顿与气声。
+                        </p>
+                    ) : referenceVoice ? (
                         <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
                             参考音色模式请在提示词中描述语速和停顿；当前反代不使用语速倍率参数。
                         </p>
@@ -560,7 +626,40 @@ export function AudioSettingsPanel({
                         </>
                     )}
                 </fieldset>
-                {evoLinkSeed ? (
+                {mimoAudio ? (
+                    <div className="space-y-2 text-xs" style={{ color: theme.node.muted }}>
+                        <label className="flex flex-col gap-2">
+                            {mimoVoiceDesign ? "音色设计描述（必填）" : "风格 / 导演指令（可选）"}
+                            <Input.TextArea
+                                aria-label={mimoVoiceDesign ? "MiMo 音色设计描述" : "MiMo 风格指令"}
+                                rows={mimoVoiceDesign ? 4 : 3}
+                                value={config.audioInstructions || ""}
+                                placeholder={mimoVoiceDesign ? "例如：青年女性，声音清亮温柔，语速偏慢，自然播音风格。" : "例如：用轻快、亲近的语气自然地说，语速稍快。"}
+                                onChange={(event) => onConfigChange("audioInstructions", event.target.value)}
+                            />
+                        </label>
+                        {mimoVoiceDesign ? (
+                            <p className="leading-5">用 1–4 句描述声音本身，包含年龄段、性别、声音质感、语速节奏、情绪底色和风格锚点；不要写场景或动作。</p>
+                        ) : (
+                            <p className="leading-5">本栏会写入 user 消息，用于自然语言风格或导演指令，不会被朗读；节点提示词写入 assistant 消息，才是要朗读的正文。</p>
+                        )}
+                        {mimoVoiceDesign && !String(config.audioInstructions || "").trim() ? (
+                            <p role="alert" className="leading-5">
+                                请填写音色设计描述后再生成。
+                            </p>
+                        ) : null}
+                        {mimoVoiceClone ? <p className="leading-5">音色复刻会在画布连接 1 段 MP3/WAV 参考音频，并作为 Data URI 发送；不创建持久音色 ID。</p> : null}
+                        <details className="space-y-2">
+                            <summary className="cursor-pointer">MiMo 风格与标签写法</summary>
+                            <p className="leading-5">
+                                在节点提示词中写要朗读的文本。可用 <code>(温柔)</code> 指定整体风格，用 <code>[轻笑]</code>、<code>[停顿]</code>、<code>[叹气]</code> 等标签控制句内表演；预置音色模型支持 <code>(唱歌)歌词</code>。
+                            </p>
+                            <p className="leading-5">
+                                例如提示词：<code>(温柔)[轻笑]大家好，欢迎来到影策。</code>；本栏指令：<code>语速稍慢，语气亲近自然</code>。
+                            </p>
+                        </details>
+                    </div>
+                ) : evoLinkSeed ? (
                     <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
                         在画布连接参考音频，提示词写清要说的台词与语气。第 1 段参考音频在提示词中写作 @audio1；未写时影策会自动补上。当前插件仅支持参考音频，不支持参考图片。
                     </p>

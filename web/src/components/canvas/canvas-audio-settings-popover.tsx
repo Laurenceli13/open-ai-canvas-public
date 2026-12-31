@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Select } from "antd";
 import { useTranslation } from "react-i18next";
 import { AudioSettingsPanel } from "@/components/audio-settings-panel";
-import { audioFormatLabelForConfig, audioSpeedLabel, canvasAudioSource, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import { audioFormatLabelForConfig, audioSpeedLabel, canvasAudioSource, isMiMoAudioConfig, isMiMoPresetAudioConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { workspaceTeamId } from "@/lib/workspace-routes";
 import { getVoiceLibrary, type VoiceSelection } from "@/services/api/voice-library";
@@ -16,6 +16,7 @@ import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-refer
 import type { CanvasAudioVoiceBinding } from "@/lib/canvas/canvas-audio-voice-bindings";
 
 const MuseAudioVoicePickerModal = lazy(() => import("@/components/canvas/muse-audio-voice-picker-modal").then((module) => ({ default: module.MuseAudioVoicePickerModal })));
+const MiMoAudioVoicePickerModal = lazy(() => import("@/components/canvas/mimo-audio-voice-picker-modal").then((module) => ({ default: module.MiMoAudioVoicePickerModal })));
 
 export type CanvasAudioSettingKey =
     | "audioMode"
@@ -59,6 +60,7 @@ type AudioPopoverProps = {
 };
 
 function voiceSelection(config: AiConfig): VoiceSelection | undefined {
+    if (isMiMoAudioConfig(config)) return;
     if (workspaceTeamId) return;
     const logicalModelId = logicalModelIDForConfig(config);
     if (logicalModelId) return { logicalModelId };
@@ -74,9 +76,12 @@ export function CanvasAudioSettingsPopover({ config, prompt, estimatedCredits, r
     const [open, setOpen] = useState(false);
     const [manager, setManager] = useState(false);
     const [musePickerOpen, setMusePickerOpen] = useState(false);
+    const [mimoPickerOpen, setMimoPickerOpen] = useState(false);
     const selection = source.mode === "tts" ? voiceSelection(config) : undefined;
     const value = normalizeAudioVoiceForConfig(config, config.audioVoice);
     const saved = value.startsWith("profile:");
+    const mimoAudio = isMiMoAudioConfig(config);
+    const mimoPreset = isMiMoPresetAudioConfig(config);
     const library = useQuery({
         queryKey: ["voice-profiles", getActiveUserScope(), selection],
         queryFn: ({ signal }) => getVoiceLibrary(selection!, signal),
@@ -88,7 +93,7 @@ export function CanvasAudioSettingsPopover({ config, prompt, estimatedCredits, r
     const selected = view?.profiles.find((row) => "profile:" + row.id === value);
     const system = view?.system || {};
     const label = selected?.name || system[value];
-    const parts = [label ? "音色：" + label : source.label, audioFormatLabelForConfig(config, config.audioFormat), ...(referenceVoice ? [] : [audioSpeedLabel(config.audioSpeed)])];
+    const parts = [label ? "音色：" + label : source.label, audioFormatLabelForConfig(config, config.audioFormat), ...(referenceVoice || mimoAudio ? [] : [audioSpeedLabel(config.audioSpeed)]), ...(mimoAudio ? ["限时免费"] : [])];
     const select = (key: string) => onConfigChange("audioVoice", key);
     let picker;
     if (selection && library.isPending) picker = <span className="text-xs">正在读取音色…</span>;
@@ -158,6 +163,14 @@ export function CanvasAudioSettingsPopover({ config, prompt, estimatedCredits, r
                         setOpen(false);
                         setMusePickerOpen(true);
                     }}
+                    onOpenMiMoVoicePicker={
+                        mimoPreset
+                            ? () => {
+                                  setOpen(false);
+                                  setMimoPickerOpen(true);
+                              }
+                            : undefined
+                    }
                     theme={theme}
                     className="space-y-4"
                 />
@@ -187,6 +200,20 @@ export function CanvasAudioSettingsPopover({ config, prompt, estimatedCredits, r
                             onConfigChange("audioLanguage", "");
                             select(voiceId);
                             setMusePickerOpen(false);
+                        }}
+                    />
+                </Suspense>
+            ) : null}
+            {mimoPickerOpen ? (
+                <Suspense fallback={null}>
+                    <MiMoAudioVoicePickerModal
+                        open
+                        value={value}
+                        theme={theme}
+                        onClose={() => setMimoPickerOpen(false)}
+                        onSelect={(voiceId) => {
+                            select(voiceId);
+                            setMimoPickerOpen(false);
                         }}
                     />
                 </Suspense>

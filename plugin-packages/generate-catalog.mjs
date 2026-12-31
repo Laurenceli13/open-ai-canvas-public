@@ -654,6 +654,92 @@ add({
   response: { binaryPayload: true, resultKind: "audio", status: "succeeded", errorPaths: ["error.code"], messagePaths: ["error.message"] }
 });
 
+const mimoAudioModel = lower(trim(ref("request.model")));
+const mimoAudioVoiceDesign = eq(mimoAudioModel, "mimo-v2.5-tts-voicedesign");
+const mimoAudioVoiceClone = eq(mimoAudioModel, "mimo-v2.5-tts-voiceclone");
+const mimoAudioPresetVoice = conditional(
+  or(eq(lower(trim(ref("request.extra.audioVoice"))), ""), eq(lower(trim(ref("request.extra.audioVoice"))), "alloy")),
+  "mimo_default",
+  trim(ref("request.extra.audioVoice"))
+);
+
+add({
+  id: "mimo-audio", providerId: "mimo-audio", name: "小米 MiMo-V2.5 TTS", vendor: "Xiaomi MiMo", capability: "audio",
+  version: "1.0.0",
+  description: "小米 MiMo-V2.5 TTS 语音合成协议，覆盖预置音色、音色设计和音色复刻。",
+  readmeIntro: "小米 MiMo-V2.5 TTS 官方声明式协议插件，使用 `api-key` 请求头调用 `/chat/completions`，覆盖预置音色、音色设计和音色复刻三款模型。",
+  baseUrl: "https://api.xiaomimimo.com/v1",
+  auth: { type: "header", field: "apiKey", header: "api-key" },
+  configuration: {
+    fields: [{ name: "apiKey", type: "secret", label: "MiMo API Key", required: true }]
+  },
+  params: [
+    ["model", "string", true, "model", "模型 ID：mimo-v2.5-tts、mimo-v2.5-tts-voicedesign 或 mimo-v2.5-tts-voiceclone。"],
+    ["prompt", "string", true, "messages[assistant].content", "真正要朗读或演唱的文本，可带 (风格) 与 [音频标签]。"],
+    ["audioVoice", "string", false, "audio.voice", "预置音色模型使用官方 Voice ID；音色复刻使用参考音频 Data URL。"],
+    ["audioInstructions", "string", false, "messages[user].content", "自然语言风格/导演指令；音色设计模型必填，用于描述目标音色。"],
+    ["audioFormat", "string", false, "audio.format", "当前仅支持 wav。"],
+    ["audios", "media[]", false, "audio.voice", "音色复刻模型使用 1 段 MP3/WAV 参考音频，转为 Data URI。"],
+    ["providerOptions", "object", false, "audio.optimize_text_preview", "音色设计可选 optimize_text_preview。"]
+  ],
+  requestBindings: [
+    { name: "referenceAudio", value: first(sorted(ref("request.audios"))) }
+  ],
+  validations: [
+    { assert: { $in: [mimoAudioModel, ["mimo-v2.5-tts", "mimo-v2.5-tts-voicedesign", "mimo-v2.5-tts-voiceclone"]] }, message: "MiMo 音频模型仅支持 mimo-v2.5-tts、mimo-v2.5-tts-voicedesign 或 mimo-v2.5-tts-voiceclone" },
+    { assert: gt(len(trim(ref("request.prompt"))), 0), message: "MiMo TTS 输入文本不能为空" },
+    { assert: eq(lower(trim(coalesce(ref("request.extra.audioFormat"), "wav"))), "wav"), message: "MiMo TTS 当前仅支持 WAV 输出" },
+    { assert: eq(len(ref("request.images")), 0), message: "MiMo TTS 不支持参考图片" },
+    { assert: eq(len(ref("request.videos")), 0), message: "MiMo TTS 不支持参考视频" },
+    { assert: or(mimoAudioVoiceClone, eq(len(ref("request.audios")), 0)), message: "只有 mimo-v2.5-tts-voiceclone 支持参考音频" },
+    { assert: or({ $not: mimoAudioVoiceClone }, eq(len(ref("request.audios")), 1)), message: "音色复刻模型需要且只能连接 1 段参考音频" },
+    { assert: or({ $not: mimoAudioVoiceDesign }, gt(len(trim(ref("request.extra.audioInstructions"))), 0)), message: "音色设计模型需要填写音色设计描述" },
+    { assert: or({ $not: mimoAudioVoiceClone }, gt(len(trim(ref("bindings.referenceAudio.dataUrl"))), 0)), message: "音色复刻参考音频需要以内嵌音频 Data URL 提交，请上传 MP3 或 WAV 素材" },
+    { assert: or({ $not: mimoAudioVoiceClone }, { $in: [lower(trim(ref("bindings.referenceAudio.mimeType"))), ["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave"]] }), message: "音色复刻参考音频仅支持 MP3 或 WAV" },
+    { assert: or({ $not: mimoAudioVoiceClone }, lte(len(ref("bindings.referenceAudio.dataUrl")), 10485760)), message: "音色复刻参考音频 Base64 后不能超过 10 MB" }
+  ],
+  notes: "三款模型共用同一端点：mimo-v2.5-tts 使用预置 Voice ID；mimo-v2.5-tts-voicedesign 必须提供音色描述且不传 voice；mimo-v2.5-tts-voiceclone 将 1 段 MP3/WAV 参考音频作为 audio.voice 的 Data URI 发送。朗读文本位于 assistant.content，风格/导演/音色描述位于 user.content；非流式输出 WAV，响应音频位于 choices[0].message.audio.data。",
+  create: jsonCreate("/chat/completions", {
+    model: ref("request.model"),
+    messages: {
+      $concatArrays: [
+        conditional(
+          gt(len(trim(ref("request.extra.audioInstructions"))), 0),
+          [{ role: "user", content: trim(ref("request.extra.audioInstructions")) }],
+          []
+        ),
+        [{ role: "assistant", content: ref("request.prompt") }]
+      ]
+    },
+    audio: {
+      format: "wav",
+      voice: conditional(
+        mimoAudioVoiceClone,
+        trim(ref("bindings.referenceAudio.dataUrl")),
+        conditional(mimoAudioVoiceDesign, null, mimoAudioPresetVoice)
+      ),
+      optimize_text_preview: conditional(
+        and(mimoAudioVoiceDesign, eq({ $toBool: ref("request.providerOptions.mimo-audio.optimize_text_preview") }, true)),
+        true,
+        null
+      )
+    },
+    stream: false
+  }),
+  response: {
+    status: "succeeded",
+    resultKind: "audio",
+    audios: [{
+      b64_json: ref("response.choices.0.message.audio.data"),
+      output_format: "wav",
+      mimeType: "audio/wav"
+    }],
+    usage: ref("response.usage"),
+    errorPaths: ["error.code", "error.type"],
+    messagePaths: ["error.message", "message"]
+  }
+});
+
 add({
   id: "async-audio", providerId: "async-audio", name: "Async Audio Tasks", vendor: "OpenAI compatible", capability: "audio",
   baseUrl: "https://api.openai.com", auth: bearer, params: audioParams,

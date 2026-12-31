@@ -1,6 +1,6 @@
 ---
 title: 官方音频音色与按字符计费
-description: 豆包、阿里云 CosyVoice、腾讯云 TTS 的音色目录、声音复刻和积分计费规则
+description: 豆包、阿里云 CosyVoice、腾讯云 TTS 和小米 MiMo TTS 的音色目录、声音复刻和积分计费规则
 ---
 
 # 官方音频音色与按字符计费
@@ -34,6 +34,18 @@ description: 豆包、阿里云 CosyVoice、腾讯云 TTS 的音色目录、声�
 - `default`：手动输入或尚未收录的音色，默认按超自然 1.0 档计费，避免漏收成本
 
 阿里和豆包按所选模型区分价格，不需要按音色档拆分。腾讯音色档由服务端根据音色 ID 自动推导，客户端传入的 `priceTierId` 若与实际音色不匹配会被拒绝。
+
+## 小米 MiMo-V2.5 TTS（限时免费）
+
+小米官方当前将 `mimo-v2.5-tts`、`mimo-v2.5-tts-voicedesign` 和 `mimo-v2.5-tts-voiceclone` 三款模型标注为**限时免费**，未公布截止日期。管理员应按小米开放平台当前公告把对应固定价格档显式设为 0；活动结束后直接调整价格档即可，协议与模型 ID 无需变更。MiMo 当前不启用按字符计费，界面也不会把限时活动写成永久 0 积分。
+
+三款模型共用 `mimo-audio` 协议和 `POST https://api.xiaomimimo.com/v1/chat/completions`：
+
+- `mimo-v2.5-tts`：9 个官方预置音色，支持自然语言风格、导演模式、音频标签和唱歌。
+- `mimo-v2.5-tts-voicedesign`：通过必填的音色描述生成声音，不发送 `audio.voice`。
+- `mimo-v2.5-tts-voiceclone`：连接 1 段 MP3/WAV 参考音频，作为 `audio.voice` 的 Data URI 随请求发送，不创建持久音色档案。
+
+MiMo 不接收数值语速参数。语速、情绪、停顿和气声应写入自然语言指令，或写在节点正文的 `(风格)`、`[音频标签]` 中。预置音色目录和试听文件内置在前端；该目录不进入版本化的官方音色目录表，MiMo 的行内音色复刻也不进入持久声音复刻开放策略。
 
 ## 声音复刻费用
 
@@ -72,4 +84,5 @@ description: 豆包、阿里云 CosyVoice、腾讯云 TTS 的音色目录、声�
 - 阿里云 CosyVoice 和腾讯云 TTS 只支持文本朗读；`unified_edit` 或连接参考音频会在任务 admission 阶段直接拒绝，不会先冻结积分再失败。
 - 腾讯云基础 TTS 单次限制为中文 150 字或英文 500 字母。长文本按混合权重自动分段，优先在标点处断开，逐段请求后由服务端 FFmpeg 合并为一个音频；整篇正文只计费一次，不会按分段重复向上取整。
 - 豆包保留朗读和参考音频配音模式。
+- 小米 MiMo 三款模型均为文本朗读模式，当前非流式输出仅支持 WAV；只有 `mimo-v2.5-tts-voiceclone` 接受 1 段 MP3/WAV 参考音频。参考音频 Base64 后不能超过 10 MB，只随本次任务发送。
 - 官方音色目录、我的音色和复刻任务均按当前用户隔离；接口路径为 `/api/audio/official-voices`、`/api/audio/voice-clones/*` 和 `/api/voice-profiles`。

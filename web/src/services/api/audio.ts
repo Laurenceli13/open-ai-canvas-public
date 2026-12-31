@@ -164,6 +164,9 @@ export async function requestAudioGeneration(config: AiConfig, prompt: string, o
     if (requestConfig.interfaceType === "minimax-speech") {
         return requestMiniMaxSpeech(requestConfig, model, prompt, options);
     }
+    if (requestConfig.interfaceType === "mimo-audio") {
+        return requestMiMoAudio(requestConfig, model, prompt, options);
+    }
     if (requestConfig.interfaceType === "evolink-seed-audio" || requestConfig.interfaceType === "evolink-qwen-audio-tts") {
         return requestEvoLinkAudio(requestConfig, model, prompt, requestConfig.interfaceType === "evolink-qwen-audio-tts", options);
     }
@@ -245,6 +248,56 @@ function buildMuse2APISpeechPayload(config: AiConfig, model: string, prompt: str
         ...(instructions ? { instructions } : {}),
         response_format: "mp3",
     };
+}
+
+async function requestMiMoAudio(config: AiConfig, model: string, prompt: string, options?: RequestOptions): Promise<Blob> {
+    const normalizedModel = model.trim().toLowerCase();
+    if (normalizedModel === "mimo-v2.5-tts-voiceclone") {
+        throw new Error("MiMo 音色复刻需要通过画布连接 1 段 MP3 或 WAV 参考音频后提交");
+    }
+    const instructions = String(config.audioInstructions || "").trim();
+    if (normalizedModel === "mimo-v2.5-tts-voicedesign" && !instructions) {
+        throw new Error("MiMo 音色设计需要填写音色设计描述");
+    }
+    const voice = normalizedModel === "mimo-v2.5-tts-voicedesign" ? "" : normalizeAudioVoiceForConfig(config, config.audioVoice);
+    const messages = [...(instructions ? [{ role: "user", content: instructions }] : []), { role: "assistant", content: prompt }];
+    const payload = {
+        model,
+        messages,
+        audio: {
+            format: "wav",
+            ...(voice ? { voice } : {}),
+        },
+        stream: false,
+    };
+    try {
+        const response = await audioTransport(config).postJson<Record<string, unknown>>(aiApiUrl(config, "/chat/completions"), payload, options);
+        const error = response.error;
+        if (error && typeof error === "object" && !Array.isArray(error)) {
+            const message = (error as Record<string, unknown>).message;
+            throw new Error(typeof message === "string" && message.trim() ? message : "MiMo 语音合成失败");
+        }
+        const choices = Array.isArray(response.choices) ? response.choices : [];
+        const firstChoice = choices[0] && typeof choices[0] === "object" && !Array.isArray(choices[0]) ? (choices[0] as Record<string, unknown>) : {};
+        const message = firstChoice.message && typeof firstChoice.message === "object" && !Array.isArray(firstChoice.message) ? (firstChoice.message as Record<string, unknown>) : {};
+        const audio = message.audio && typeof message.audio === "object" && !Array.isArray(message.audio) ? (message.audio as Record<string, unknown>) : {};
+        const encoded = typeof audio.data === "string" ? audio.data.replace(/\s/g, "") : "";
+        if (!encoded) throw new Error("MiMo 未返回有效音频");
+        let binary: string;
+        try {
+            binary = atob(encoded);
+        } catch {
+            throw new Error("MiMo 返回的音频 Base64 无效");
+        }
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+        const blob = new Blob([bytes], { type: "audio/wav" });
+        await assertAudioBlob(blob);
+        return blob;
+    } catch (error) {
+        throwIfAborted(error);
+        throw new Error(readAxiosError(error, "MiMo 语音合成失败"));
+    }
 }
 
 async function requestMuse2APIAudioGeneration(config: AiConfig, payload: Record<string, unknown>, options?: RequestOptions) {

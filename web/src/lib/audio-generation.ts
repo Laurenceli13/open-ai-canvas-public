@@ -1,11 +1,13 @@
 import { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice } from "@/lib/doubao-audio-voices";
 import { aliyunCosyVoiceOptions } from "@/lib/aliyun-cosyvoice-voices";
 import { tencentAudioVoiceOptions } from "@/lib/tencent-audio-voices";
+import { findMiMoAudioVoice, MIMO_AUDIO_VOICE_OPTIONS, MIMO_DEFAULT_AUDIO_VOICE, mimoAudioVoiceOptionLabel, normalizeMiMoAudioVoice } from "@/lib/mimo-audio-voices";
 import { resolveModelRequestConfig } from "@/stores/use-config-store";
 import type { AiConfig } from "@/stores/use-config-store";
 
 export { doubaoAudioVoiceOptions, doubaoDefaultAudioVoice };
 export { aliyunCosyVoiceOptions, tencentAudioVoiceOptions };
+export { MIMO_AUDIO_VOICE_OPTIONS, MIMO_DEFAULT_AUDIO_VOICE };
 
 export type OfficialAudioVoiceProvider = "doubao" | "aliyun" | "tencent";
 export type AudioModeOption = { value: "tts" | "unified_edit"; label: string };
@@ -224,6 +226,53 @@ export function isAliyunCosyVoiceConfig(config: AiConfig) {
     return interfaceType === "aliyun-cosyvoice" || interfaceType === "aliyun_cosyvoice";
 }
 
+function normalizeMiMoModel(model: string) {
+    return String(model || "")
+        .trim()
+        .split("::")
+        .pop()!
+        .replace(/^models\//i, "")
+        .toLowerCase();
+}
+
+export function isMiMoAudioConfig(config: AiConfig) {
+    return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "mimo-audio";
+}
+
+export function isMiMoPresetAudioConfig(config: AiConfig) {
+    return isMiMoAudioConfig(config) && normalizeMiMoModel(resolveModelRequestConfig(config, config.model || config.audioModel).model) === "mimo-v2.5-tts";
+}
+
+export function isMiMoVoiceDesignConfig(config: AiConfig) {
+    return isMiMoAudioConfig(config) && normalizeMiMoModel(resolveModelRequestConfig(config, config.model || config.audioModel).model) === "mimo-v2.5-tts-voicedesign";
+}
+
+export function isMiMoVoiceCloneConfig(config: AiConfig) {
+    return isMiMoAudioConfig(config) && normalizeMiMoModel(resolveModelRequestConfig(config, config.model || config.audioModel).model) === "mimo-v2.5-tts-voiceclone";
+}
+
+export function isMiMoTemporaryFreeAudioModel(model: string) {
+    return ["mimo-v2.5-tts", "mimo-v2.5-tts-voicedesign", "mimo-v2.5-tts-voiceclone"].includes(normalizeMiMoModel(model));
+}
+
+export function mimoAudioModelDisplayName(model: string) {
+    switch (normalizeMiMoModel(model)) {
+        case "mimo-v2.5-tts":
+            return "MiMo-V2.5-TTS";
+        case "mimo-v2.5-tts-voicedesign":
+            return "MiMo-V2.5-TTS · 音色设计";
+        case "mimo-v2.5-tts-voiceclone":
+            return "MiMo-V2.5-TTS · 音色复刻";
+        default:
+            return "";
+    }
+}
+
+export function mimoAudioVoiceLabel(value: string) {
+    const matched = findMiMoAudioVoice(value);
+    return matched ? mimoAudioVoiceOptionLabel(matched) : String(value || "").trim();
+}
+
 export function officialAudioVoiceProvider(config: AiConfig): OfficialAudioVoiceProvider | null {
     if (isDoubaoAudioConfig(config)) return "doubao";
     if (isTencentTTSConfig(config)) return "tencent";
@@ -232,7 +281,7 @@ export function officialAudioVoiceProvider(config: AiConfig): OfficialAudioVoice
 }
 
 export function supportsAudioUnifiedEdit(config: AiConfig) {
-    return !isTencentTTSConfig(config) && !isAliyunCosyVoiceConfig(config);
+    return !isTencentTTSConfig(config) && !isAliyunCosyVoiceConfig(config) && !isMiMoAudioConfig(config);
 }
 
 export function audioModeOptionsForConfig(config: AiConfig): AudioModeOption[] {
@@ -322,6 +371,7 @@ export function audioVoiceTierForConfig(config: AiConfig, value: string) {
 }
 
 export function audioVoiceOptionsForConfig(config: AiConfig) {
+    if (isMiMoAudioConfig(config)) return isMiMoPresetAudioConfig(config) ? MIMO_AUDIO_VOICE_OPTIONS : [];
     return isMuse2APIAudioConfig(config)
         ? []
         : isEvoLinkSeedAudioConfig(config)
@@ -340,6 +390,7 @@ export function audioVoiceOptionsForConfig(config: AiConfig) {
 }
 
 export function audioFormatOptionsForConfig(config: AiConfig) {
+    if (isMiMoAudioConfig(config)) return [{ value: "wav", label: "WAV" }];
     return isMuse2APIAudioConfig(config)
         ? museAudioFormatOptions
         : isEvoLinkQwenAudioConfig(config)
@@ -356,6 +407,7 @@ export function audioFormatOptionsForConfig(config: AiConfig) {
 }
 
 export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
+    if (isMiMoAudioConfig(config)) return isMiMoPresetAudioConfig(config) ? normalizeMiMoAudioVoice(value) : "";
     if (isEvoLinkSeedAudioConfig(config)) return "";
     if (isMuse2APIAudioConfig(config)) return normalizeMuseAudioVoice(value);
     const options = audioVoiceOptionsForConfig(config);
@@ -401,11 +453,12 @@ export function resolveOfficialAudioVoiceSelection(config: AiConfig, value: stri
 
 export function normalizeAudioFormatForConfig(config: AiConfig, value: string) {
     const options = audioFormatOptionsForConfig(config);
-    return options.some((item) => item.value === value) ? value : "mp3";
+    return options.some((item) => item.value === value) ? value : options[0]?.value || "mp3";
 }
 
 export function audioVoiceRequest(config: AiConfig) {
     const value = config.audioVoice?.trim();
+    if (isMiMoAudioConfig(config)) return isMiMoPresetAudioConfig(config) ? { audioVoice: normalizeAudioVoiceForConfig(config, value || "") } : {};
     if (value?.startsWith("profile:")) {
         if (config.audioMode === "unified_edit") return {};
         return { voiceProfileId: value.slice("profile:".length) };
@@ -415,6 +468,10 @@ export function audioVoiceRequest(config: AiConfig) {
 
 export function audioVoiceLabelForConfig(config: AiConfig, value: string) {
     if (value?.startsWith("profile:")) return "已保存音色";
+    if (isMiMoAudioConfig(config)) {
+        if (isMiMoPresetAudioConfig(config)) return mimoAudioVoiceLabel(normalizeMiMoAudioVoice(value));
+        return isMiMoVoiceDesignConfig(config) ? "文本设计音色" : "参考音频音色";
+    }
     if (isEvoLinkSeedAudioConfig(config)) return "参考音频 / 提示词";
     if (isMuse2APIAudioConfig(config)) return normalizeMuseAudioVoice(value) || "默认音色";
     const normalized = normalizeAudioVoiceForConfig(config, value);
@@ -424,6 +481,12 @@ export function audioVoiceLabelForConfig(config: AiConfig, value: string) {
 
 export function canvasAudioSource(config: AiConfig, referenceLabels: string[]) {
     const mode = normalizeAudioModeForConfig(config, config.audioMode, referenceLabels.length > 0);
+    if (isMiMoVoiceCloneConfig(config)) {
+        return {
+            mode,
+            label: referenceLabels.length ? (referenceLabels.length === 1 ? `参考音频：${referenceLabels[0]}` : `参考音频：${referenceLabels.length} 段`) : "音色复刻待连接参考音频",
+        };
+    }
     if (mode === "unified_edit" && referenceLabels.length) {
         return { mode, label: referenceLabels.length === 1 ? `参考音色：${referenceLabels[0]}` : `参考音色：${referenceLabels.length} 段` };
     }
@@ -454,6 +517,7 @@ export function normalizeAudioSpeedValue(value: string) {
 }
 
 export function normalizeAudioSpeedForConfig(config: AiConfig, value: string) {
+    if (isMiMoAudioConfig(config)) return "1";
     if (isMuse2APIAudioConfig(config)) return normalizeMuseAudioSpeed(value);
     const speed = Number(normalizeAudioSpeedValue(value));
     const minimum = isTencentTTSConfig(config) ? 0.6 : isAliyunCosyVoiceConfig(config) || isMiniMaxSpeechConfig(config) || isEvoLinkSeedAudioConfig(config) || isEvoLinkQwenAudioConfig(config) ? 0.5 : 0.25;
@@ -476,6 +540,7 @@ export function audioSpeedLabel(value: string) {
 }
 
 export function audioSpeedLabelForConfig(config: AiConfig, value: string) {
+    if (isMiMoAudioConfig(config)) return "自然语速";
     return isMuse2APIAudioConfig(config) ? normalizeMuseAudioSpeed(value) : audioSpeedLabel(value);
 }
 
