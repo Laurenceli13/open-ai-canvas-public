@@ -19,7 +19,7 @@ func TestWorkflowTemplateCatalogRendersAndStaysSanitized(t *testing.T) {
 			ID                  string `json:"id"`
 			NodeCount           int    `json:"nodeCount"`
 			SnapshotPayloadJSON string `json:"snapshotPayloadJson"`
-			ExecutablePilot     bool   `json:"executablePilot"`
+			ExecutableTemplate  bool   `json:"executableTemplate"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &catalog); err != nil {
@@ -33,23 +33,36 @@ func TestWorkflowTemplateCatalogRendersAndStaysSanitized(t *testing.T) {
 		if err != nil {
 			t.Fatalf("template %s render: %v", item.ID, err)
 		}
-		nodes, _ := project["nodes"].([]any)
-		minimumNodes := 15
-		minimumConnections := 15
-		if item.ExecutablePilot {
-			minimumNodes = 3
-			minimumConnections = 2
+		if !item.ExecutableTemplate {
+			t.Fatalf("template %s is not executable", item.ID)
 		}
-		if len(nodes) < minimumNodes || len(nodes) != item.NodeCount {
+		nodes, _ := project["nodes"].([]any)
+		if len(nodes) < 3 || len(nodes) > 6 || len(nodes) != item.NodeCount {
 			t.Fatalf("template %s nodes = %d, declared = %d", item.ID, len(nodes), item.NodeCount)
 		}
 		nodeIDs := make(map[string]bool, len(nodes))
+		hasTextInput := false
+		hasGeneration := false
+		hasOptionalReference := false
 		for _, raw := range nodes {
 			node, _ := raw.(map[string]any)
 			nodeIDs[strings.TrimSpace(kernel.StringValue(node["id"]))] = true
+			metadata, _ := node["metadata"].(map[string]any)
+			if kernel.StringValue(node["type"]) == "text" && strings.TrimSpace(kernel.StringValue(metadata["content"])) != "" {
+				hasTextInput = true
+			}
+			if metadata["executableTemplate"] == true && kernel.StringValue(metadata["generationMode"]) != "" {
+				hasGeneration = true
+			}
+			if metadata["optionalReference"] == true {
+				hasOptionalReference = true
+			}
+		}
+		if !hasTextInput || !hasGeneration || !hasOptionalReference {
+			t.Fatalf("template %s missing executable input or generation node", item.ID)
 		}
 		connections, _ := project["connections"].([]any)
-		if len(connections) < minimumConnections {
+		if len(connections) < 2 {
 			t.Fatalf("template %s connections = %d", item.ID, len(connections))
 		}
 		for _, raw := range connections {

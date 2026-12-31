@@ -15,6 +15,11 @@ func TestWorkflowTemplateCatalogMigrationSeedsPublishedTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := db.AutoMigrate(&model.DiscoverCanvas{}); err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +40,7 @@ func TestWorkflowTemplateCatalogMigrationSeedsPublishedTemplates(t *testing.T) {
 	if err := db.First(&sample, "id = ?", "wfd-c4bf12b2842bbabc").Error; err != nil {
 		t.Fatal(err)
 	}
-	if sample.CoverPath != "/discover/workflows/accessible-video.webp" || sample.NodeCount < 15 || sample.SnapshotPayloadJSON == "" {
+	if sample.CoverPath != "/discover/workflows/accessible-video.webp" || sample.NodeCount != 6 || sample.SnapshotPayloadJSON == "" {
 		t.Fatalf("unexpected seeded template: %+v", sample)
 	}
 	if sample.SourceCanvasID == "" || sample.CreatedBy != "yingce-system" {
@@ -55,6 +60,11 @@ func TestExecutableWorkflowPilotMigrationUpdatesUnmodifiedRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := db.AutoMigrate(&model.DiscoverCanvas{}); err != nil {
 		t.Fatal(err)
 	}
@@ -73,5 +83,115 @@ func TestExecutableWorkflowPilotMigrationUpdatesUnmodifiedRows(t *testing.T) {
 	}
 	if pilot.NodeCount != 4 || pilot.SortOrder != 33 || pilot.Title != "AI 角色设计工作流 · 可直接生成" {
 		t.Fatalf("unexpected executable pilot: %+v", pilot)
+	}
+}
+
+func TestExecutableWorkflowCatalogMigrationReplacesOldRowsAndPreservesCustomDisplay(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "workflow-catalog.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := db.AutoMigrate(&model.DiscoverCanvas{}, &model.DiscoverCanvasLike{}, &model.DiscoverCanvasClone{}); err != nil {
+		t.Fatal(err)
+	}
+	oldRows := []model.DiscoverCanvas{
+		{
+			ID:                  "wfd-c4bf12b2842bbabc",
+			SourceCanvasID:      "OmniBoard:omniboard-accessible-video",
+			SourceUserID:        "aimerfeng",
+			Title:               "无障碍视频内容画布",
+			Description:         "面向内容团队、公共机构、教育机构、产品与品牌团队的无障碍视频内容画布，包含受众与障碍、脚本信息、视觉替代、字幕与音频描述、发布验收五个阶段。",
+			CoverPath:           "/discover/workflows/accessible-video.webp",
+			Category:            "教育与知识传播",
+			TagsJSON:            `["教育与知识传播","无障碍视频内容画布","行业工作流"]`,
+			SnapshotPayloadJSON: `{"nodes":[{"id":"old"}],"connections":[]}`,
+			NodeCount:           29,
+			Status:              model.DiscoverCanvasStatusPublished,
+			SortOrder:           -1,
+			CreatedBy:           "yingce-system",
+		},
+		{
+			ID:                  "wfd-9c4492afb2828fd3",
+			SourceCanvasID:      "OmniBoard:omniboard-ai-storyboard-canvas",
+			SourceUserID:        "aimerfeng",
+			Title:               "管理员自定义分镜模板",
+			Description:         "管理员保留的说明",
+			CoverPath:           "/custom/storyboard.webp",
+			Category:            "影视、动画与故事创作",
+			TagsJSON:            `["自定义"]`,
+			SnapshotPayloadJSON: `{"nodes":[{"id":"old"}],"connections":[]}`,
+			NodeCount:           29,
+			Status:              model.DiscoverCanvasStatusPublished,
+			SortOrder:           88,
+			CreatedBy:           "yingce-system",
+		},
+		{
+			ID:             "wfd-stale-old",
+			SourceCanvasID: "OmniBoard:old-template",
+			SourceUserID:   "aimerfeng",
+			Title:          "旧模板",
+			CreatedBy:      "yingce-system",
+			Status:         model.DiscoverCanvasStatusPublished,
+		},
+	}
+	if err := db.Create(&oldRows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.DiscoverCanvasLike{ID: "like-stale", DiscoverID: "wfd-stale-old", UserID: "u1"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.DiscoverCanvasClone{ID: "clone-stale", DiscoverID: "wfd-stale-old", UserID: "u1", Status: model.DiscoverCloneStatusSucceeded}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrateExecutableWorkflowCatalog(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateExecutableWorkflowCatalog(db); err != nil {
+		t.Fatalf("executable catalog migration is not idempotent: %v", err)
+	}
+
+	var updated model.DiscoverCanvas
+	if err := db.First(&updated, "id = ?", "wfd-c4bf12b2842bbabc").Error; err != nil {
+		t.Fatal(err)
+	}
+	if updated.NodeCount != 6 || updated.Title != "无障碍视频内容画布 · 可直接生成" || updated.Description == oldRows[0].Description {
+		t.Fatalf("old built-in template was not upgraded: %+v", updated)
+	}
+	if updated.TagsJSON != `["教育与知识传播","无障碍视频内容画布","可直接生成"]` {
+		t.Fatalf("old built-in tags were not upgraded: %s", updated.TagsJSON)
+	}
+
+	var custom model.DiscoverCanvas
+	if err := db.First(&custom, "id = ?", "wfd-9c4492afb2828fd3").Error; err != nil {
+		t.Fatal(err)
+	}
+	if custom.Title != "管理员自定义分镜模板" || custom.Description != "管理员保留的说明" || custom.CoverPath != "/custom/storyboard.webp" || custom.TagsJSON != `["自定义"]` || custom.NodeCount != 6 {
+		t.Fatalf("admin display fields were not preserved: %+v", custom)
+	}
+	if err := db.First(&model.DiscoverCanvas{}, "id = ?", "wfd-stale-old").Error; err == nil {
+		t.Fatal("stale built-in template was not deleted")
+	}
+	var staleLike, staleClone int64
+	if err := db.Model(&model.DiscoverCanvasLike{}).Where("discover_id = ?", "wfd-stale-old").Count(&staleLike).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.DiscoverCanvasClone{}).Where("discover_id = ?", "wfd-stale-old").Count(&staleClone).Error; err != nil {
+		t.Fatal(err)
+	}
+	if staleLike != 0 || staleClone != 0 {
+		t.Fatalf("stale template artifacts remain: likes=%d clones=%d", staleLike, staleClone)
+	}
+	var published int64
+	if err := db.Model(&model.DiscoverCanvas{}).Where("status = ?", model.DiscoverCanvasStatusPublished).Count(&published).Error; err != nil {
+		t.Fatal(err)
+	}
+	if published != 100 {
+		t.Fatalf("published templates = %d, want 100", published)
 	}
 }

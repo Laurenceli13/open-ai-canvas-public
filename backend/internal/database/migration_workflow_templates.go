@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"yingce/backend/builtin"
@@ -25,6 +26,7 @@ type workflowTemplateSeedItem struct {
 	SourceCanvasID      string   `json:"sourceCanvasId"`
 	SortOrder           int      `json:"sortOrder"`
 	ExecutablePilot     bool     `json:"executablePilot"`
+	ExecutableTemplate  bool     `json:"executableTemplate"`
 }
 
 func loadWorkflowTemplates() ([]workflowTemplateSeedItem, error) {
@@ -119,6 +121,84 @@ func migrateExecutableWorkflowPilots(tx *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+func migrateExecutableWorkflowCatalog(tx *gorm.DB) error {
+	items, err := loadWorkflowTemplates()
+	if err != nil {
+		return err
+	}
+	wanted := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if !item.ExecutableTemplate {
+			return fmt.Errorf("行业工作流画布 %s 缺少可执行标记", item.ID)
+		}
+		wanted[item.ID] = struct{}{}
+		var row model.DiscoverCanvas
+		result := tx.Unscoped().Where("id = ? AND created_by = ? AND source_user_id = ?", item.ID, "yingce-system", "aimerfeng").Limit(1).Find(&row)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			continue
+		}
+		if row.DeletedAt != nil {
+			if err := deleteWorkflowTemplateArtifacts(tx, []string{row.ID}); err != nil {
+				return err
+			}
+			if err := tx.Unscoped().Delete(&row).Error; err != nil {
+				return err
+			}
+			continue
+		}
+		updates := map[string]any{
+			"snapshot_payload_json": item.SnapshotPayloadJSON,
+			"node_count":            item.NodeCount,
+		}
+		oldTitle := strings.TrimSuffix(item.Title, " · 可直接生成")
+		if row.Title == oldTitle {
+			updates["title"] = item.Title
+		}
+		if strings.HasPrefix(row.Description, "面向") && strings.Contains(row.Description, "，包含") && strings.HasSuffix(row.Description, "五个阶段。") {
+			updates["description"] = item.Description
+		}
+		if row.TagsJSON == model.EncodeDiscoverStringSlice([]string{item.Category, oldTitle, "行业工作流"}) {
+			updates["tags_json"] = model.EncodeDiscoverStringSlice(item.Tags)
+		}
+		if err := tx.Model(&model.DiscoverCanvas{}).Where("id = ? AND snapshot_payload_json = ?", row.ID, row.SnapshotPayloadJSON).Updates(updates).Error; err != nil {
+			return err
+		}
+	}
+
+	var rows []model.DiscoverCanvas
+	if err := tx.Unscoped().Where("created_by = ? AND source_user_id = ?", "yingce-system", "aimerfeng").Find(&rows).Error; err != nil {
+		return err
+	}
+	staleIDs := make([]string, 0)
+	for _, row := range rows {
+		if _, ok := wanted[row.ID]; !ok {
+			staleIDs = append(staleIDs, row.ID)
+		}
+	}
+	if len(staleIDs) > 0 {
+		if err := deleteWorkflowTemplateArtifacts(tx, staleIDs); err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Where("id IN ?", staleIDs).Delete(&model.DiscoverCanvas{}).Error; err != nil {
+			return err
+		}
+	}
+	return migrateWorkflowTemplateCatalog(tx)
+}
+
+func deleteWorkflowTemplateArtifacts(tx *gorm.DB, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if err := tx.Where("discover_id IN ?", ids).Delete(&model.DiscoverCanvasLike{}).Error; err != nil {
+		return err
+	}
+	return tx.Where("discover_id IN ?", ids).Delete(&model.DiscoverCanvasClone{}).Error
 }
 
 func upgradeWorkflowPilot(tx *gorm.DB, item workflowTemplateSeedItem, old workflowPilotBaseline) error {
