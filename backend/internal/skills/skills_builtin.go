@@ -359,7 +359,7 @@ func loadBuiltinSkillPackagesFromFS(filesystem fs.FS, tombstones interface {
 	packages := make([]builtinSkillPackage, 0, len(entries))
 	seen := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
-		if !entry.IsDir() || entry.Name() == "curated" || entry.Name() == "omniboard" {
+		if !entry.IsDir() || entry.Name() == "curated" || entry.Name() == "omniboard" || entry.Name() == "mineagent" {
 			continue
 		}
 		skillID := strings.TrimSpace(entry.Name())

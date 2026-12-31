@@ -301,6 +301,33 @@ func TestDiscoverCanvasItemUsesStaticCoverPath(t *testing.T) {
 	if overridden.CoverURL != "/api/public/discover/canvases/workflow-template/resources/custom-resource/file" {
 		t.Fatalf("custom cover should override static cover, got %q", overridden.CoverURL)
 	}
+
+	blueprint := discoverCanvasItem(model.DiscoverCanvas{
+		ID:             "wfd-ma-blueprint",
+		SourceCanvasID: "MineAgent:AutoGen还原",
+		SourceUserID:   "YT-Proteus-bot",
+		Title:          "AutoGen还原 · 编排蓝图",
+		CoverPath:      "/discover/workflows/mineagent-test.webp",
+		Category:       "Agent 编排",
+		TemplateKind:   "agent-blueprint",
+		Status:         model.DiscoverCanvasStatusPublished,
+	}, false, false)
+	if blueprint.TemplateKind != "agent-blueprint" || blueprint.SourceAttribution != "" {
+		t.Fatalf("public blueprint item mismatch: %+v", blueprint)
+	}
+	adminBlueprint := discoverCanvasItem(model.DiscoverCanvas{
+		ID:             "wfd-ma-blueprint",
+		SourceCanvasID: "MineAgent:AutoGen还原",
+		SourceUserID:   "YT-Proteus-bot",
+		Title:          "AutoGen还原 · 编排蓝图",
+		CoverPath:      "/discover/workflows/mineagent-test.webp",
+		Category:       "Agent 编排",
+		TemplateKind:   "agent-blueprint",
+		Status:         model.DiscoverCanvasStatusPublished,
+	}, false, true)
+	if !adminBlueprint.Builtin || !strings.Contains(adminBlueprint.SourceAttribution, "MineAgent / YT-Proteus-bot · 原始仓库未附许可证") {
+		t.Fatalf("admin blueprint attribution missing: %+v", adminBlueprint)
+	}
 }
 
 func TestDiscoverCanvasCloneQuotaExceededLeavesNoOrphans(t *testing.T) {

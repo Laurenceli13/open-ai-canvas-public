@@ -130,3 +130,18 @@ SOFTWARE.
 - `omniboard-workflow-automation`: https://github.com/aimerfeng/omniboard-workflow-automation
 - `omniboard-worldbuilding-canvas`: https://github.com/aimerfeng/omniboard-worldbuilding-canvas
 - `omniboard-youtube-production`: https://github.com/aimerfeng/omniboard-youtube-production
+
+## MineAgent Agent blueprint structure
+
+The bundled Agent blueprint reference canvases are adapted from the public
+`YT-Proteus-bot/MineAgent-Templates` repository at commit
+`7a5d8e9ac511167ddb23855a4658227ba2df2946`.
+
+Only template names, framework labels, node kinds, descriptions, non-secret
+parameters, positions, and connections were imported. The upstream Python
+`code`, `preview_code`, and `project/` files were not copied.
+
+The upstream repository does not include a repository-level license. These
+entries are shipped as non-executable reference blueprints with source
+attribution and must not be represented as MIT-licensed or directly executable
+Agent workflows.

@@ -103,7 +103,7 @@ export function DiscoverHall() {
             <header className="discover-hall-header">
                 <div className="discover-hall-lead">
                     <h2 id="discover-hall-title">发现广场</h2>
-                    <span className="discover-hall-subtitle">同行都在用的影视 / 电商画布模板 · 点击可只读预览并一键同款</span>
+                    <span className="discover-hall-subtitle">同行都在用的影视 / 电商 / Agent 编排画布模板 · 点击可只读预览并一键同款</span>
                 </div>
                 <div className="discover-hall-actions">
                     <ListSearchInput
@@ -186,7 +186,9 @@ export function DiscoverHall() {
                                     )}
                                     <div className="discover-card-top-badges">
                                         {item.category ? <span className="discover-card-badge">{item.category}</span> : <span />}
-                                        <span className="discover-card-badge">{item.nodeCount} 节点</span>
+                                        <span className={`discover-card-badge${item.templateKind === "agent-blueprint" ? " is-blueprint" : ""}`}>
+                                            {item.templateKind === "agent-blueprint" ? `编排蓝图 · ${item.nodeCount} 节点` : `${item.nodeCount} 节点`}
+                                        </span>
                                     </div>
                                 </button>
                                 <div className="discover-card-overlay">

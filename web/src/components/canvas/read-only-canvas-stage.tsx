@@ -527,6 +527,7 @@ function MenuButton({ icon, label, onClick }: { icon: ReactNode; label: string; 
 
 function SharedConfigNode({ node, onUnauthorized }: { node: CanvasNodeData; onUnauthorized: () => void }) {
     const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const blueprintReference = node.metadata?.blueprintReference === true;
     return (
         <div className="flex h-full w-full flex-col overflow-hidden rounded-[var(--panel-radius)]">
             <div className="flex h-10 shrink-0 items-center gap-2 border-b px-4" style={{ background: theme.node.panel, borderColor: theme.node.stroke }}>
@@ -537,17 +538,23 @@ function SharedConfigNode({ node, onUnauthorized }: { node: CanvasNodeData; onUn
                 {nodeGenerationPrompt(node) || "未填写提示词"}
             </div>
             <div className="flex h-12 shrink-0 items-center justify-end border-t px-3" style={{ borderColor: theme.node.stroke }}>
-                <Button
-                    size="small"
-                    icon={<Send className="size-3.5" />}
-                    onMouseDown={(event) => event.stopPropagation()}
-                    onClick={(event) => {
-                        event.stopPropagation();
-                        onUnauthorized();
-                    }}
-                >
-                    生成
-                </Button>
+                {blueprintReference ? (
+                    <span className="text-xs" style={{ color: theme.node.muted }}>
+                        Agent 编排参考 · 不直接执行
+                    </span>
+                ) : (
+                    <Button
+                        size="small"
+                        icon={<Send className="size-3.5" />}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onUnauthorized();
+                        }}
+                    >
+                        生成
+                    </Button>
+                )}
             </div>
         </div>
     );

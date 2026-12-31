@@ -42,6 +42,7 @@ type DiscoverCanvas struct {
 	CoverResourceID         string               `json:"coverResourceId" gorm:"index;size:36"`
 	CoverPath               string               `json:"coverPath,omitempty" gorm:"size:500"`
 	Category                string               `json:"category" gorm:"index;size:64"`
+	TemplateKind            string               `json:"templateKind" gorm:"index;size:24"`
 	TagsJSON                string               `json:"-" gorm:"type:text"`
 	SnapshotPayloadJSON     string               `json:"-" gorm:"type:text"`
 	SnapshotResourceIDsJSON string               `json:"-" gorm:"type:text"`

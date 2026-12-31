@@ -19,11 +19,13 @@ type workflowTemplateSeedItem struct {
 	Title               string   `json:"title"`
 	Description         string   `json:"description"`
 	Category            string   `json:"category"`
+	TemplateKind        string   `json:"templateKind"`
 	Tags                []string `json:"tags"`
 	CoverPath           string   `json:"coverPath"`
 	NodeCount           int      `json:"nodeCount"`
 	SnapshotPayloadJSON string   `json:"snapshotPayloadJson"`
 	SourceCanvasID      string   `json:"sourceCanvasId"`
+	SourceUserID        string   `json:"sourceUserId"`
 	SortOrder           int      `json:"sortOrder"`
 	ExecutablePilot     bool     `json:"executablePilot"`
 	ExecutableTemplate  bool     `json:"executableTemplate"`
@@ -46,6 +48,23 @@ func loadWorkflowTemplates() ([]workflowTemplateSeedItem, error) {
 	return catalog.Items, nil
 }
 
+func loadMineAgentTemplates() ([]workflowTemplateSeedItem, error) {
+	data, err := builtin.FS.ReadFile("mineagent/discover_catalog.json")
+	if err != nil {
+		return nil, fmt.Errorf("读取 MineAgent 编排蓝图目录失败: %w", err)
+	}
+	var catalog struct {
+		Items []workflowTemplateSeedItem `json:"items"`
+	}
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		return nil, fmt.Errorf("解析 MineAgent 编排蓝图目录失败: %w", err)
+	}
+	if len(catalog.Items) == 0 {
+		return nil, fmt.Errorf("MineAgent 编排蓝图目录为空")
+	}
+	return catalog.Items, nil
+}
+
 func migrateWorkflowTemplateCatalog(tx *gorm.DB) error {
 	if err := tx.AutoMigrate(&model.DiscoverCanvas{}); err != nil {
 		return fmt.Errorf("迁移发现画布表失败: %w", err)
@@ -60,15 +79,24 @@ func migrateWorkflowTemplateCatalog(tx *gorm.DB) error {
 		if item.ID == "" || item.Title == "" || item.Category == "" || item.SnapshotPayloadJSON == "" {
 			return fmt.Errorf("行业工作流画布 %q 元数据不完整", item.ID)
 		}
+		templateKind := strings.TrimSpace(item.TemplateKind)
+		if templateKind == "" {
+			templateKind = "executable"
+		}
+		sourceUserID := strings.TrimSpace(item.SourceUserID)
+		if sourceUserID == "" {
+			sourceUserID = "aimerfeng"
+		}
 		publishedAt := stamp
 		rows = append(rows, model.DiscoverCanvas{
 			ID:                      item.ID,
 			SourceCanvasID:          item.SourceCanvasID,
-			SourceUserID:            "aimerfeng",
+			SourceUserID:            sourceUserID,
 			Title:                   item.Title,
 			Description:             item.Description,
 			CoverPath:               item.CoverPath,
 			Category:                item.Category,
+			TemplateKind:            templateKind,
 			TagsJSON:                model.EncodeDiscoverStringSlice(item.Tags),
 			SnapshotPayloadJSON:     item.SnapshotPayloadJSON,
 			SnapshotResourceIDsJSON: "[]",
@@ -189,6 +217,120 @@ func migrateExecutableWorkflowCatalog(tx *gorm.DB) error {
 		}
 	}
 	return migrateWorkflowTemplateCatalog(tx)
+}
+
+func migrateAgentBlueprintCatalog(tx *gorm.DB) error {
+	if err := tx.AutoMigrate(&model.DiscoverCanvas{}); err != nil {
+		return fmt.Errorf("迁移发现画布表失败: %w", err)
+	}
+	if err := tx.Model(&model.DiscoverCanvas{}).
+		Where("created_by = ? AND source_user_id = ? AND (template_kind = ? OR template_kind IS NULL)", "yingce-system", "aimerfeng", "").
+		Update("template_kind", "executable").Error; err != nil {
+		return fmt.Errorf("回填媒体模板类型失败: %w", err)
+	}
+
+	items, err := loadMineAgentTemplates()
+	if err != nil {
+		return err
+	}
+	stamp := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	wanted := make(map[string]struct{}, len(items))
+	pending := make([]model.DiscoverCanvas, 0, len(items))
+	for _, item := range items {
+		if item.ID == "" || item.Title == "" || item.Category == "" || item.SnapshotPayloadJSON == "" || item.CoverPath == "" {
+			return fmt.Errorf("MineAgent 编排蓝图 %q 元数据不完整", item.ID)
+		}
+		if item.TemplateKind != "agent-blueprint" {
+			return fmt.Errorf("MineAgent 编排蓝图 %s 类型无效: %q", item.ID, item.TemplateKind)
+		}
+		if item.ExecutableTemplate {
+			return fmt.Errorf("MineAgent 编排蓝图 %s 不能标记为可执行模板", item.ID)
+		}
+		sourceUserID := strings.TrimSpace(item.SourceUserID)
+		if sourceUserID == "" {
+			sourceUserID = "YT-Proteus-bot"
+		}
+		wanted[item.ID] = struct{}{}
+
+		var row model.DiscoverCanvas
+		result := tx.Unscoped().
+			Where("id = ? AND created_by = ? AND source_user_id = ?", item.ID, "yingce-system", sourceUserID).
+			Limit(1).
+			Find(&row)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected > 0 && row.DeletedAt == nil {
+			updates := map[string]any{
+				"source_canvas_id":      item.SourceCanvasID,
+				"snapshot_payload_json": item.SnapshotPayloadJSON,
+				"node_count":            item.NodeCount,
+				"template_kind":         item.TemplateKind,
+			}
+			if err := tx.Model(&model.DiscoverCanvas{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {
+				return fmt.Errorf("更新 MineAgent 编排蓝图 %s 失败: %w", item.ID, err)
+			}
+			continue
+		}
+		if result.RowsAffected > 0 {
+			if err := deleteWorkflowTemplateArtifacts(tx, []string{row.ID}); err != nil {
+				return err
+			}
+			if err := tx.Unscoped().Delete(&row).Error; err != nil {
+				return err
+			}
+		}
+		publishedAt := stamp
+		pending = append(pending, model.DiscoverCanvas{
+			ID:                      item.ID,
+			SourceCanvasID:          item.SourceCanvasID,
+			SourceUserID:            sourceUserID,
+			Title:                   item.Title,
+			Description:             item.Description,
+			CoverPath:               item.CoverPath,
+			Category:                item.Category,
+			TemplateKind:            item.TemplateKind,
+			TagsJSON:                model.EncodeDiscoverStringSlice(item.Tags),
+			SnapshotPayloadJSON:     item.SnapshotPayloadJSON,
+			SnapshotResourceIDsJSON: "[]",
+			NodeCount:               item.NodeCount,
+			Status:                  model.DiscoverCanvasStatusPublished,
+			SortOrder:               item.SortOrder,
+			CreatedBy:               "yingce-system",
+			PublishedAt:             &publishedAt,
+			CreatedAt:               stamp,
+			UpdatedAt:               stamp,
+		})
+	}
+	for start := 0; start < len(pending); start += 25 {
+		end := min(start+25, len(pending))
+		batch := pending[start:end]
+		if err := tx.Create(&batch).Error; err != nil {
+			return fmt.Errorf("写入 MineAgent 编排蓝图失败: %w", err)
+		}
+	}
+
+	var rows []model.DiscoverCanvas
+	if err := tx.Unscoped().
+		Where("created_by = ? AND source_user_id = ?", "yingce-system", "YT-Proteus-bot").
+		Find(&rows).Error; err != nil {
+		return err
+	}
+	staleIDs := make([]string, 0)
+	for _, row := range rows {
+		if _, ok := wanted[row.ID]; !ok {
+			staleIDs = append(staleIDs, row.ID)
+		}
+	}
+	if len(staleIDs) > 0 {
+		if err := deleteWorkflowTemplateArtifacts(tx, staleIDs); err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Where("id IN ?", staleIDs).Delete(&model.DiscoverCanvas{}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func deleteWorkflowTemplateArtifacts(tx *gorm.DB, ids []string) error {

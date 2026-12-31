@@ -209,6 +209,7 @@ export function DiscoverPreviewModal({ item, open, adminMode = false, onClose, o
                             <LockKeyhole className="size-3" aria-hidden="true" />
                             只读预览
                         </span>
+                        {currentItem?.templateKind === "agent-blueprint" ? <span className="discover-preview-blueprint-pill">编排蓝图 · 不直接执行</span> : null}
                     </div>
                     <div className="discover-preview-actions">
                         {currentItem ? (
@@ -230,7 +231,7 @@ export function DiscoverPreviewModal({ item, open, adminMode = false, onClose, o
                         ) : null}
                         {currentItem && currentItem.status === "published" ? (
                             <Button type="primary" icon={<Sparkles className="size-4" />} loading={cloning} onClick={() => void handleClone()}>
-                                {cloning ? "正在准备画布…" : "一键同款"}
+                                {cloning ? "正在准备画布…" : currentItem.templateKind === "agent-blueprint" ? "复刻编排蓝图" : "一键同款"}
                             </Button>
                         ) : null}
                         <Button type="text" icon={<X className="size-4" />} aria-label="关闭画布预览" onClick={onClose} />
@@ -250,7 +251,13 @@ export function DiscoverPreviewModal({ item, open, adminMode = false, onClose, o
                             <p className="text-sm text-rose-500">{loadError}</p>
                         </div>
                     ) : detail?.project ? (
-                        <ReadOnlyCanvasStage project={detail.project} autoFit allowTempNodes={false} readOnlyMessage="预览画布不可直接编辑，点击右上角「一键同款」可深拷贝到你的账号。" footerHint={<span>可拖拽画布或点击节点查看提示词与脚本内容</span>} />
+                        <ReadOnlyCanvasStage
+                            project={detail.project}
+                            autoFit
+                            allowTempNodes={false}
+                            readOnlyMessage={currentItem?.templateKind === "agent-blueprint" ? "编排蓝图仅供预览，点击右上角「复刻编排蓝图」可复制到你的账号继续编辑。" : "预览画布不可直接编辑，点击右上角「一键同款」可深拷贝到你的账号。"}
+                            footerHint={<span>{currentItem?.templateKind === "agent-blueprint" ? "可拖拽画布或点击节点查看编排说明与关键配置" : "可拖拽画布或点击节点查看提示词与脚本内容"}</span>}
+                        />
                     ) : null}
 
                     {cloning && cloneJob

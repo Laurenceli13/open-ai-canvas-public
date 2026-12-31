@@ -199,6 +199,10 @@
     backdrop-filter: blur(8px);
 }
 
+.discover-card-badge.is-blueprint {
+    background: rgba(14, 116, 144, 0.82);
+}
+
 .discover-card-overlay {
     position: absolute;
     inset-inline: 0;
@@ -319,6 +323,16 @@
     font-size: 11px;
     color: var(--user-ink-soft);
     background: color-mix(in srgb, var(--user-ink) 5%, transparent);
+}
+
+.discover-preview-blueprint-pill {
+    flex: 0 0 auto;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #0e7490;
+    background: color-mix(in srgb, #0e7490 12%, transparent);
 }
 
 .discover-preview-actions {

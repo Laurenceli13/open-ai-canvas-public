@@ -195,3 +195,118 @@ func TestExecutableWorkflowCatalogMigrationReplacesOldRowsAndPreservesCustomDisp
 		t.Fatalf("published templates = %d, want 100", published)
 	}
 }
+
+func TestAgentBlueprintCatalogMigrationSeedsPreservesAndCleansUp(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "agent-blueprints.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := db.AutoMigrate(&model.DiscoverCanvas{}, &model.DiscoverCanvasLike{}, &model.DiscoverCanvasClone{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateWorkflowTemplateCatalog(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateAgentBlueprintCatalog(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateAgentBlueprintCatalog(db); err != nil {
+		t.Fatalf("Agent blueprint migration is not idempotent: %v", err)
+	}
+
+	items, err := loadMineAgentTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 35 {
+		t.Fatalf("Agent blueprint seed items = %d, want 35", len(items))
+	}
+	var blueprintCount, published int64
+	if err := db.Model(&model.DiscoverCanvas{}).Where("template_kind = ?", "agent-blueprint").Count(&blueprintCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.DiscoverCanvas{}).Where("status = ?", model.DiscoverCanvasStatusPublished).Count(&published).Error; err != nil {
+		t.Fatal(err)
+	}
+	if blueprintCount != 35 || published != 135 {
+		t.Fatalf("blueprints=%d published=%d, want 35/135", blueprintCount, published)
+	}
+
+	sampleSeed := items[0]
+	var sample model.DiscoverCanvas
+	if err := db.First(&sample, "id = ?", sampleSeed.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if sample.TemplateKind != "agent-blueprint" || sample.SourceUserID != "YT-Proteus-bot" || sample.NodeCount != sampleSeed.NodeCount || sample.CreatedBy != "yingce-system" {
+		t.Fatalf("unexpected seeded blueprint: %+v", sample)
+	}
+
+	custom := map[string]any{
+		"title":       "管理员自定义编排蓝图",
+		"description": "管理员保留的说明",
+		"cover_path":  "/custom/blueprint.webp",
+		"category":    "自定义编排",
+		"tags_json":   `["自定义"]`,
+		"sort_order":  88,
+	}
+	if err := db.Model(&model.DiscoverCanvas{}).Where("id = ?", sample.ID).Updates(custom).Error; err != nil {
+		t.Fatal(err)
+	}
+	stale := model.DiscoverCanvas{
+		ID:             "wfd-ma-stale",
+		SourceCanvasID: "MineAgent:stale",
+		SourceUserID:   "YT-Proteus-bot",
+		Title:          "旧编排蓝图",
+		CreatedBy:      "yingce-system",
+		TemplateKind:   "agent-blueprint",
+		Status:         model.DiscoverCanvasStatusPublished,
+	}
+	if err := db.Create(&stale).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.DiscoverCanvasLike{ID: "like-agent-stale", DiscoverID: stale.ID, UserID: "u1"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.DiscoverCanvasClone{ID: "clone-agent-stale", DiscoverID: stale.ID, UserID: "u1", Status: model.DiscoverCloneStatusSucceeded}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrateAgentBlueprintCatalog(db); err != nil {
+		t.Fatal(err)
+	}
+	var preserved model.DiscoverCanvas
+	if err := db.First(&preserved, "id = ?", sample.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if preserved.Title != "管理员自定义编排蓝图" || preserved.Description != "管理员保留的说明" || preserved.CoverPath != "/custom/blueprint.webp" || preserved.Category != "自定义编排" || preserved.TagsJSON != `["自定义"]` || preserved.SortOrder != 88 {
+		t.Fatalf("admin display fields were not preserved: %+v", preserved)
+	}
+	if preserved.TemplateKind != "agent-blueprint" || preserved.NodeCount != sampleSeed.NodeCount {
+		t.Fatalf("managed blueprint fields were not refreshed: %+v", preserved)
+	}
+	if err := db.First(&model.DiscoverCanvas{}, "id = ?", stale.ID).Error; err == nil {
+		t.Fatal("stale Agent blueprint was not deleted")
+	}
+	var staleLike, staleClone int64
+	if err := db.Model(&model.DiscoverCanvasLike{}).Where("discover_id = ?", stale.ID).Count(&staleLike).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.DiscoverCanvasClone{}).Where("discover_id = ?", stale.ID).Count(&staleClone).Error; err != nil {
+		t.Fatal(err)
+	}
+	if staleLike != 0 || staleClone != 0 {
+		t.Fatalf("stale Agent blueprint artifacts remain: likes=%d clones=%d", staleLike, staleClone)
+	}
+	var media model.DiscoverCanvas
+	if err := db.First(&media, "id = ?", "wfd-c4bf12b2842bbabc").Error; err != nil {
+		t.Fatal(err)
+	}
+	if media.TemplateKind != "executable" || media.NodeCount != 6 {
+		t.Fatalf("media template changed unexpectedly: %+v", media)
+	}
+}

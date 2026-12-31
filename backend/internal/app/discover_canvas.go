@@ -41,6 +41,7 @@ type DiscoverCanvasItem struct {
 	CoverResourceID   string                     `json:"coverResourceId"`
 	CoverURL          string                     `json:"coverUrl"`
 	Category          string                     `json:"category"`
+	TemplateKind      string                     `json:"templateKind"`
 	Tags              []string                   `json:"tags"`
 	NodeCount         int                        `json:"nodeCount"`
 	AssetCount        int                        `json:"assetCount"`
@@ -175,6 +176,7 @@ func discoverCanvasItem(row model.DiscoverCanvas, liked bool, includeSource bool
 		CoverResourceID: row.CoverResourceID,
 		CoverURL:        coverURL,
 		Category:        row.Category,
+		TemplateKind:    row.TemplateKind,
 		Tags:            model.DecodeDiscoverStringSlice(row.TagsJSON),
 		NodeCount:       row.NodeCount,
 		AssetCount:      row.AssetCount,
@@ -199,6 +201,12 @@ func discoverCanvasItem(row model.DiscoverCanvas, liked bool, includeSource bool
 				author = "aimerfeng"
 			}
 			item.SourceAttribution = fmt.Sprintf("OmniBoard / %s · MIT License · github.com/%s/%s", author, author, repo)
+		} else if strings.HasPrefix(row.SourceCanvasID, "MineAgent:") {
+			author := strings.TrimSpace(row.SourceUserID)
+			if author == "" {
+				author = "YT-Proteus-bot"
+			}
+			item.SourceAttribution = fmt.Sprintf("MineAgent / %s · 原始仓库未附许可证 · github.com/%s/MineAgent-Templates", author, author)
 		}
 	}
 	return item

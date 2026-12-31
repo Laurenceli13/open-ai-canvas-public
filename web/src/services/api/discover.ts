@@ -14,6 +14,7 @@ export type DiscoverCanvasItem = {
     coverResourceId: string;
     coverUrl: string;
     category: string;
+    templateKind?: string;
     tags: string[];
     nodeCount: number;
     assetCount: number;
