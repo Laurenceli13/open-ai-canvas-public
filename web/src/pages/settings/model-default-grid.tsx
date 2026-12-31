@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { ModelIcon } from "@/components/model-picker";
 import { isDirectSystemModel, modelChannelLabel } from "@/lib/model-picker-groups";
 import { configuredModelDisplayName } from "@/lib/model-selection";
-import { isMiMoTemporaryFreeAudioModel } from "@/lib/audio-generation";
 import { currentLocale } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { filterModelsByCapability, modelOptionName, resolveModelChannel, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
@@ -85,18 +84,8 @@ export function ModelDefaultGrid({ config, onChange }: { config: AiConfig; onCha
                                                         <span className="model-default-option-scope">{channel.scope === "system" ? t("account.settings.models.scopeSystem") : t("account.settings.models.scopeCustom")}</span>
                                                         {creditsEnabled && cost ? (
                                                             <span className="model-default-price">
-                                                                {isMiMoTemporaryFreeAudioModel(model) ? (
-                                                                    "限时免费"
-                                                                ) : (
-                                                                    <>
-                                                                        {formatPrice(cost.billingMode === "token" ? cost.outputTokenPriceMicrocredits || 0 : cost.unitPriceMicrocredits)} /
-                                                                        {cost.billingMode === "token"
-                                                                            ? t("account.settings.models.unitToken")
-                                                                            : cost.billingMode === "per_second"
-                                                                              ? t("account.settings.models.unitSecond")
-                                                                              : t("account.settings.models.unitCall")}
-                                                                    </>
-                                                                )}
+                                                                {formatPrice(cost.billingMode === "token" ? cost.outputTokenPriceMicrocredits || 0 : cost.unitPriceMicrocredits)} /
+                                                                {cost.billingMode === "token" ? t("account.settings.models.unitToken") : cost.billingMode === "per_second" ? t("account.settings.models.unitSecond") : t("account.settings.models.unitCall")}
                                                             </span>
                                                         ) : null}
                                                     </span>

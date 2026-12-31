@@ -502,7 +502,7 @@ export function ChannelModelEditor({
                                                     type="info"
                                                     showIcon
                                                     title="小米 MiMo-V2.5 TTS 接入"
-                                                    description="Base URL 使用 https://api.xiaomimimo.com/v1；系统渠道以 api-key 请求头发送 API Key。模型 ID 使用小写 mimo-v2.5-tts（预置音色）、mimo-v2.5-tts-voicedesign（音色设计）或 mimo-v2.5-tts-voiceclone（音色复刻）；支持 MP3、WAV，当前三款模型均限时免费，以小米开放平台公告为准。"
+                                                    description="Base URL 使用 https://api.xiaomimimo.com/v1；API Key 以 api-key 请求头发送。模型 ID 使用小写 mimo-v2.5-tts（预置音色）、mimo-v2.5-tts-voicedesign（音色设计）或 mimo-v2.5-tts-voiceclone（音色复刻）；当前非流式输出仅支持 WAV。"
                                                 />
                                             ) : null}
                                         </div>

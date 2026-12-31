@@ -65,7 +65,7 @@ afterAll(() => {
 });
 
 describe("MiMo audio voice picker modal", () => {
-    test("shows the free label and writes the selected official voice id", async () => {
+    test("shows the voice picker and writes the selected official voice id", async () => {
         let selected = "";
         host = document.createElement("div");
         document.body.append(host);
@@ -79,7 +79,7 @@ describe("MiMo audio voice picker modal", () => {
         );
 
         expect(document.body.textContent).toContain("MiMo 音色挑选");
-        expect(document.body.textContent).toContain("限时免费");
+        expect(document.body.textContent).not.toContain("限时免费");
         expect(document.querySelectorAll("article")).toHaveLength(9);
         expect(document.body.textContent).toContain("冰糖");
         expect(document.body.textContent).toContain("mimo_default");

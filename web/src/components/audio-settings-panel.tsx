@@ -463,7 +463,7 @@ export function AudioSettingsPanel({
                                     onChange={(value) => onConfigChange("audioVoice", value)}
                                 />
                                 <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                                    9 个官方预置音色 · 限时免费 · 试听来自当前音色包
+                                    9 个官方预置音色 · 试听来自当前音色包
                                 </p>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span className="min-w-0 text-xs leading-5" style={{ color: theme.node.muted }}>
@@ -576,14 +576,8 @@ export function AudioSettingsPanel({
                     <div aria-label="音频计费信息" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" style={{ color: theme.node.muted }}>
                         {mimoAudio ? <span>{mimoAudioModelDisplayName(currentModel)}</span> : null}
                         <span>正文 {textStats.characters.toLocaleString("zh-CN")} 字</span>
-                        {mimoAudio ? (
-                            <span title="小米官方当前标注限时免费，未公布截止日期；以官方价格页为准">限时免费</span>
-                        ) : (
-                            <>
-                                {tencentTTS ? <span>{textStats.segments > 1 ? `自动分成 ${textStats.segments} 段合成并合并` : "单次合成"}</span> : null}
-                                {estimatedCredits !== undefined && estimatedCredits !== null ? <span>预计 {formatEstimatedCredits(estimatedCredits)} 积分</span> : null}
-                            </>
-                        )}
+                        {tencentTTS ? <span>{textStats.segments > 1 ? `自动分成 ${textStats.segments} 段合成并合并` : "单次合成"}</span> : null}
+                        {estimatedCredits !== undefined && estimatedCredits !== null ? <span>预计 {formatEstimatedCredits(estimatedCredits)} 积分</span> : null}
                     </div>
                 ) : null}
                 <fieldset>

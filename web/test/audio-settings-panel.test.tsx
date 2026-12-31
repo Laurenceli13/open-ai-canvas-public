@@ -248,11 +248,11 @@ describe("canvas audio settings", () => {
         expect(buildNodeConfig(global, reloaded, "audio", { capability: "audio" }).audioMuseMusic).toBe("");
     });
 
-    test("renders MiMo preset voices, WAV output and limited-time-free status without numeric speed controls", () => {
+    test("renders MiMo preset voices and WAV output without numeric speed controls or activity copy", () => {
         const html = renderToStaticMarkup(<AudioSettingsPanel config={systemConfig("mimo-audio", "mimo-v2.5-tts")} prompt="(温柔)[轻笑]你好，欢迎来到影策。" theme={theme} onConfigChange={() => {}} onOpenMiMoVoicePicker={() => {}} />);
         expect(html).toContain('aria-label="MiMo 预置音色"');
         expect(html).toContain("9 个官方预置音色");
-        expect(html).toContain("限时免费");
+        expect(html).not.toContain("限时免费");
         expect(html).toContain("MiMo 音色挑选");
         expect(html).toContain("试听");
         expect(html).toContain('aria-label="音频格式"');

@@ -251,10 +251,6 @@ export function isMiMoVoiceCloneConfig(config: AiConfig) {
     return isMiMoAudioConfig(config) && normalizeMiMoModel(resolveModelRequestConfig(config, config.model || config.audioModel).model) === "mimo-v2.5-tts-voiceclone";
 }
 
-export function isMiMoTemporaryFreeAudioModel(model: string) {
-    return ["mimo-v2.5-tts", "mimo-v2.5-tts-voicedesign", "mimo-v2.5-tts-voiceclone"].includes(normalizeMiMoModel(model));
-}
-
 export function mimoAudioModelDisplayName(model: string) {
     switch (normalizeMiMoModel(model)) {
         case "mimo-v2.5-tts":

@@ -93,7 +93,7 @@ export function CanvasAudioSettingsPopover({ config, prompt, estimatedCredits, r
     const selected = view?.profiles.find((row) => "profile:" + row.id === value);
     const system = view?.system || {};
     const label = selected?.name || system[value];
-    const parts = [label ? "音色：" + label : source.label, audioFormatLabelForConfig(config, config.audioFormat), ...(referenceVoice || mimoAudio ? [] : [audioSpeedLabel(config.audioSpeed)]), ...(mimoAudio ? ["限时免费"] : [])];
+    const parts = [label ? "音色：" + label : source.label, audioFormatLabelForConfig(config, config.audioFormat), ...(referenceVoice || mimoAudio ? [] : [audioSpeedLabel(config.audioSpeed)])];
     const select = (key: string) => onConfigChange("audioVoice", key);
     let picker;
     if (selection && library.isPending) picker = <span className="text-xs">正在读取音色…</span>;

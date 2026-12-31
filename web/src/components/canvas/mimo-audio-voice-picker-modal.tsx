@@ -100,9 +100,6 @@ export function MiMoAudioVoicePickerModal({ open, value = "", theme, onClose, on
                             setQuery(event.target.value);
                         }}
                     />
-                    <span className="rounded border px-2 py-0.5 text-xs" style={chipStyle}>
-                        限时免费
-                    </span>
                     <span className="text-xs" style={{ color: theme.node.muted }}>
                         {filtered ? `筛选到 ${filteredVoices.length} 个` : `${MIMO_AUDIO_VOICES.length} 个官方预置音色`}
                     </span>

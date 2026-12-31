@@ -20,7 +20,6 @@ import {
     isMiMoPresetAudioConfig,
     isMiMoVoiceCloneConfig,
     isMiMoVoiceDesignConfig,
-    isMiMoTemporaryFreeAudioModel,
     isMuse2APIAudioConfig,
     isTencentTTSConfig,
     normalizeAudioFormatForConfig,
@@ -264,14 +263,10 @@ describe("MiMo-V2.5 TTS audio protocol handling", () => {
         expect(canvasAudioSource({ ...clone, audioMode: "tts" }, []).label).toBe("音色复刻待连接参考音频");
     });
 
-    test("shows the official model names and limited-time-free status", () => {
+    test("shows the official model names and voice labels", () => {
         expect(mimoAudioModelDisplayName("mimo-v2.5-tts")).toBe("MiMo-V2.5-TTS");
         expect(mimoAudioModelDisplayName("channel::mimo-v2.5-tts-voicedesign")).toBe("MiMo-V2.5-TTS · 音色设计");
         expect(mimoAudioModelDisplayName("mimo-v2.5-tts-voiceclone")).toBe("MiMo-V2.5-TTS · 音色复刻");
-        expect(isMiMoTemporaryFreeAudioModel("mimo-v2.5-tts")).toBe(true);
-        expect(isMiMoTemporaryFreeAudioModel("mimo-v2.5-tts-voicedesign")).toBe(true);
-        expect(isMiMoTemporaryFreeAudioModel("mimo-v2.5-tts-voiceclone")).toBe(true);
-        expect(isMiMoTemporaryFreeAudioModel("other-tts")).toBe(false);
         expect(mimoAudioVoiceLabel("冰糖")).toBe("冰糖 · 中文 · 女声");
     });
 
