@@ -138,6 +138,7 @@ func attachProtocolUsage(output map[string]interface{}, mode string, result *pro
 // 空响应或下载失败必须向上失败，不能生成伪素材；application/octet-stream 仅表示传输层未知类型，
 // 不会把未知内容伪装成具体图片、视频或音频 MIME。
 func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInput, adapter protocol.Adapter, request protocol.GenerationRequest, taskID string, result *protocol.Result, pollPolicy videoPollPolicy) (map[string]interface{}, error) {
+	limitDeclarativeProtocolImageResults(adapter, request, result)
 	if protocolResultHasOutput(input.Mode, result) {
 		if err := recordProtocolImageUsage(ctx, input, request, result); err != nil {
 			return nil, err
@@ -180,6 +181,7 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 		if !protocolResultHasOutput(input.Mode, state.Result) {
 			return nil, errProtocolResultNotReady
 		}
+		limitDeclarativeProtocolImageResults(adapter, request, state.Result)
 		manifestURL, parseErr := protocolRequestURL(input.Config.BaseURL, spec)
 		if parseErr != nil {
 			return nil, parseErr
@@ -227,6 +229,25 @@ func finishProtocolAdapterResult(ctx context.Context, input canvasGenerationInpu
 		return nil, err
 	}
 	return finishProtocolResult(ctx, input.Config, input.Mode, taskID, downloaded, pollPolicy)
+}
+
+// ChatGPT2API 的 Sunburst 等模型会在 n=1 时偶尔返回两张候选图。
+// 用户看到的是按任务拆分的单张结果，因此落库前按本次请求数量截断；
+// 其他协议可能以一次请求返回多张网格或图层，不能套用这条限制。
+func limitDeclarativeProtocolImageResults(adapter protocol.Adapter, request protocol.GenerationRequest, result *protocol.Result) {
+	if result == nil || request.Capability != protocol.CapabilityImage || adapter.Metadata().ID != "chatgpt2api-image" {
+		return
+	}
+	if request.Operation == ImageOperationLayeredGeneration || request.Operation == ImageOperationDecomposition {
+		return
+	}
+	requested := request.ImageCount
+	if requested <= 0 {
+		requested = 1
+	}
+	if len(result.Images) > requested {
+		result.Images = result.Images[:requested]
+	}
 }
 
 // errProtocolResultNotReady 表示上游已报告完成，但独立结果接口返回的清单里还没有媒体。
