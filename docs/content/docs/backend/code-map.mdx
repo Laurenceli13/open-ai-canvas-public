@@ -175,6 +175,12 @@ description: 从产品功能快速定位主要代码入口
 - Muse2API 音频合同与发行包：`plugin-packages/muse2api-audio/manifest.json`、`plugin-packages/muse2api-audio/docs/interface.md`、`plugin-packages/muse2api-audio.yingce-plugin`；声明式异步/同步 Provider 为 `muse2api-audio`、`muse2api-audio-speech`。
 - 音频请求与安全回归：`backend/internal/protocol/muse2api_audio_test.go`、`backend/internal/app/provider_protocol_request_test.go`、`backend/internal/app/system_proxy_muse_audio_test.go`、`backend/internal/handler/security_test.go`；GET 路径仅允许插件明确声明的 poll/result 模板。
 
+## MiniMax2API 异步视频
+
+- 协议合同与发行包：`plugin-packages/minimax2api-video/manifest.json`、`plugin-packages/minimax2api-video/docs/interface.md`、`plugin-packages/minimax2api-video.yingce-plugin`；Provider ID 为 `minimax2api-video`，只向个人渠道开放。
+- 请求映射与异步状态回归：`backend/internal/protocol/minimax2api_video_test.go`；模型能力预设位于 `backend/internal/app/video_model_presets.json`。
+- 前端个人渠道直连与结果下载：`web/src/services/api/video-provider-minimax2api.ts`、`web/src/services/api/video.ts`、`web/src/services/api/video-contracts.ts`；回归位于 `web/test/video-provider-minimax2api.test.ts` 与 `web/test/video-generation-options.test.ts`。
+
 ## 小米 MiMo-V2.5 TTS
 
 - 协议清单与发行包：`plugin-packages/mimo-audio/manifest.json`、`plugin-packages/mimo-audio/docs/interface.md`、`plugin-packages/mimo-audio.yingce-plugin`；声明式 Provider 为 `mimo-audio`，使用 `api-key` 请求头调用 `/chat/completions`。

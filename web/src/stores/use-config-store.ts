@@ -298,6 +298,7 @@ function isVideoModelName(model: string) {
         value.includes("ltx-video") ||
         value.includes("ltxvideo") ||
         value.includes("minimax-video") ||
+        value.includes("minimax-h3") ||
         value.includes("abab-video")
     );
 }
@@ -673,6 +674,7 @@ export function defaultBaseUrlForChannelInterface(interfaceType?: ChannelInterfa
     if (interfaceType === "volcengine-ark-image" || interfaceType === "volcengine-ark-video" || interfaceType === "volcengine-ark-seedance-25") return "https://ark.cn-beijing.volces.com/api/v3";
     if (interfaceType === "volcengine-jimeng-image" || interfaceType === "volcengine-jimeng-video") return "https://visual.volcengineapi.com";
     if (interfaceType === "minimax-video") return "https://api.minimaxi.com";
+    if (interfaceType === "minimax2api-video") return "https://mini.linkfoai.com";
     if (interfaceType === "minimax-speech") return "https://api.minimax.cn";
     if (interfaceType === "muse2api-audio" || interfaceType === "muse2api-audio-speech") return "https://muse.aisubroyal.ccwu.cc";
     if (interfaceType === "tencent-tts") return "https://tts.tencentcloudapi.com";

@@ -53,6 +53,27 @@ describe("video generation resolution options", () => {
         }
     });
 
+    test("MiniMax2API 视频按三个模型分别限制时长、分辨率和参考图", () => {
+        const h3Max = defaultModelCapabilityConfig("minimax2api-video", "minimax-h3-max").video!;
+        expect(h3Max.duration).toEqual({ selection: "range", min: 5, max: 15, step: 1, default: 6 });
+        expect(h3Max.resolutions).toEqual(["480P", "768P", "1080P"]);
+        expect(h3Max.references.maxImages).toBe(2);
+        expect(h3Max.operations).toEqual(["text_to_video", "image_to_video"]);
+
+        const h3 = defaultModelCapabilityConfig("minimax2api-video", "minimax-h3").video!;
+        expect(h3.duration).toEqual({ selection: "range", min: 4, max: 30, step: 1, default: 6 });
+        expect(h3.resolutions).toEqual(["768P", "2K"]);
+        expect(h3.references.maxImages).toBe(9);
+        expect(h3.operations).toEqual(["text_to_video", "image_to_video", "reference_to_video"]);
+
+        const hailuo = defaultModelCapabilityConfig("minimax2api-video", "minimax-hailuo-2-3").video!;
+        expect(hailuo.duration).toEqual({ selection: "range", min: 6, max: 10, step: 1, default: 6 });
+        expect(hailuo.ratios).toEqual([]);
+        expect(hailuo.resolutions).toEqual(["768P", "1080P"]);
+        expect(hailuo.references.maxImages).toBe(1);
+        expect(hailuo.operations).toEqual(["text_to_video", "image_to_video"]);
+    });
+
     test("Flow2API 从模型名固定时长、画幅和分辨率，不再展示自由参数", () => {
         const video = defaultModelCapabilityConfig("flow2api-video", "veo-3.1-fast-6s-portrait").video!;
         expect(video.duration).toEqual({ selection: "enum", values: [6], default: 6 });

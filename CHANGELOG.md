@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### MiniMax2API 个人渠道接入
+
+- 新增 `minimax2api-video` 声明式协议，支持 `minimax-h3-max`、`minimax-h3` 和 `minimax-hailuo-2-3` 的异步创建、轮询、首尾帧、参考图与视频下载。
+- 个人渠道视频 Provider 补齐直连请求、结果中转下载、字符串错误解析和模型能力预设。
+
 ## v1.9.60 - 2027-01-02
 
 ### 音频分离与音色克隆连线修复

@@ -24,6 +24,21 @@ export type MiniMaxVideoCreateResponse = {
     data?: { task_id?: string; id?: string };
 };
 
+export type MiniMax2APIVideoResponse = {
+    id?: string;
+    task_id?: string;
+    taskId?: string;
+    request_id?: string;
+    status?: string;
+    url?: string | null;
+    data?: Array<{ url?: string }> | null;
+    error?: string | { code?: string | number; message?: string };
+    detail?: string;
+    message?: string;
+    video_url?: string;
+    result_url?: string;
+};
+
 export type ApiVideoResponse = VideoResponse | { code?: number; data?: VideoResponse | null; msg?: string };
 export type ResolvedAiConfig = ReturnType<typeof resolveModelRequestConfig>;
 
@@ -46,5 +61,5 @@ export type RequestOptions = {
 };
 
 export type VideoGenerationResult = { blob?: Blob; url?: string; mimeType?: string };
-export type VideoGenerationTask = { id: string; provider: "openai" | "agnes" | "seedance" | "video-generations" | "gemini-veo" | "novita" | "minimax"; model: string };
+export type VideoGenerationTask = { id: string; provider: "openai" | "agnes" | "seedance" | "video-generations" | "gemini-veo" | "novita" | "minimax" | "minimax2api"; model: string };
 export type VideoGenerationTaskState = { status: "pending" } | { status: "completed"; result: VideoGenerationResult } | { status: "failed"; error: string };

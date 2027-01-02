@@ -243,6 +243,8 @@ export function ChannelModelSettings({ channel, onChange }: { channel: ModelChan
 
 function inferCapabilityFromModel(model: string): ModelCapabilityChoice {
     const lower = model.toLowerCase();
+    if (lower.includes("minimax-image")) return "image";
+    if (lower.includes("minimax-h3") || lower.includes("minimax-hailuo") || lower.includes("minimax-video")) return "video";
     if (
         lower.includes("seedream") ||
         lower.includes("image") ||
@@ -263,7 +265,6 @@ function inferCapabilityFromModel(model: string): ModelCapabilityChoice {
         lower.includes("veo") ||
         lower.includes("kling") ||
         lower.includes("seedance") ||
-        lower.includes("minimax") ||
         lower.includes("hailuo") ||
         lower.includes("pika") ||
         lower.includes("runway") ||

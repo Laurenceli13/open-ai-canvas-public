@@ -12,6 +12,7 @@ import type { VideoProviderDeps } from "./video-provider-deps";
 import { createAgnesVideoTask, isAgnesConfig, pollAgnesVideoTask } from "./video-provider-agnes";
 import { createGeminiVeoTask, pollGeminiVeoTask } from "./video-provider-gemini";
 import { createMiniMaxVideoTask, pollMiniMaxVideoTask } from "./video-provider-minimax";
+import { createMiniMax2APIVideoTask, pollMiniMax2APIVideoTask } from "./video-provider-minimax2api";
 import { createVideoGenerationsTask, pollVideoGenerationsTask } from "./video-provider-newapi";
 import { createNovitaVideoTask, pollNovitaVideoTask } from "./video-provider-novita";
 import { createOpenAIVideoTask, pollOpenAIVideoTask } from "./video-provider-openai";
@@ -46,6 +47,7 @@ export async function createVideoGenerationTask(config: AiConfig, prompt: string
     if (requestConfig.interfaceType === "gemini-veo") return createGeminiVeoTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
     if (requestConfig.interfaceType === "novita-video") return createNovitaVideoTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
     if (requestConfig.interfaceType === "minimax-video") return createMiniMaxVideoTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
+    if (requestConfig.interfaceType === "minimax2api-video") return createMiniMax2APIVideoTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
     if (isAgnesConfig(requestConfig)) return createAgnesVideoTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
     if (requestConfig.interfaceType !== "newapi" && isSeedanceConfig(requestConfig)) return createSeedanceTask(deps, requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
     if (videoReferences.length || audioReferences.length) throw new Error("当前视频接口不支持参考视频或参考音频，请切换到 Seedance 2.0 / 火山 Agent Plan 模型，或移除参考素材");
@@ -60,6 +62,7 @@ export async function pollVideoGenerationTask(config: AiConfig, task: VideoGener
     if (task.provider === "gemini-veo") return pollGeminiVeoTask(deps, requestConfig, task, options);
     if (task.provider === "novita") return pollNovitaVideoTask(deps, requestConfig, task, options);
     if (task.provider === "minimax") return pollMiniMaxVideoTask(deps, requestConfig, task, options);
+    if (task.provider === "minimax2api") return pollMiniMax2APIVideoTask(deps, task, options);
     if (task.provider === "agnes") return pollAgnesVideoTask(deps, requestConfig, task, options);
     if (task.provider === "seedance") return pollSeedanceTask(deps, requestConfig, task, options);
     return pollOpenAIVideoTask(deps, task, options);

@@ -1,0 +1,752 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "minimax2api-video",
+  "name": "MiniMax2API Async Video",
+  "version": "1.0.0",
+  "author": "影策",
+  "description": "适配 MiniMax2API 的异步视频生成、首尾帧和参考图接口。",
+  "documentation": "# MiniMax2API 视频\n\nMiniMax2API 的异步视频协议插件，覆盖 `minimax-h3-max`、`minimax-h3` 和 `minimax-hailuo-2-3` 的任务创建、状态轮询和结果下载。插件只向个人渠道开放，适合把本人部署的 MiniMax2API 接入画布。\n\n完整请求、响应与能力边界见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# MiniMax2API 异步视频接口\n\n## 协议身份\n\n- 插件 ID：`minimax2api-video`。\n- Provider ID：`minimax2api-video`。\n- 能力：`video`。\n- 可见范围：仅 `user.custom-channel` 个人渠道。\n- 默认 Base URL：`https://mini.linkfoai.com`。\n- 鉴权：`Authorization: Bearer <API Key>`。\n- 创建：`POST /v1/videos/generations`，JSON。\n- 查询：`GET /v1/videos/{task_id}`，JSON。\n- 下载：`GET /v1/videos/{task_id}/content`，二进制视频。\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | MiniMax2API API Key。 |\n\n## 参数映射\n\n| 影策参数 | 必填 | 上游字段 | 说明 |\n| --- | --- | --- | --- |\n| `model` | 是 | `model` | `minimax-h3-max`、`minimax-h3` 或 `minimax-hailuo-2-3`。 |\n| `prompt` | 是 | `prompt` | 视频提示词。 |\n| `duration` | 否 | `duration` | 时长秒数，由模型输出限制约束。 |\n| `aspectRatio` | 否 | `ratio` | 画幅比例；`minimax-hailuo-2-3` 会省略该字段。 |\n| `resolution` | 否 | `resolution` | 分辨率档位，使用 `480P`、`768P`、`1080P` 或 `2K`。 |\n| `images` | 否 | `input_image` / `last_frame_image` / `reference_images` | 根据角色映射为首帧、尾帧或参考图集合。 |\n| `providerOptions.minimax2api-video.accountId` | 否 | `account_id` | 可选，指定 MiniMax2API 内部账号；不填则由上游选择空闲账号。 |\n| `providerOptions.minimax2api-video.referenceType` | 否 | `reference_type` | 可选，覆盖图片角色类型。 |\n\n## 模型能力\n\n| 模型 | 时长 | 分辨率 | 输入能力 |\n| --- | --- | --- | --- |\n| `minimax-h3-max` | 5–15 秒 | `480P`、`768P`、`1080P` | 文生视频、首帧或首尾帧；不支持 `reference_images` 集合。 |\n| `minimax-h3` | 4–30 秒 | `768P`、`2K` | 文生视频、首帧或首尾帧、最多 9 张参考图；参考图与首尾帧不能混用。 |\n| `minimax-hailuo-2-3` | 6–10 秒 | `768P`、`1080P` | 文生视频、最多 1 张首帧；不接受 `ratio` 和尾帧。 |\n\n参考图必须是可以由 MiniMax2API 服务端直接访问的 HTTP(S) 地址。插件不会上传本地文件或 data URL。MiniMax2API 没有参考视频、参考音频、音频开关、水印开关或任务取消接口，本协议不暴露这些参数。\n\n## 请求示例\n\n```json\n{\n  \"model\": \"minimax-h3\",\n  \"prompt\": \"一只橘猫在窗台上缓慢伸懒腰，电影感，镜头稳定\",\n  \"duration\": 6,\n  \"ratio\": \"16:9\",\n  \"resolution\": \"768P\",\n  \"reference_images\": [\n    \"https://cdn.example.com/cat.png\"\n  ]\n}\n```\n\n首尾帧请求示例：\n\n```json\n{\n  \"model\": \"minimax-h3-max\",\n  \"prompt\": \"镜头从首帧平滑过渡到尾帧\",\n  \"duration\": 6,\n  \"ratio\": \"16:9\",\n  \"resolution\": \"1080P\",\n  \"input_image\": \"https://cdn.example.com/first.png\",\n  \"last_frame_image\": \"https://cdn.example.com/last.png\",\n  \"reference_type\": \"first_frame\"\n}\n```\n\n## 响应映射\n\n创建和查询接口都返回同一个任务对象。插件读取 `id`、`status`、`url`、`data[0].url`、`error` 和 `detail`，把 `queued`、`processing` 映射为进行中，把 `completed` 映射为成功，把 `failed` 映射为失败。成功结果优先从 `GET /v1/videos/{id}/content` 下载；若下载接口不可用，再回退到任务响应里的公网 `url`。结果地址标记为临时地址，由宿主立即转存到画布资源库。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、查询、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"minimax2api-video\",\n  \"name\": \"MiniMax2API Async Video\",\n  \"version\": \"1.0.0\",\n  \"author\": \"影策\",\n  \"description\": \"适配 MiniMax2API 的异步视频生成、首尾帧和参考图接口。\",\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"minimax2api-video\",\n        \"label\": \"MiniMax2API 视频\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"user.custom-channel\"\n        ],\n        \"baseUrl\": \"https://mini.linkfoai.com\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"videoReferences\": {\n          \"layout\": \"reference-only-images\",\n          \"token\": \"参考图{n}\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"MiniMax2API 视频模型 ID：minimax-h3-max、minimax-h3 或 minimax-hailuo-2-3。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"视频提示词。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"duration\",\n            \"description\": \"输出时长（秒），按模型预设限制为对应范围。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"ratio\",\n            \"description\": \"画幅比例；minimax-hailuo-2-3 不接受 ratio 字段。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"resolution\",\n            \"description\": \"输出分辨率档位，按模型能力预设选择。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"input_image/last_frame_image/reference_images\",\n            \"description\": \"图片输入，按角色映射为首帧、尾帧或参考图集合。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"account_id/reference_type\",\n            \"description\": \"可选扩展：accountId 指定 MiniMax2API 内部账号，referenceType 覆盖图片角色类型。\"\n          }\n        ],\n        \"videoModes\": {\n          \"minimax-h3-max\": {\n            \"text_to_video\": {\n              \"maxImages\": 0,\n              \"inputRoles\": [],\n              \"ratios\": [\n                \"adaptive\",\n                \"21:9\",\n                \"16:9\",\n                \"4:3\",\n                \"1:1\",\n                \"3:4\",\n                \"9:16\"\n              ]\n            },\n            \"image_to_video\": {\n              \"maxImages\": 2,\n              \"inputRoles\": [\n                \"first_frame\",\n                \"last_frame\"\n              ],\n              \"ratios\": [\n                \"adaptive\",\n                \"21:9\",\n                \"16:9\",\n                \"4:3\",\n                \"1:1\",\n                \"3:4\",\n                \"9:16\"\n              ]\n            }\n          },\n          \"minimax-h3\": {\n            \"text_to_video\": {\n              \"maxImages\": 0,\n              \"inputRoles\": [],\n              \"ratios\": [\n                \"adaptive\",\n                \"21:9\",\n                \"16:9\",\n                \"4:3\",\n                \"1:1\",\n                \"3:4\",\n                \"9:16\"\n              ]\n            },\n            \"image_to_video\": {\n              \"maxImages\": 2,\n              \"inputRoles\": [\n                \"first_frame\",\n                \"last_frame\"\n              ],\n              \"ratios\": [\n                \"adaptive\",\n                \"21:9\",\n                \"16:9\",\n                \"4:3\",\n                \"1:1\",\n                \"3:4\",\n                \"9:16\"\n              ]\n            },\n            \"reference_to_video\": {\n              \"maxImages\": 9,\n              \"inputRoles\": [\n                \"reference_image\"\n              ],\n              \"ratios\": [\n                \"adaptive\",\n                \"21:9\",\n                \"16:9\",\n                \"4:3\",\n                \"1:1\",\n                \"3:4\",\n                \"9:16\"\n              ]\n            }\n          },\n          \"minimax-hailuo-2-3\": {\n            \"text_to_video\": {\n              \"maxImages\": 0,\n              \"inputRoles\": [],\n              \"ratios\": []\n            },\n            \"image_to_video\": {\n              \"maxImages\": 1,\n              \"inputRoles\": [\n                \"first_frame\"\n              ],\n              \"ratios\": []\n            }\n          }\n        },\n        \"videoOutputs\": {\n          \"minimax-h3-max\": {\n            \"resolutions\": [\n              \"480P\",\n              \"768P\",\n              \"1080P\"\n            ],\n            \"minSeconds\": 5,\n            \"maxSeconds\": 15,\n            \"generateAudio\": false\n          },\n          \"minimax-h3\": {\n            \"resolutions\": [\n              \"768P\",\n              \"2K\"\n            ],\n            \"minSeconds\": 4,\n            \"maxSeconds\": 30,\n            \"generateAudio\": false\n          },\n          \"minimax-hailuo-2-3\": {\n            \"resolutions\": [\n              \"768P\",\n              \"1080P\"\n            ],\n            \"minSeconds\": 6,\n            \"maxSeconds\": 10,\n            \"generateAudio\": false\n          }\n        },\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$and\": [\n                {\n                  \"$eq\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"request.videos\"\n                      }\n                    },\n                    0\n                  ]\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"request.audios\"\n                      }\n                    },\n                    0\n                  ]\n                }\n              ]\n            },\n            \"message\": \"MiniMax2API 视频接口不支持参考视频或参考音频\"\n          },\n          {\n            \"assert\": {\n              \"$not\": {\n                \"$and\": [\n                  {\n                    \"$gt\": [\n                      {\n                        \"$add\": [\n                          {\n                            \"$len\": {\n                              \"$ref\": \"bindings.firstFrames\"\n                            }\n                          },\n                          {\n                            \"$len\": {\n                              \"$ref\": \"bindings.lastFrames\"\n                            }\n                          }\n                        ]\n                      },\n                      0\n                    ]\n                  },\n                  {\n                    \"$gt\": [\n                      {\n                        \"$len\": {\n                          \"$ref\": \"bindings.referenceImages\"\n                        }\n                      },\n                      0\n                    ]\n                  }\n                ]\n              }\n            },\n            \"message\": \"MiniMax2API 参考图集合不能与首帧或尾帧混用\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$eq\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"bindings.lastFrames\"\n                      }\n                    },\n                    0\n                  ]\n                },\n                {\n                  \"$gt\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"bindings.firstFrames\"\n                      }\n                    },\n                    0\n                  ]\n                }\n              ]\n            },\n            \"message\": \"MiniMax2API 使用尾帧时必须同时提供首帧\"\n          },\n          {\n            \"assert\": {\n              \"$lte\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"bindings.firstFrames\"\n                  }\n                },\n                1\n              ]\n            },\n            \"message\": \"MiniMax2API 最多支持 1 张首帧图片\"\n          },\n          {\n            \"assert\": {\n              \"$lte\": [\n                {\n                  \"$len\": {\n                    \"$ref\": \"bindings.lastFrames\"\n                  }\n                },\n                1\n              ]\n            },\n            \"message\": \"MiniMax2API 最多支持 1 张尾帧图片\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$ne\": [\n                    {\n                      \"$lower\": {\n                        \"$ref\": \"request.model\"\n                      }\n                    },\n                    \"minimax-h3-max\"\n                  ]\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"bindings.referenceImages\"\n                      }\n                    },\n                    0\n                  ]\n                }\n              ]\n            },\n            \"message\": \"minimax-h3-max 不支持 reference_images 参考图集合\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$ne\": [\n                    {\n                      \"$lower\": {\n                        \"$ref\": \"request.model\"\n                      }\n                    },\n                    \"minimax-hailuo-2-3\"\n                  ]\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$len\": {\n                        \"$ref\": \"bindings.lastFrames\"\n                      }\n                    },\n                    0\n                  ]\n                }\n              ]\n            },\n            \"message\": \"minimax-hailuo-2-3 不支持尾帧图片\"\n          }\n        ],\n        \"requestBindings\": [\n          {\n            \"name\": \"firstFrames\",\n            \"value\": {\n              \"$filter\": {\n                \"from\": {\n                  \"$sortByOrder\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                \"as\": \"media\",\n                \"where\": {\n                  \"$in\": [\n                    {\n                      \"$ref\": \"media.role\"\n                    },\n                    [\n                      \"first_frame\",\n                      \"\"\n                    ]\n                  ]\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"lastFrames\",\n            \"value\": {\n              \"$filter\": {\n                \"from\": {\n                  \"$sortByOrder\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                \"as\": \"media\",\n                \"where\": {\n                  \"$eq\": [\n                    {\n                      \"$ref\": \"media.role\"\n                    },\n                    \"last_frame\"\n                  ]\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"referenceImages\",\n            \"value\": {\n              \"$filter\": {\n                \"from\": {\n                  \"$sortByOrder\": {\n                    \"$ref\": \"request.images\"\n                  }\n                },\n                \"as\": \"media\",\n                \"where\": {\n                  \"$in\": [\n                    {\n                      \"$ref\": \"media.role\"\n                    },\n                    [\n                      \"reference_image\",\n                      \"subject_reference\",\n                      \"style_reference\"\n                    ]\n                  ]\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"operation\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.operation\"\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$gt\": [\n                        {\n                          \"$len\": {\n                            \"$ref\": \"bindings.referenceImages\"\n                          }\n                        },\n                        0\n                      ]\n                    },\n                    \"then\": \"reference_to_video\",\n                    \"else\": {\n                      \"$if\": {\n                        \"condition\": {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$ref\": \"request.images\"\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        \"then\": \"image_to_video\",\n                        \"else\": \"text_to_video\"\n                      }\n                    }\n                  }\n                }\n              ]\n            }\n          },\n          {\n            \"name\": \"inputImageUrl\",\n            \"value\": {\n              \"$first\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"bindings.firstFrames\"\n                  },\n                  \"as\": \"media\",\n                  \"in\": {\n                    \"$ref\": \"media.value\"\n                  }\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"lastFrameUrl\",\n            \"value\": {\n              \"$first\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"bindings.lastFrames\"\n                  },\n                  \"as\": \"media\",\n                  \"in\": {\n                    \"$ref\": \"media.value\"\n                  }\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"referenceImageUrls\",\n            \"value\": {\n              \"$map\": {\n                \"from\": {\n                  \"$ref\": \"bindings.referenceImages\"\n                },\n                \"as\": \"media\",\n                \"in\": {\n                  \"$ref\": \"media.value\"\n                }\n              }\n            }\n          },\n          {\n            \"name\": \"referenceType\",\n            \"value\": {\n              \"$coalesce\": [\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$gt\": [\n                        {\n                          \"$len\": {\n                            \"$ref\": \"bindings.firstFrames\"\n                          }\n                        },\n                        0\n                      ]\n                    },\n                    \"then\": \"first_frame\",\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$ref\": \"request.providerOptions.minimax2api-video.referenceType\"\n                }\n              ]\n            }\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/videos/generations\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"prompt\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"duration\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"request.duration\"\n              }\n            },\n            \"ratio\": {\n              \"$omitEmpty\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$ne\": [\n                      {\n                        \"$lower\": {\n                          \"$ref\": \"request.model\"\n                        }\n                      },\n                      \"minimax-hailuo-2-3\"\n                    ]\n                  },\n                  \"then\": {\n                    \"$ref\": \"request.aspectRatio\"\n                  },\n                  \"else\": null\n                }\n              }\n            },\n            \"resolution\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"request.resolution\"\n              }\n            },\n            \"input_image\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"bindings.inputImageUrl\"\n              }\n            },\n            \"last_frame_image\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"bindings.lastFrameUrl\"\n              }\n            },\n            \"reference_images\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"bindings.referenceImageUrls\"\n              }\n            },\n            \"reference_type\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"bindings.referenceType\"\n              }\n            },\n            \"account_id\": {\n              \"$omitEmpty\": {\n                \"$coalesce\": [\n                  {\n                    \"$ref\": \"request.providerOptions.minimax2api-video.accountId\"\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.minimax2api-video.account_id\"\n                  }\n                ]\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/videos/{{taskId}}\",\n          \"intervalSeconds\": 5\n        },\n        \"result\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/videos/{{taskId}}/content\",\n          \"headers\": {\n            \"Accept\": \"video/mp4\"\n          }\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.id\"\n              },\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"response.taskId\"\n              },\n              {\n                \"$ref\": \"response.request_id\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.status\"\n              },\n              {\n                \"$ref\": \"response.state\"\n              },\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.error\"\n              },\n              {\n                \"$ref\": \"response.detail\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              },\n              \"MiniMax2API 视频任务失败\"\n            ]\n          },\n          \"videos\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.url\"\n              },\n              {\n                \"$ref\": \"response.data.0.url\"\n              },\n              {\n                \"$ref\": \"response.video_url\"\n              },\n              {\n                \"$ref\": \"response.result_url\"\n              },\n              {\n                \"$ref\": \"response.output.url\"\n              }\n            ]\n          },\n          \"errorPaths\": [\n            \"error.code\",\n            \"error\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"error\",\n            \"detail\",\n            \"message\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  }\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "minimax2api-video",
+        "label": "MiniMax2API 视频",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "user.custom-channel"
+        ],
+        "baseUrl": "https://mini.linkfoai.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "videoReferences": {
+          "layout": "reference-only-images",
+          "token": "参考图{n}"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "MiniMax2API 视频模型 ID：minimax-h3-max、minimax-h3 或 minimax-hailuo-2-3。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "视频提示词。"
+          },
+          {
+            "name": "duration",
+            "type": "integer",
+            "required": false,
+            "mapping": "duration",
+            "description": "输出时长（秒），按模型预设限制为对应范围。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "required": false,
+            "mapping": "ratio",
+            "description": "画幅比例；minimax-hailuo-2-3 不接受 ratio 字段。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "mapping": "resolution",
+            "description": "输出分辨率档位，按模型能力预设选择。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "input_image/last_frame_image/reference_images",
+            "description": "图片输入，按角色映射为首帧、尾帧或参考图集合。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "account_id/reference_type",
+            "description": "可选扩展：accountId 指定 MiniMax2API 内部账号，referenceType 覆盖图片角色类型。"
+          }
+        ],
+        "videoModes": {
+          "minimax-h3-max": {
+            "text_to_video": {
+              "maxImages": 0,
+              "inputRoles": [],
+              "ratios": [
+                "adaptive",
+                "21:9",
+                "16:9",
+                "4:3",
+                "1:1",
+                "3:4",
+                "9:16"
+              ]
+            },
+            "image_to_video": {
+              "maxImages": 2,
+              "inputRoles": [
+                "first_frame",
+                "last_frame"
+              ],
+              "ratios": [
+                "adaptive",
+                "21:9",
+                "16:9",
+                "4:3",
+                "1:1",
+                "3:4",
+                "9:16"
+              ]
+            }
+          },
+          "minimax-h3": {
+            "text_to_video": {
+              "maxImages": 0,
+              "inputRoles": [],
+              "ratios": [
+                "adaptive",
+                "21:9",
+                "16:9",
+                "4:3",
+                "1:1",
+                "3:4",
+                "9:16"
+              ]
+            },
+            "image_to_video": {
+              "maxImages": 2,
+              "inputRoles": [
+                "first_frame",
+                "last_frame"
+              ],
+              "ratios": [
+                "adaptive",
+                "21:9",
+                "16:9",
+                "4:3",
+                "1:1",
+                "3:4",
+                "9:16"
+              ]
+            },
+            "reference_to_video": {
+              "maxImages": 9,
+              "inputRoles": [
+                "reference_image"
+              ],
+              "ratios": [
+                "adaptive",
+                "21:9",
+                "16:9",
+                "4:3",
+                "1:1",
+                "3:4",
+                "9:16"
+              ]
+            }
+          },
+          "minimax-hailuo-2-3": {
+            "text_to_video": {
+              "maxImages": 0,
+              "inputRoles": [],
+              "ratios": []
+            },
+            "image_to_video": {
+              "maxImages": 1,
+              "inputRoles": [
+                "first_frame"
+              ],
+              "ratios": []
+            }
+          }
+        },
+        "videoOutputs": {
+          "minimax-h3-max": {
+            "resolutions": [
+              "480P",
+              "768P",
+              "1080P"
+            ],
+            "minSeconds": 5,
+            "maxSeconds": 15,
+            "generateAudio": false
+          },
+          "minimax-h3": {
+            "resolutions": [
+              "768P",
+              "2K"
+            ],
+            "minSeconds": 4,
+            "maxSeconds": 30,
+            "generateAudio": false
+          },
+          "minimax-hailuo-2-3": {
+            "resolutions": [
+              "768P",
+              "1080P"
+            ],
+            "minSeconds": 6,
+            "maxSeconds": 10,
+            "generateAudio": false
+          }
+        },
+        "validations": [
+          {
+            "assert": {
+              "$and": [
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "request.videos"
+                      }
+                    },
+                    0
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "request.audios"
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "MiniMax2API 视频接口不支持参考视频或参考音频"
+          },
+          {
+            "assert": {
+              "$not": {
+                "$and": [
+                  {
+                    "$gt": [
+                      {
+                        "$add": [
+                          {
+                            "$len": {
+                              "$ref": "bindings.firstFrames"
+                            }
+                          },
+                          {
+                            "$len": {
+                              "$ref": "bindings.lastFrames"
+                            }
+                          }
+                        ]
+                      },
+                      0
+                    ]
+                  },
+                  {
+                    "$gt": [
+                      {
+                        "$len": {
+                          "$ref": "bindings.referenceImages"
+                        }
+                      },
+                      0
+                    ]
+                  }
+                ]
+              }
+            },
+            "message": "MiniMax2API 参考图集合不能与首帧或尾帧混用"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "bindings.lastFrames"
+                      }
+                    },
+                    0
+                  ]
+                },
+                {
+                  "$gt": [
+                    {
+                      "$len": {
+                        "$ref": "bindings.firstFrames"
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "MiniMax2API 使用尾帧时必须同时提供首帧"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$len": {
+                    "$ref": "bindings.firstFrames"
+                  }
+                },
+                1
+              ]
+            },
+            "message": "MiniMax2API 最多支持 1 张首帧图片"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$len": {
+                    "$ref": "bindings.lastFrames"
+                  }
+                },
+                1
+              ]
+            },
+            "message": "MiniMax2API 最多支持 1 张尾帧图片"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$ne": [
+                    {
+                      "$lower": {
+                        "$ref": "request.model"
+                      }
+                    },
+                    "minimax-h3-max"
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "bindings.referenceImages"
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "minimax-h3-max 不支持 reference_images 参考图集合"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$ne": [
+                    {
+                      "$lower": {
+                        "$ref": "request.model"
+                      }
+                    },
+                    "minimax-hailuo-2-3"
+                  ]
+                },
+                {
+                  "$eq": [
+                    {
+                      "$len": {
+                        "$ref": "bindings.lastFrames"
+                      }
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "minimax-hailuo-2-3 不支持尾帧图片"
+          }
+        ],
+        "requestBindings": [
+          {
+            "name": "firstFrames",
+            "value": {
+              "$filter": {
+                "from": {
+                  "$sortByOrder": {
+                    "$ref": "request.images"
+                  }
+                },
+                "as": "media",
+                "where": {
+                  "$in": [
+                    {
+                      "$ref": "media.role"
+                    },
+                    [
+                      "first_frame",
+                      ""
+                    ]
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "name": "lastFrames",
+            "value": {
+              "$filter": {
+                "from": {
+                  "$sortByOrder": {
+                    "$ref": "request.images"
+                  }
+                },
+                "as": "media",
+                "where": {
+                  "$eq": [
+                    {
+                      "$ref": "media.role"
+                    },
+                    "last_frame"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "name": "referenceImages",
+            "value": {
+              "$filter": {
+                "from": {
+                  "$sortByOrder": {
+                    "$ref": "request.images"
+                  }
+                },
+                "as": "media",
+                "where": {
+                  "$in": [
+                    {
+                      "$ref": "media.role"
+                    },
+                    [
+                      "reference_image",
+                      "subject_reference",
+                      "style_reference"
+                    ]
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "name": "operation",
+            "value": {
+              "$coalesce": [
+                {
+                  "$ref": "request.operation"
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$gt": [
+                        {
+                          "$len": {
+                            "$ref": "bindings.referenceImages"
+                          }
+                        },
+                        0
+                      ]
+                    },
+                    "then": "reference_to_video",
+                    "else": {
+                      "$if": {
+                        "condition": {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$ref": "request.images"
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        "then": "image_to_video",
+                        "else": "text_to_video"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "inputImageUrl",
+            "value": {
+              "$first": {
+                "$map": {
+                  "from": {
+                    "$ref": "bindings.firstFrames"
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "lastFrameUrl",
+            "value": {
+              "$first": {
+                "$map": {
+                  "from": {
+                    "$ref": "bindings.lastFrames"
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "referenceImageUrls",
+            "value": {
+              "$map": {
+                "from": {
+                  "$ref": "bindings.referenceImages"
+                },
+                "as": "media",
+                "in": {
+                  "$ref": "media.value"
+                }
+              }
+            }
+          },
+          {
+            "name": "referenceType",
+            "value": {
+              "$coalesce": [
+                {
+                  "$if": {
+                    "condition": {
+                      "$gt": [
+                        {
+                          "$len": {
+                            "$ref": "bindings.firstFrames"
+                          }
+                        },
+                        0
+                      ]
+                    },
+                    "then": "first_frame",
+                    "else": null
+                  }
+                },
+                {
+                  "$ref": "request.providerOptions.minimax2api-video.referenceType"
+                }
+              ]
+            }
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/videos/generations",
+          "contentType": "application/json",
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "prompt": {
+              "$ref": "request.prompt"
+            },
+            "duration": {
+              "$omitEmpty": {
+                "$ref": "request.duration"
+              }
+            },
+            "ratio": {
+              "$omitEmpty": {
+                "$if": {
+                  "condition": {
+                    "$ne": [
+                      {
+                        "$lower": {
+                          "$ref": "request.model"
+                        }
+                      },
+                      "minimax-hailuo-2-3"
+                    ]
+                  },
+                  "then": {
+                    "$ref": "request.aspectRatio"
+                  },
+                  "else": null
+                }
+              }
+            },
+            "resolution": {
+              "$omitEmpty": {
+                "$ref": "request.resolution"
+              }
+            },
+            "input_image": {
+              "$omitEmpty": {
+                "$ref": "bindings.inputImageUrl"
+              }
+            },
+            "last_frame_image": {
+              "$omitEmpty": {
+                "$ref": "bindings.lastFrameUrl"
+              }
+            },
+            "reference_images": {
+              "$omitEmpty": {
+                "$ref": "bindings.referenceImageUrls"
+              }
+            },
+            "reference_type": {
+              "$omitEmpty": {
+                "$ref": "bindings.referenceType"
+              }
+            },
+            "account_id": {
+              "$omitEmpty": {
+                "$coalesce": [
+                  {
+                    "$ref": "request.providerOptions.minimax2api-video.accountId"
+                  },
+                  {
+                    "$ref": "request.providerOptions.minimax2api-video.account_id"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}",
+          "intervalSeconds": 5
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}/content",
+          "headers": {
+            "Accept": "video/mp4"
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.id"
+              },
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "response.taskId"
+              },
+              {
+                "$ref": "response.request_id"
+              },
+              {
+                "$ref": "response.data.id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              {
+                "$ref": "response.state"
+              },
+              {
+                "$ref": "response.data.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.error"
+              },
+              {
+                "$ref": "response.detail"
+              },
+              {
+                "$ref": "response.message"
+              },
+              "MiniMax2API 视频任务失败"
+            ]
+          },
+          "videos": {
+            "$coalesce": [
+              {
+                "$ref": "response.url"
+              },
+              {
+                "$ref": "response.data.0.url"
+              },
+              {
+                "$ref": "response.video_url"
+              },
+              {
+                "$ref": "response.result_url"
+              },
+              {
+                "$ref": "response.output.url"
+              }
+            ]
+          },
+          "errorPaths": [
+            "error.code",
+            "error"
+          ],
+          "messagePaths": [
+            "error.message",
+            "error",
+            "detail",
+            "message"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  }
+}

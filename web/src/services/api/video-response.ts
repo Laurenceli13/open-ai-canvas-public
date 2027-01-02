@@ -27,9 +27,10 @@ export function unwrapEnvelope<T>(payload: ApiEnvelope<T>, emptyMessage: string)
 
 export function readAxiosError(error: unknown, fallback: string) {
     if (axios.isCancel(error)) return "请求已取消";
-    if (axios.isAxiosError<{ error?: { message?: string }; msg?: string; code?: number }>(error)) {
+    if (axios.isAxiosError<{ error?: string | { message?: string }; msg?: string; code?: number }>(error)) {
         const responseData = error.response?.data;
-        return responseData?.msg || responseData?.error?.message || statusMessage(error.response?.status, fallback);
+        const responseError = typeof responseData?.error === "string" ? responseData.error.trim() : responseData?.error?.message;
+        return responseData?.msg || responseError || statusMessage(error.response?.status, fallback);
     }
     if (error instanceof DOMException && error.name === "AbortError") return "请求已取消";
     return error instanceof Error ? error.message : fallback;
