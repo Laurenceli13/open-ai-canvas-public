@@ -4,10 +4,14 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, Dice5, Image as ImageIcon, LoaderCircle, MessageSquare, Music2, Play, Video, Workflow as WorkflowIcon, AppWindow, SlidersHorizontal } from "lucide-react";
 
 import { Switch } from "@/components/ui/base/switch";
+import { ModelPicker } from "@/components/model-picker";
 
 import { configuredModelMatchesCapability, defaultConfig, normalizeRunningHubCapability, useEffectiveConfig, type AiConfig, type RunningHubCapability, type RunningHubWorkflow, type RunningHubWorkflowKind } from "@/stores/use-config-store";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
+import { useGenerationBatchLimit } from "@/lib/generation-batch-limit";
+import { navigateToSettings } from "@/lib/settings-navigation";
+import { canvasVideoOperation } from "@/lib/canvas/canvas-video-reference-mode";
 import {
     defaultModelCapabilityConfig,
     modelCapabilityConfigFor,
@@ -37,6 +41,10 @@ import { usePluginStore } from "@/stores/use-plugin-store";
 import type { CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata, CanvasWorkspaceMode } from "@/types/canvas";
 import { Select } from "@/components/ui/base/select";
 import { mediaSettingIssues, resolvedMediaConfig } from "@/lib/media-settings";
+import { CanvasAudioSettingsPopover } from "./canvas-audio-settings-popover";
+import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
+import { CanvasVideoSettingsPopover } from "./canvas-video-settings-popover";
+import { audioConfigPatch, videoConfigPatch } from "./canvas-node-prompt-config";
 
 type CanvasConfigNodePanelProps = {
     node: CanvasNodeData;
@@ -71,6 +79,7 @@ function runningHubWorkflowEntryKey(workflow: RunningHubWorkflow): string {
 
 export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigChange, onGenerate, onComposerToggle, workspaceMode = "professional" }: CanvasConfigNodePanelProps) {
     const globalConfig = useEffectiveConfig();
+    const batchLimit = useGenerationBatchLimit();
     const runtimeStatuses = usePluginStore((state) => state.runtimeStatuses);
     const theme = canvasThemes[useActiveTheme()];
     const mode = node.metadata?.generationMode === "video" || node.metadata?.generationMode === "audio" ? node.metadata.generationMode : "image";
@@ -82,8 +91,9 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
     const requirements: ModelRequirements = {
         capability: mode,
         input: inputSummary,
-        videoOperation: node.metadata?.videoEditOperation,
+        videoOperation: mode === "video" ? canvasVideoOperation(node, inputSummary) : undefined,
         videoSeconds: mode === "video" ? (node.metadata?.seconds ?? globalConfig.videoSeconds) : undefined,
+        imageSize: mode === "image" ? node.metadata?.size || globalConfig.size || defaultConfig.size : undefined,
         options: modelRequestOptions(
             {
                 ...globalConfig,
@@ -114,6 +124,11 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
         ),
     };
     const config = buildNodeConfig(globalConfig, node, mode, requirements);
+    const resolvedRequirements: ModelRequirements = {
+        ...requirements,
+        options: modelRequestOptions(config, mode),
+        videoSeconds: mode === "video" ? config.videoSeconds : undefined,
+    };
     const defaultWorkflowCapability = normalizeRunningHubCapability(globalConfig.runningHub.capability);
     const selectedRunningHubWorkflow = globalConfig.runningHub.workflows.find(
         (item) => item.workflowId.trim() === node.metadata?.runningHubWorkflowId?.trim() && (!node.metadata?.runningHubWorkflowKind || runningHubWorkflowKind(item) === node.metadata.runningHubWorkflowKind),
@@ -195,6 +210,10 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
                         : undefined
             : undefined);
     const canGenerate = (hasComposerContent || (mode === "audio" ? inputSummary.textCount > 0 : hasAnyInput)) && !capabilityError;
+    const changeModel = (next: string) => {
+        if (!next || next === config.model) return;
+        onConfigChange(node.id, { model: next });
+    };
 
     return (
         <div className="canvas-config-node-panel thin-scrollbar flex h-full w-full cursor-move flex-col gap-4 overflow-y-auto px-4 pb-4 pt-8 text-sm" style={{ color: theme.node.text }} onWheel={(event) => event.stopPropagation()}>
@@ -344,7 +363,61 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
                                     onConfigChange(node.id, { runningHubWorkflowId: workflow?.workflowId, runningHubWorkflowKind: workflow?.kind, workflowParameters: {} });
                                 }}
                             />
-                        ) : null}
+                        ) : (
+                            <div className="flex min-w-0 flex-col gap-3">
+                                <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                                    <span className="shrink-0 text-[var(--fs-tiny)] font-medium" style={{ color: theme.node.muted }}>
+                                        生成模型
+                                    </span>
+                                    <ModelPicker
+                                        className="canvas-config-node-model-picker"
+                                        fullWidth
+                                        config={config}
+                                        value={config.model}
+                                        onChange={changeModel}
+                                        capability={mode}
+                                        requirements={resolvedRequirements}
+                                        onMissingConfig={() => navigateToSettings({ continueCreation: true })}
+                                        showSelectedPrice={false}
+                                        variant="creation"
+                                        fixedPlacement
+                                    />
+                                </div>
+                                <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                                    <span className="shrink-0 text-[var(--fs-tiny)] font-medium" style={{ color: theme.node.muted }}>
+                                        生成设置
+                                    </span>
+                                    <div className="min-w-0">
+                                        {mode === "image" ? (
+                                            <CanvasImageSettingsPopover
+                                                config={config}
+                                                countLimit={batchLimit}
+                                                buttonClassName="!h-9 !min-w-0 !max-w-full !justify-start !rounded-lg !px-3"
+                                                onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : key === "size" ? { size: value, imageSizeSource: "user" } : { [key]: value })}
+                                                onMissingConfig={() => navigateToSettings({ continueCreation: true })}
+                                            />
+                                        ) : mode === "video" ? (
+                                            <CanvasVideoSettingsPopover
+                                                config={config}
+                                                operation={resolvedRequirements.videoOperation}
+                                                inputImageCount={inputSummary.imageCount}
+                                                buttonClassName="!h-9 !min-w-0 !max-w-full !justify-start !rounded-lg !px-3"
+                                                onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))}
+                                            />
+                                        ) : (
+                                            <CanvasAudioSettingsPopover
+                                                config={{ ...config, audioVoiceBindings: node.metadata?.audioVoiceBindings || [] }}
+                                                prompt={nodeGenerationPrompt(node)}
+                                                referenceAudioLabels={Array.from({ length: inputSummary.audioCount }, (_, index) => `参考音频 ${index + 1}`)}
+                                                onBindingsChange={(bindings) => onConfigChange(node.id, { audioVoiceBindings: bindings })}
+                                                buttonClassName="!h-9 !min-w-0 !max-w-full !justify-start !rounded-lg !px-3"
+                                                onConfigChange={(key, value) => onConfigChange(node.id, audioConfigPatch(key, value))}
+                                            />
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

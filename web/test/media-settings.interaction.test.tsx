@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import snapshot from "./fixtures/nano-banana-2-model-capability.json";
 import type { ModelCapabilityConfig } from "../src/lib/model-capabilities";
-import type { CanvasNodeData } from "../src/types/canvas";
+import type { CanvasNodeData, CanvasNodeMetadata } from "../src/types/canvas";
 
 const dom = new Window({ url: "http://localhost/" });
 const originals = new Map<string, PropertyDescriptor | undefined>();
@@ -213,6 +213,111 @@ test("独立配置节点重开 high 旧值时显示可用生成入口，提交�
     } finally {
         await act(async () => root.unmount());
         host.remove();
+        useConfigStore.setState({ config: previousConfig });
+        useUserStore.setState({ features: previousFeatures });
+    }
+});
+
+test("独立配置节点可以选择生成模型并打开图片、视频和音频生成设置", async () => {
+    const imageChannel = createModelChannel({
+        id: "config-image",
+        scope: "system",
+        interfaceType: "openai-image",
+        models: ["image-a", "image-b"],
+        modelCosts: [
+            { model: "image-a", displayName: "模型 A", capability: "image", protocol: "openai-image", billingMode: "fixed_request", unitPriceMicrocredits: 0 },
+            { model: "image-b", displayName: "模型 B", capability: "image", protocol: "openai-image", billingMode: "fixed_request", unitPriceMicrocredits: 0 },
+        ],
+    });
+    const videoChannel = createModelChannel({
+        id: "config-video",
+        scope: "system",
+        interfaceType: "newapi-channel-2",
+        models: ["video-a"],
+        modelCosts: [{ model: "video-a", displayName: "视频模型", capability: "video", protocol: "newapi-channel-2", billingMode: "per_second", unitPriceMicrocredits: 0 }],
+    });
+    const audioChannel = createModelChannel({
+        id: "config-audio",
+        scope: "system",
+        interfaceType: "openai-audio",
+        models: ["audio-a"],
+        modelCosts: [{ model: "audio-a", displayName: "音频模型", capability: "audio", protocol: "openai-audio", billingMode: "fixed_request", unitPriceMicrocredits: 0 }],
+    });
+    const config = {
+        ...defaultConfig,
+        channels: [imageChannel, videoChannel, audioChannel],
+        model: encodeChannelModel("config-image", "image-a"),
+        imageModel: encodeChannelModel("config-image", "image-a"),
+        videoModel: encodeChannelModel("config-video", "video-a"),
+        audioModel: encodeChannelModel("config-audio", "audio-a"),
+    };
+    const previousConfig = useConfigStore.getState().config;
+    const previousFeatures = useUserStore.getState().features;
+    useConfigStore.setState({ config });
+    useUserStore.setState({ features: { ...previousFeatures, creditsEnabled: false, customChannelsEnabled: true } });
+    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+    const client = new QueryClient();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    let patch: Partial<CanvasNodeMetadata> = {};
+    const renderNode = async (metadata: Partial<CanvasNodeMetadata>) => {
+        const node: CanvasNodeData = {
+            id: "config-node",
+            type: CanvasNodeType.Config,
+            title: "生成配置",
+            position: { x: 0, y: 0 },
+            width: 480,
+            height: 390,
+            metadata,
+        };
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={client}>
+                    <CanvasConfigNodePanel
+                        node={node}
+                        isRunning={false}
+                        inputSummary={{ textCount: 0, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 }}
+                        onConfigChange={(_id, next) => {
+                            patch = next;
+                        }}
+                        onGenerate={() => {}}
+                        onComposerToggle={() => {}}
+                    />
+                </QueryClientProvider>,
+            ),
+        );
+    };
+    try {
+        await renderNode({ generationMode: "image", workflowProvider: "model", model: config.imageModel, composerContent: "原提示词" });
+        expect(host.textContent).toContain("生成模型");
+        expect(host.textContent).toContain("生成设置");
+        const modelTrigger = host.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+        expect(modelTrigger).not.toBeNull();
+        expect(modelTrigger.disabled).toBe(false);
+        await act(async () => modelTrigger.click());
+        const menu = document.querySelector<HTMLElement>(".canvas-model-picker-menu")!;
+        expect(menu).not.toBeNull();
+        const back = menu.querySelector<HTMLButtonElement>(".canvas-model-picker-return");
+        if (back) await act(async () => back.click());
+        const groupB = Array.from(menu.querySelectorAll<HTMLButtonElement>(".canvas-model-picker-brand")).find((button) => button.textContent?.includes("模型 B"))!;
+        expect(groupB).toBeDefined();
+        await act(async () => groupB.click());
+        const modelB = menu.querySelector<HTMLButtonElement>(".canvas-model-picker-model-pane [data-model-picker-item]")!;
+        expect(modelB).not.toBeNull();
+        await act(async () => modelB.click());
+        expect(patch.model).toBe(encodeChannelModel("config-image", "image-b"));
+        expect(host.querySelector('button[aria-label^="图像设置："]')).not.toBeNull();
+
+        await renderNode({ generationMode: "video", workflowProvider: "model", model: config.videoModel, composerContent: "视频提示词" });
+        expect(host.querySelector('button[aria-label^="视频设置："]')).not.toBeNull();
+
+        await renderNode({ generationMode: "audio", workflowProvider: "model", model: config.audioModel, composerContent: "音频提示词" });
+        expect(host.querySelector('button[aria-label^="音频设置："]')).not.toBeNull();
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+        client.clear();
         useConfigStore.setState({ config: previousConfig });
         useUserStore.setState({ features: previousFeatures });
     }
