@@ -46,8 +46,14 @@ func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationI
 			if err != nil {
 				return err
 			}
+			if groupIndex == 0 && input.Config.CapabilityConfig != nil && input.Config.CapabilityConfig.Image != nil {
+				limits := input.Config.CapabilityConfig.Image.References
+				mediaPolicy.maxBytes = limits.MaxImageBytes
+				mediaPolicy.imageBounds = &limits
+			}
 		}
 		for index := range group {
+			mediaPolicy.imageIndex = index
 			if groupIndex != 0 && strings.TrimSpace(group[index].OfficialAssetID) != "" {
 				return errors.New("官方素材当前仅支持图片参考")
 			}
@@ -74,7 +80,7 @@ func (s *Service) hydrateProviderMediaWithOfficialCache(userID string, media *pr
 		if strings.TrimSpace(media.StorageKey) != "" {
 			return errors.New("参考素材来源冲突，不能同时指定官方素材和资源文件")
 		}
-		return s.hydrateOfficialProviderMedia(media, policy, officialCache)
+		return s.hydrateOfficialProviderMedia(userID, media, policy, officialCache)
 	}
 	if !strings.HasPrefix(media.StorageKey, "resource:") {
 		if policy.explicitTransport == "url" {

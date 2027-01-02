@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -261,5 +262,80 @@ func TestOfficialRemoteReferenceFetchFailures(t *testing.T) {
 		if media.DataURL != "" || media.URL != "" {
 			t.Fatalf("%s failure retained media delivery: %#v", testCase.id, media)
 		}
+	}
+}
+
+func TestOfficialSharedResourceReferenceUsesResourceDelivery(t *testing.T) {
+	service, db, dataDir := newOfficialReferenceTestService(t)
+	payload := officialReferenceTestPNG(t)
+	dir := filepath.Join(dataDir, "resources", "users", "admin", "image")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shared.png"), payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resource := model.Resource{
+		ID: "official-shared-resource", UserID: "admin", Kind: model.OfficialAssetMediaTypeImage,
+		Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "users/admin/image/shared.png",
+		MimeType: "image/png", Size: int64(len(payload)), Width: 2, Height: 3,
+	}
+	if err := db.Create(&resource).Error; err != nil {
+		t.Fatal(err)
+	}
+	official := model.OfficialAsset{
+		ID: "official-shared", ResourceID: resource.ID,
+		MediaType: model.OfficialAssetMediaTypeImage, Status: model.OfficialAssetStatusPublished,
+		RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyURLOnly,
+	}
+	if err := db.Create(&official).Error; err != nil {
+		t.Fatal(err)
+	}
+	media := providerMedia{OfficialAssetID: official.ID, Type: "image/*"}
+	if err := service.hydrateProviderMedia("viewer", &media, providerMediaHydrationPolicy{forceBase64: true}); err != nil {
+		t.Fatal(err)
+	}
+	if media.StorageKey != "resource:"+resource.ID || media.DataURL != dataURL("image/png", payload) || media.Width != 2 || media.Height != 3 {
+		t.Fatalf("shared official media = %#v", media)
+	}
+	var resources int64
+	if err := db.Model(&model.Resource{}).Count(&resources).Error; err != nil {
+		t.Fatal(err)
+	}
+	if resources != 1 {
+		t.Fatalf("shared official reference created resources: %d", resources)
+	}
+}
+
+func TestOfficialOnDemandReferenceHonorsModelImageLimits(t *testing.T) {
+	payload := officialReferenceTestPNG(t)
+	server, _ := officialReferenceTestServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "image/png")
+		_, _ = writer.Write(payload)
+	})
+	service, db, _ := newOfficialReferenceTestService(t)
+	official := model.OfficialAsset{
+		ID: "official-model-limit", ExternalURL: server.URL + "/pose.png",
+		MediaType: model.OfficialAssetMediaTypeImage, Status: model.OfficialAssetStatusPublished,
+		RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyOnDemand,
+	}
+	if err := db.Create(&official).Error; err != nil {
+		t.Fatal(err)
+	}
+	limits := ImageReferenceConfig{MaxImages: 1, MaxImageBytes: int64(len(payload) - 1)}
+	input := canvasGenerationInput{
+		Mode: "image",
+		Config: providerConfig{CapabilityConfig: &ModelCapabilityConfig{
+			Version: 1,
+			Image:   &ImageCapabilityConfig{References: limits},
+		}},
+		ReferenceImages: []providerMedia{{OfficialAssetID: official.ID, Type: "image/*"}},
+	}
+	err := service.hydrateGenerationMedia("user", &input, providerMediaHydrationPolicy{forceBase64: true})
+	if err == nil || !strings.Contains(err.Error(), "超过当前模型大小限制") {
+		t.Fatalf("model image size limit error = %v", err)
+	}
+	if input.ReferenceImages[0].DataURL != "" || input.ReferenceImages[0].URL != "" {
+		t.Fatalf("oversized official reference retained delivery: %#v", input.ReferenceImages[0])
 	}
 }

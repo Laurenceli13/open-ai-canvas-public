@@ -37,7 +37,7 @@ type officialReferenceMedia struct {
 	height   int
 }
 
-func (s *Service) hydrateOfficialProviderMedia(media *providerMedia, policy providerMediaHydrationPolicy, cache officialReferenceCache) error {
+func (s *Service) hydrateOfficialProviderMedia(userID string, media *providerMedia, policy providerMediaHydrationPolicy, cache officialReferenceCache) error {
 	officialID := strings.TrimSpace(media.OfficialAssetID)
 	if s == nil || s.repo == nil {
 		return errors.New("官方参考素材服务暂不可用")
@@ -54,6 +54,13 @@ func (s *Service) hydrateOfficialProviderMedia(media *providerMedia, policy prov
 	}
 	if official == nil || official.DeletedAt != nil || official.Status != model.OfficialAssetStatusPublished || official.MediaType != model.OfficialAssetMediaTypeImage {
 		return errors.New("官方参考素材不存在、已下架或类型不匹配")
+	}
+	if strings.TrimSpace(official.ResourceID) != "" {
+		media.StorageKey = "resource:" + strings.TrimSpace(official.ResourceID)
+		media.OfficialAssetID = ""
+		media.URL = ""
+		media.DataURL = ""
+		return s.hydrateProviderMediaWithOfficialCache(userID, media, policy, cache)
 	}
 	externalURL := strings.TrimSpace(official.ExternalURL)
 	if externalURL == "" {
@@ -163,6 +170,17 @@ func (s *Service) fetchOfficialReferenceImage(target *url.URL, policy providerMe
 	mimeType, width, height, err := validateOfficialReferenceImage(data)
 	if err != nil {
 		return officialReferenceMedia{}, err
+	}
+	if policy.imageBounds != nil {
+		if err := validateReferenceImageBounds(
+			policy.imageIndex,
+			providerMedia{Bytes: int64(len(data)), Width: width, Height: height},
+			policy.imageBounds.MinImageWidth, policy.imageBounds.MinImageHeight,
+			policy.imageBounds.MaxImageWidth, policy.imageBounds.MaxImageHeight,
+			policy.imageBounds.MinImageAspectRatio, policy.imageBounds.MaxImageAspectRatio,
+		); err != nil {
+			return officialReferenceMedia{}, err
+		}
 	}
 	if policy.imageOnly {
 		compressed := compressImageForTextModel(data, mimeType, policy.maxBytes)

@@ -9,8 +9,9 @@ import (
 
 func TestApplyStoredReferenceMediaMetadataValidatesOfficialAssets(t *testing.T) {
 	svc, db, _ := newResourceDeletionTestService(t)
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
 	official := model.OfficialAsset{
-		ID: "official-remote-task", ExternalURL: "https://assets.example/pose.png",
+		ID: "official-remote-task", ExternalURL: "http://127.0.0.1/pose.png",
 		Title: "官方姿势", MediaType: model.OfficialAssetMediaTypeImage,
 		RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyOnDemand,
 		Status:                model.OfficialAssetStatusPublished,
@@ -19,6 +20,7 @@ func TestApplyStoredReferenceMediaMetadataValidatesOfficialAssets(t *testing.T) 
 		t.Fatal(err)
 	}
 	input := map[string]any{
+		"mode": "image",
 		"referenceImages": []any{map[string]any{
 			"officialAssetId": official.ID,
 			"bytes":           1, "width": 99999, "height": 99999, "mimeType": "text/html",
@@ -43,15 +45,21 @@ func TestApplyStoredReferenceMediaMetadataValidatesOfficialAssets(t *testing.T) 
 		{"officialAssetId": official.ID, "kind": "image", "url": "https://evil.example/image.png"},
 		{"officialAssetId": official.ID, "kind": "image", "dataUrl": "data:image/png;base64,AA=="},
 	} {
-		if err := svc.applyStoredReferenceMediaMetadata("user", map[string]any{"referenceImages": []any{forged}}); err == nil {
+		if err := svc.applyStoredReferenceMediaMetadata("user", map[string]any{"mode": "image", "referenceImages": []any{forged}}); err == nil {
 			t.Fatalf("forged official reference accepted: %#v", forged)
 		}
 	}
 	if err := db.Model(&official).Update("status", model.OfficialAssetStatusUnpublished).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.applyStoredReferenceMediaMetadata("user", map[string]any{"referenceImages": []any{map[string]any{"officialAssetId": official.ID, "kind": "image"}}}); err == nil || !strings.Contains(err.Error(), "不存在、已下架") {
+	if err := svc.applyStoredReferenceMediaMetadata("user", map[string]any{"mode": "image", "referenceImages": []any{map[string]any{"officialAssetId": official.ID, "kind": "image"}}}); err == nil || !strings.Contains(err.Error(), "不存在、已下架") {
 		t.Fatalf("unpublished official asset error = %v", err)
+	}
+	if err := db.Model(&official).Update("status", model.OfficialAssetStatusPublished).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.applyStoredReferenceMediaMetadata("user", map[string]any{"mode": "text", "referenceImages": []any{map[string]any{"officialAssetId": official.ID}}}); err == nil || !strings.Contains(err.Error(), "图片任务") {
+		t.Fatalf("official asset outside image mode error = %v", err)
 	}
 }
 
@@ -71,7 +79,7 @@ func TestApplyStoredReferenceMediaMetadataUsesSharedOfficialResourceMetadata(t *
 	if err := db.Create(&official).Error; err != nil {
 		t.Fatal(err)
 	}
-	input := map[string]any{"referenceImages": []any{map[string]any{"officialAssetId": official.ID, "kind": "image", "bytes": 1, "width": 1, "height": 1}}}
+	input := map[string]any{"mode": "image", "referenceImages": []any{map[string]any{"officialAssetId": official.ID, "kind": "image", "bytes": 1, "width": 1, "height": 1}}}
 	if err := svc.applyStoredReferenceMediaMetadata("user", input); err != nil {
 		t.Fatal(err)
 	}

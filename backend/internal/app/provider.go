@@ -436,6 +436,8 @@ type providerMediaHydrationPolicy struct {
 	preferURL         bool
 	imageOnly         bool
 	maxBytes          int64
+	imageBounds       *ImageReferenceConfig
+	imageIndex        int
 }
 
 func providerMediaHydrationPolicyFor(ctx context.Context, input canvasGenerationInput) providerMediaHydrationPolicy {
