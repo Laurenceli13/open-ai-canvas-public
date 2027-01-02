@@ -25,6 +25,8 @@ const SessionCookieName = "open_ai_canvas_session"
 
 const sessionMaxAge = 30 * 24 * time.Hour
 
+const AdultContentConsentVersion = "adult-content-v1"
+
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{3,32}$`)
 
 var usernameInvalidChars = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
@@ -91,6 +93,12 @@ type AuthSessionResult struct {
 	User       AuthUser `json:"user"`
 	Session    string   `json:"session"`
 	MaxAgeSecs int      `json:"maxAgeSecs"`
+}
+
+type AdultContentStatus struct {
+	Enabled        bool       `json:"enabled"`
+	ConfirmedAt    *time.Time `json:"confirmedAt,omitempty"`
+	ConsentVersion string     `json:"consentVersion"`
 }
 
 type AuthUser struct {
@@ -575,35 +583,92 @@ func (s *Service) LogoutForExpectedUser(cookieValue, expectedUserID string, cont
 	return err
 }
 
-func (s *Service) CurrentUser(cookieValue string) (*model.User, error) {
+func (s *Service) authenticatedSession(cookieValue string) (*model.User, *model.AuthSession, error) {
 	sessionID, token := parseSessionCookie(cookieValue)
 	if sessionID == "" || token == "" {
-		return nil, kernel.Unauthorized("请先登录")
+		return nil, nil, kernel.Unauthorized("请先登录")
 	}
 	session, err := s.repo.AuthSession(sessionID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, kernel.Unauthorized("登录状态已失效")
+			return nil, nil, kernel.Unauthorized("登录状态已失效")
 		}
-		return nil, err
+		return nil, nil, err
 	}
 	if session.TokenHash != HashToken(token) {
-		return nil, kernel.Unauthorized("登录状态已失效")
+		return nil, nil, kernel.Unauthorized("登录状态已失效")
 	}
 	if time.Now().After(session.ExpiresAt) {
 		if cleanupErr := s.repo.DeleteAuthSession(sessionID); cleanupErr != nil {
 			log.Printf("expired auth session cleanup failed: session_id=%s error=%v", sessionID, cleanupErr)
 		}
-		return nil, kernel.Unauthorized("登录状态已失效")
+		return nil, nil, kernel.Unauthorized("登录状态已失效")
 	}
 	user, err := s.repo.User(session.UserID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if user.Status != model.UserStatusActive {
-		return nil, kernel.Forbidden("该账号已被禁用")
+		return nil, nil, kernel.Forbidden("该账号已被禁用")
 	}
-	return user, nil
+	return user, session, nil
+}
+
+func (s *Service) CurrentUser(cookieValue string) (*model.User, error) {
+	user, _, err := s.authenticatedSession(cookieValue)
+	return user, err
+}
+
+func adultContentStatus(session *model.AuthSession) *AdultContentStatus {
+	status := &AdultContentStatus{ConsentVersion: AdultContentConsentVersion}
+	if session != nil && session.AdultConfirmedAt != nil && session.AdultConsentVersion == AdultContentConsentVersion {
+		status.Enabled = true
+		status.ConfirmedAt = session.AdultConfirmedAt
+	}
+	return status
+}
+
+func (s *Service) AdultContentStatus(cookieValue string) (*AdultContentStatus, error) {
+	_, session, err := s.authenticatedSession(cookieValue)
+	if err != nil {
+		return nil, err
+	}
+	return adultContentStatus(session), nil
+}
+
+func (s *Service) AdultContentEnabled(cookieValue string) (bool, error) {
+	status, err := s.AdultContentStatus(cookieValue)
+	if err != nil {
+		return false, err
+	}
+	return status.Enabled, nil
+}
+
+func (s *Service) ConfirmAdultContent(cookieValue string) (*AdultContentStatus, error) {
+	_, session, err := s.authenticatedSession(cookieValue)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	if err := s.repo.SetAuthSessionAdultContent(session.ID, &now, AdultContentConsentVersion); err != nil {
+		return nil, err
+	}
+	session.AdultConfirmedAt = &now
+	session.AdultConsentVersion = AdultContentConsentVersion
+	return adultContentStatus(session), nil
+}
+
+func (s *Service) DisableAdultContent(cookieValue string) (*AdultContentStatus, error) {
+	_, session, err := s.authenticatedSession(cookieValue)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.SetAuthSessionAdultContent(session.ID, nil, ""); err != nil {
+		return nil, err
+	}
+	session.AdultConfirmedAt = nil
+	session.AdultConsentVersion = ""
+	return adultContentStatus(session), nil
 }
 
 // 认证响应只补充当前用户自己的第三方公开身份，不把身份表或密钥字段暴露给其他列表接口。

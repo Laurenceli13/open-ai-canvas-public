@@ -48,6 +48,7 @@ func RegisterWorkbenchRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failBind(c, err)
 			return
 		}
+		req.AdultContentAccess = adultContentAccess(c, svc)
 		task, err := svc.CreateWorkbenchTask(user.ID, req, TraceID(c), RequestID(c))
 		if err != nil {
 			failService(c, err)

@@ -140,6 +140,7 @@ type CreateTaskRequest struct {
 	creationPrepare       *creationTaskPreparation
 	admission             *taskAdmission
 	workbenchKind         string
+	AdultContentAccess    bool           `json:"-"`
 	ProjectID             string         `json:"projectId"`
 	Type                  string         `json:"type"`
 	Operation             string         `json:"operation"`

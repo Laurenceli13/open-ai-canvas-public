@@ -179,6 +179,7 @@ func RegisterEcommerceRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		req.TraceID, req.RequestID = TraceID(c), RequestID(c)
+		req.AdultContentAccess = adultContentAccess(c, svc)
 		task, err := svc.CreateEcommercePlanningTask(user.ID, c.Param("id"), req)
 		if err != nil {
 			failService(c, err)

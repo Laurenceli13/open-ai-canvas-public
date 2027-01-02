@@ -16,12 +16,13 @@ import (
 )
 
 type CatalogQuery struct {
-	Keyword  string
-	System   string
-	Category string
-	Angle    string
-	Page     int
-	PageSize int
+	Keyword      string
+	System       string
+	Category     string
+	Angle        string
+	Page         int
+	PageSize     int
+	IncludeAdult bool
 }
 
 type CatalogItem struct {
@@ -34,13 +35,14 @@ type CatalogItem struct {
 
 // CatalogPose 是一个姿势（同组多视角）。
 type CatalogPose struct {
-	Key       string        `json:"key"`
-	Code      string        `json:"code"`
-	Name      string        `json:"name"`
-	System    string        `json:"system"`
-	Category  string        `json:"category"`
-	SourceKey string        `json:"sourceKey"`
-	Items     []CatalogItem `json:"items"`
+	Key           string        `json:"key"`
+	Code          string        `json:"code"`
+	Name          string        `json:"name"`
+	System        string        `json:"system"`
+	Category      string        `json:"category"`
+	ContentRating string        `json:"contentRating"`
+	SourceKey     string        `json:"sourceKey"`
+	Items         []CatalogItem `json:"items"`
 }
 
 type CatalogFacets struct {
@@ -51,11 +53,13 @@ type CatalogFacets struct {
 
 // CatalogPage 不带来源署名：姿势库可以只装站点自己的素材，来源信息只在后台展示。
 type CatalogPage struct {
-	Poses    []CatalogPose `json:"poses"`
-	Total    int64         `json:"total"`
-	Page     int           `json:"page"`
-	PageSize int           `json:"pageSize"`
-	Facets   CatalogFacets `json:"facets"`
+	Poses         []CatalogPose `json:"poses"`
+	Total         int64         `json:"total"`
+	Page          int           `json:"page"`
+	PageSize      int           `json:"pageSize"`
+	Facets        CatalogFacets `json:"facets"`
+	AdultCount    int64         `json:"adultCount"`
+	AdultUnlocked bool          `json:"adultUnlocked"`
 }
 
 func normalizePage(page int, pageSize int) (int, int) {
@@ -82,17 +86,18 @@ func (s *Service) Catalog(actor *model.User, query CatalogQuery) (*CatalogPage, 
 	}
 	page, pageSize := normalizePage(query.Page, query.PageSize)
 	filter := repository.PoseLibraryFilter{
-		VisibleOnly: true,
-		Keyword:     clip(query.Keyword, 80),
-		System:      clip(query.System, 80),
-		Category:    clip(query.Category, 80),
-		Angle:       clip(query.Angle, 20),
+		VisibleOnly:  true,
+		Keyword:      clip(query.Keyword, 80),
+		System:       clip(query.System, 80),
+		Category:     clip(query.Category, 80),
+		Angle:        clip(query.Angle, 20),
+		IncludeAdult: query.IncludeAdult,
 	}
 	groupKeys, total, err := s.repo.PoseLibraryGroupPage(filter, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.repo.PoseLibraryVisibleItemsByGroups(groupKeys)
+	items, err := s.repo.PoseLibraryVisibleItemsByGroups(groupKeys, query.IncludeAdult)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +118,7 @@ func (s *Service) Catalog(actor *model.User, query CatalogQuery) (*CatalogPage, 
 			return group[left].SortOrder < group[right].SortOrder
 		})
 		head := group[0]
-		pose := CatalogPose{Key: key, Code: head.Code, Name: head.Name, System: head.System, Category: head.Category, SourceKey: head.SourceKey, Items: make([]CatalogItem, 0, len(group))}
+		pose := CatalogPose{Key: key, Code: head.Code, Name: head.Name, System: head.System, Category: head.Category, ContentRating: model.NormalizeContentRating(head.ContentRating), SourceKey: head.SourceKey, Items: make([]CatalogItem, 0, len(group))}
 		for _, item := range group {
 			pose.Items = append(pose.Items, CatalogItem{ID: item.ID, Angle: item.Angle, Width: item.Width, Height: item.Height, Version: itemVersion(item)})
 		}
@@ -123,20 +128,24 @@ func (s *Service) Catalog(actor *model.User, query CatalogQuery) (*CatalogPage, 
 	if err != nil {
 		return nil, err
 	}
-	return &CatalogPage{Poses: poses, Total: total, Page: page, PageSize: pageSize, Facets: facets}, nil
+	adultCount, err := s.repo.PoseLibraryAdultGroupCount()
+	if err != nil {
+		return nil, err
+	}
+	return &CatalogPage{Poses: poses, Total: total, Page: page, PageSize: pageSize, Facets: facets, AdultCount: adultCount, AdultUnlocked: query.IncludeAdult}, nil
 }
 
 // catalogFacets 逐级收窄：体系计数看全部，分类计数看所选体系，视角计数看所选体系和分类。
 func (s *Service) catalogFacets(filter repository.PoseLibraryFilter) (CatalogFacets, error) {
-	systems, err := s.repo.PoseLibraryGroupFacets("system", repository.PoseLibraryFilter{VisibleOnly: true})
+	systems, err := s.repo.PoseLibraryGroupFacets("system", repository.PoseLibraryFilter{VisibleOnly: true, IncludeAdult: filter.IncludeAdult})
 	if err != nil {
 		return CatalogFacets{}, err
 	}
-	categories, err := s.repo.PoseLibraryGroupFacets("category", repository.PoseLibraryFilter{VisibleOnly: true, System: filter.System})
+	categories, err := s.repo.PoseLibraryGroupFacets("category", repository.PoseLibraryFilter{VisibleOnly: true, System: filter.System, IncludeAdult: filter.IncludeAdult})
 	if err != nil {
 		return CatalogFacets{}, err
 	}
-	angles, err := s.repo.PoseLibraryGroupFacets("angle", repository.PoseLibraryFilter{VisibleOnly: true, System: filter.System, Category: filter.Category})
+	angles, err := s.repo.PoseLibraryGroupFacets("angle", repository.PoseLibraryFilter{VisibleOnly: true, System: filter.System, Category: filter.Category, IncludeAdult: filter.IncludeAdult})
 	if err != nil {
 		return CatalogFacets{}, err
 	}
@@ -145,7 +154,7 @@ func (s *Service) catalogFacets(filter repository.PoseLibraryFilter) (CatalogFac
 }
 
 // visibleItem 读取用户可用的条目：普通用户只能看已启用且已同步的图，管理员还能预览停用条目。
-func (s *Service) visibleItem(actor *model.User, id string) (*model.PoseLibraryItem, error) {
+func (s *Service) visibleItem(actor *model.User, id string, allowAdult bool) (*model.PoseLibraryItem, error) {
 	if actor == nil {
 		return nil, kernel.Unauthorized("请先登录")
 	}
@@ -166,6 +175,9 @@ func (s *Service) visibleItem(actor *model.User, id string) (*model.PoseLibraryI
 	if !item.Enabled && s.admin.RequireAdmin(actor) != nil {
 		return nil, kernel.NotFound("姿势不存在")
 	}
+	if model.NormalizeContentRating(item.ContentRating) == model.ContentRatingAdult && !allowAdult && s.admin.RequireAdmin(actor) != nil {
+		return nil, kernel.NotFound("姿势不存在")
+	}
 	return item, nil
 }
 
@@ -182,8 +194,8 @@ type OpenedFile struct {
 	MimeType string
 }
 
-func (s *Service) OpenFile(actor *model.User, id string, variant FileVariant) (*OpenedFile, error) {
-	item, err := s.visibleItem(actor, id)
+func (s *Service) OpenFile(actor *model.User, id string, variant FileVariant, allowAdult bool) (*OpenedFile, error) {
+	item, err := s.visibleItem(actor, id, allowAdult)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +218,7 @@ type UseSource struct {
 }
 
 // ImagesForUse 校验选中的条目并读取原图字节，按请求顺序返回。
-func (s *Service) ImagesForUse(actor *model.User, ids []string) ([]UseSource, error) {
+func (s *Service) ImagesForUse(actor *model.User, ids []string, allowAdult bool) ([]UseSource, error) {
 	if actor == nil {
 		return nil, kernel.Unauthorized("请先登录")
 	}
@@ -223,7 +235,7 @@ func (s *Service) ImagesForUse(actor *model.User, ids []string) ([]UseSource, er
 			continue
 		}
 		seen[id] = true
-		item, err := s.visibleItem(actor, id)
+		item, err := s.visibleItem(actor, id, allowAdult)
 		if err != nil {
 			return nil, err
 		}

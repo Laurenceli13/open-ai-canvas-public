@@ -43,6 +43,7 @@ type OfficialAssetPageFilter struct {
 	Tag               string
 	Query             string
 	Status            string
+	ContentRating     string
 }
 
 // OfficialAssetPage 是官方素材分页结果。
@@ -56,6 +57,8 @@ type OfficialAssetPage struct {
 	PageSize                int                   `json:"pageSize"`
 	Total                   int64                 `json:"total"`
 	HasMore                 bool                  `json:"hasMore"`
+	AdultCount              int64                 `json:"adultCount"`
+	AdultUnlocked           bool                  `json:"adultUnlocked"`
 }
 
 // OfficialAssetDetail 是官方素材的对外展示结构。
@@ -80,6 +83,7 @@ type OfficialAssetDetail struct {
 	LicenseNote           string                    `json:"licenseNote"`
 	UsageNote             string                    `json:"usageNote"`
 	RemoteReferencePolicy string                    `json:"remoteReferencePolicy"`
+	ContentRating         string                    `json:"contentRating"`
 	Status                model.OfficialAssetStatus `json:"status"`
 	SortOrder             int                       `json:"sortOrder"`
 	CoverStorageKey       string                    `json:"coverStorageKey"`
@@ -198,6 +202,7 @@ func officialAssetDetail(asset model.OfficialAsset, resource *model.Resource, im
 		Tags: tags, SourceName: asset.SourceName, SourceURL: asset.SourceURL,
 		LicenseNote: asset.LicenseNote, UsageNote: asset.UsageNote, Status: asset.Status,
 		RemoteReferencePolicy: model.NormalizeOfficialAssetRemoteReferencePolicy(asset.RemoteReferencePolicy),
+		ContentRating:         model.NormalizeContentRating(asset.ContentRating),
 		SortOrder:             asset.SortOrder, CoverStorageKey: "",
 		PublishedAt: asset.PublishedAt, UpdatedAt: asset.UpdatedAt, Imported: imported,
 	}
@@ -308,6 +313,7 @@ func validateOfficialAssetPageFilter(filter OfficialAssetPageFilter, admin bool)
 		Tag:               strings.TrimSpace(filter.Tag),
 		Query:             strings.TrimSpace(filter.Query),
 		Status:            strings.TrimSpace(filter.Status),
+		ContentRating:     strings.TrimSpace(filter.ContentRating),
 	}
 	if out.MediaType != "" && out.MediaType != model.OfficialAssetMediaTypeImage && out.MediaType != model.OfficialAssetMediaTypeVideo {
 		return out, BadAuthRequest("官方素材类型只支持图片或视频")
@@ -331,6 +337,11 @@ func validateOfficialAssetPageFilter(filter OfficialAssetPageFilter, admin bool)
 	if utf8.RuneCountInString(out.Query) > 200 {
 		return out, BadAuthRequest("搜索关键词不能超过 200 个字符")
 	}
+	switch out.ContentRating {
+	case "", model.ContentRatingGeneral, model.ContentRatingAdult, "all":
+	default:
+		return out, BadAuthRequest("官方素材内容分级无效")
+	}
 	if !admin {
 		out.Status = ""
 		return out, nil
@@ -345,9 +356,23 @@ func validateOfficialAssetPageFilter(filter OfficialAssetPageFilter, admin bool)
 
 // officialAssetsPage 是用户浏览与管理浏览的公共实现。
 // publishedOnly=true 时只返回已发布；false 时返回全部状态（仅管理端）。
-func (s *Service) officialAssetsPage(userID string, page int, pageSize int, filter OfficialAssetPageFilter, publishedOnly bool) (OfficialAssetPage, error) {
+func (s *Service) officialAssetsPage(userID string, page int, pageSize int, filter OfficialAssetPageFilter, publishedOnly bool, adultAccess bool) (OfficialAssetPage, error) {
 	page, pageSize = normalizeProjectPage(page, pageSize, 120)
 	repoFilter, err := validateOfficialAssetPageFilter(filter, !publishedOnly)
+	if err != nil {
+		return OfficialAssetPage{}, err
+	}
+	if publishedOnly {
+		if repoFilter.ContentRating == "" {
+			repoFilter.ContentRating = model.ContentRatingGeneral
+		}
+		if !adultAccess && repoFilter.ContentRating != model.ContentRatingGeneral {
+			return OfficialAssetPage{}, Forbidden("请先确认已满18周岁")
+		}
+	}
+	adultFilter := repoFilter
+	adultFilter.ContentRating = model.ContentRatingAdult
+	adultCount, err := s.repo.OfficialAssetCount(adultFilter, publishedOnly)
 	if err != nil {
 		return OfficialAssetPage{}, err
 	}
@@ -383,24 +408,25 @@ func (s *Service) officialAssetsPage(userID string, page int, pageSize int, filt
 		Items: items, KindCounts: assetFacetMap(mediaTypeRows), CategoryCounts: assetFacetMap(categoryRows),
 		PrimaryCategoryCounts: assetFacetMap(primaryCategoryRows), SecondaryCategoryCounts: assetFacetMap(secondaryCategoryRows),
 		Page: page, PageSize: pageSize, Total: total, HasMore: int64(page*pageSize) < total,
+		AdultCount: adultCount, AdultUnlocked: adultAccess,
 	}, nil
 }
 
 // OfficialAssetsPage 是普通用户浏览已发布官方素材的入口。
 // 未登录、插件被管理员停用时直接拒绝，不返回空列表假装成功。
-func (s *Service) OfficialAssetsPage(userID string, page int, pageSize int, filter OfficialAssetPageFilter) (OfficialAssetPage, error) {
+func (s *Service) OfficialAssetsPage(userID string, page int, pageSize int, filter OfficialAssetPageFilter, adultAccess bool) (OfficialAssetPage, error) {
 	if strings.TrimSpace(userID) == "" {
 		return OfficialAssetPage{}, Unauthorized("请先登录")
 	}
 	if err := s.requireOfficialAssetLibraryForUser(userID); err != nil {
 		return OfficialAssetPage{}, err
 	}
-	return s.officialAssetsPage(userID, page, pageSize, filter, true)
+	return s.officialAssetsPage(userID, page, pageSize, filter, true, adultAccess)
 }
 
 // OfficialAssetDetail 是普通用户查看单条官方素材详情的入口。
 // 未发布/已下架/不存在/已软删一律返回 NotFound，不泄露“存在但未发布”。
-func (s *Service) OfficialAssetDetail(userID string, id string) (OfficialAssetDetail, error) {
+func (s *Service) OfficialAssetDetail(userID string, id string, adultAccess bool) (OfficialAssetDetail, error) {
 	if strings.TrimSpace(userID) == "" {
 		return OfficialAssetDetail{}, Unauthorized("请先登录")
 	}
@@ -415,6 +441,9 @@ func (s *Service) OfficialAssetDetail(userID string, id string) (OfficialAssetDe
 		return OfficialAssetDetail{}, err
 	}
 	if asset.Status != model.OfficialAssetStatusPublished || asset.DeletedAt != nil {
+		return OfficialAssetDetail{}, NotFound("官方素材不存在")
+	}
+	if model.NormalizeContentRating(asset.ContentRating) == model.ContentRatingAdult && !adultAccess {
 		return OfficialAssetDetail{}, NotFound("官方素材不存在")
 	}
 	var resource *model.Resource
@@ -515,7 +544,7 @@ func (s *Service) importResultForExistingAsset(userID string, record *model.Offi
 // ImportOfficialAssetToLibrary 把一份已发布官方素材导入当前用户的个人素材库。
 // 路径 A（导入建资产）：重复导入返回已存在的那条资产，不新建；
 // 并发重复导入靠导入记录唯一索引拦截，失败后重查记录返回先到者的资产。
-func (s *Service) ImportOfficialAssetToLibrary(userID string, officialAssetID string) (OfficialAssetImportResult, error) {
+func (s *Service) ImportOfficialAssetToLibrary(userID string, officialAssetID string, adultAccess bool) (OfficialAssetImportResult, error) {
 	if strings.TrimSpace(userID) == "" {
 		return OfficialAssetImportResult{}, Unauthorized("请先登录")
 	}
@@ -525,6 +554,9 @@ func (s *Service) ImportOfficialAssetToLibrary(userID string, officialAssetID st
 	official, err := s.loadPublishedOfficialAsset(officialAssetID)
 	if err != nil {
 		return OfficialAssetImportResult{}, err
+	}
+	if model.NormalizeContentRating(official.ContentRating) == model.ContentRatingAdult && !adultAccess {
+		return OfficialAssetImportResult{}, NotFound("官方素材不存在")
 	}
 	if official.ExternalURL != "" {
 		return OfficialAssetImportResult{}, BadAuthRequest("远程 GitHub 素材请直接插入画布，暂不支持加入素材库")
@@ -566,7 +598,7 @@ func (s *Service) ImportOfficialAssetToLibrary(userID string, officialAssetID st
 // ImportOfficialAssetToProject 把一份已发布官方素材导入当前项目资产。
 // 项目归属用 ProjectForUser 校验（不是本人项目按不存在处理）。
 // 同一项目重复导入返回已存在的那条资产，不新建、不重复建链接。
-func (s *Service) ImportOfficialAssetToProject(userID string, projectID string, officialAssetID string) (OfficialAssetImportResult, error) {
+func (s *Service) ImportOfficialAssetToProject(userID string, projectID string, officialAssetID string, adultAccess bool) (OfficialAssetImportResult, error) {
 	if strings.TrimSpace(userID) == "" {
 		return OfficialAssetImportResult{}, Unauthorized("请先登录")
 	}
@@ -586,6 +618,9 @@ func (s *Service) ImportOfficialAssetToProject(userID string, projectID string, 
 	official, err := s.loadPublishedOfficialAsset(officialAssetID)
 	if err != nil {
 		return OfficialAssetImportResult{}, err
+	}
+	if model.NormalizeContentRating(official.ContentRating) == model.ContentRatingAdult && !adultAccess {
+		return OfficialAssetImportResult{}, NotFound("官方素材不存在")
 	}
 	if official.ExternalURL != "" {
 		return OfficialAssetImportResult{}, BadAuthRequest("远程 GitHub 素材请直接插入画布，暂不支持加入项目素材库")
@@ -644,7 +679,7 @@ func (s *Service) AdminOfficialAssetsPage(actor *model.User, page int, pageSize 
 	if err := s.RequireAdmin(actor); err != nil {
 		return OfficialAssetPage{}, err
 	}
-	return s.officialAssetsPage(actor.ID, page, pageSize, filter, false)
+	return s.officialAssetsPage(actor.ID, page, pageSize, filter, false, true)
 }
 
 // AdminOfficialAssetDetail 是管理端查看单条官方素材的入口（任意状态，供编辑页回填）。
@@ -977,13 +1012,14 @@ type OfficialAssetReference struct {
 	MediaType             string          `json:"mediaType"`
 	Title                 string          `json:"title"`
 	RemoteReferencePolicy string          `json:"remoteReferencePolicy"`
+	ContentRating         string          `json:"contentRating"`
 	Character             json.RawMessage `json:"character,omitempty"`
 }
 
 // OfficialAssetReferenceForUser 返回一条已发布官方素材的直接引用载荷
 // （路径 B 的读取端）。调用方拿到它之后是否能直接插入画布，
 // 由画布插入契约决定；本方法不创建任何资产记录。
-func (s *Service) OfficialAssetReferenceForUser(userID string, id string) (OfficialAssetReference, error) {
+func (s *Service) OfficialAssetReferenceForUser(userID string, id string, adultAccess bool) (OfficialAssetReference, error) {
 	if strings.TrimSpace(userID) == "" {
 		return OfficialAssetReference{}, Unauthorized("请先登录")
 	}
@@ -994,10 +1030,14 @@ func (s *Service) OfficialAssetReferenceForUser(userID string, id string) (Offic
 	if err != nil {
 		return OfficialAssetReference{}, err
 	}
+	if model.NormalizeContentRating(asset.ContentRating) == model.ContentRatingAdult && !adultAccess {
+		return OfficialAssetReference{}, NotFound("官方素材不存在")
+	}
 	ref := OfficialAssetReference{
 		OfficialAssetID: asset.ID,
 		MediaType:       asset.MediaType, Title: asset.Title,
 		RemoteReferencePolicy: model.NormalizeOfficialAssetRemoteReferencePolicy(asset.RemoteReferencePolicy),
+		ContentRating:         model.NormalizeContentRating(asset.ContentRating),
 	}
 	if asset.ResourceID != "" {
 		ref.StorageKey = "resource:" + asset.ResourceID

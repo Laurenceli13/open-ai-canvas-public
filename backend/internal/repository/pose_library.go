@@ -12,13 +12,14 @@ import (
 
 // PoseLibraryFilter 是姿势库列表的筛选条件。VisibleOnly 只返回已启用且图片已同步的条目。
 type PoseLibraryFilter struct {
-	Keyword     string
-	SourceKey   string
-	System      string
-	Category    string
-	Angle       string
-	Status      string
-	VisibleOnly bool
+	Keyword      string
+	SourceKey    string
+	System       string
+	Category     string
+	Angle        string
+	Status       string
+	VisibleOnly  bool
+	IncludeAdult bool
 }
 
 type PoseLibraryFacet struct {
@@ -46,6 +47,9 @@ func (r *Repository) poseLibraryQuery(filter PoseLibraryFilter) *gorm.DB {
 	query := r.db.Model(&model.PoseLibraryItem{})
 	if filter.VisibleOnly {
 		query = query.Where("enabled = ? AND status = ?", true, model.PoseLibraryStatusReady)
+	}
+	if !filter.IncludeAdult {
+		query = query.Where("content_rating = ?", model.ContentRatingGeneral)
 	}
 	if filter.SourceKey != "" {
 		query = query.Where("source_key = ?", filter.SourceKey)
@@ -268,13 +272,22 @@ func (r *Repository) PoseLibraryGroupPage(filter PoseLibraryFilter, limit int, o
 	return keys, total, nil
 }
 
-func (r *Repository) PoseLibraryVisibleItemsByGroups(groupKeys []string) ([]model.PoseLibraryItem, error) {
+func (r *Repository) PoseLibraryVisibleItemsByGroups(groupKeys []string, includeAdult bool) ([]model.PoseLibraryItem, error) {
 	var items []model.PoseLibraryItem
 	if len(groupKeys) == 0 {
 		return items, nil
 	}
-	err := r.poseLibraryQuery(PoseLibraryFilter{VisibleOnly: true}).Where("group_key IN ?", groupKeys).Order("sort_order asc, id asc").Find(&items).Error
+	err := r.poseLibraryQuery(PoseLibraryFilter{VisibleOnly: true, IncludeAdult: includeAdult}).Where("group_key IN ?", groupKeys).Order("sort_order asc, id asc").Find(&items).Error
 	return items, err
+}
+
+func (r *Repository) PoseLibraryAdultGroupCount() (int64, error) {
+	var total int64
+	err := r.poseLibraryQuery(PoseLibraryFilter{VisibleOnly: true, IncludeAdult: true}).
+		Where("content_rating = ?", model.ContentRatingAdult).
+		Distinct("group_key").
+		Count(&total).Error
+	return total, err
 }
 
 // PoseLibraryGroupFacets 统计每个取值下的姿势数（按分组去重），用于筛选项计数。

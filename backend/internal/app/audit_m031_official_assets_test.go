@@ -41,7 +41,7 @@ func TestM031OfficialAssetsPageBatchesResourceLookup(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	page, err := svc.officialAssetsPage("", 1, 120, OfficialAssetPageFilter{}, true)
+	page, err := svc.officialAssetsPage("", 1, 120, OfficialAssetPageFilter{}, true, false)
 	db.Callback().Query().Remove("m031_count_official_res_queries")
 	if err != nil {
 		t.Fatalf("officialAssetsPage failed: %v", err)

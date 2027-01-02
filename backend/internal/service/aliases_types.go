@@ -133,6 +133,7 @@ type (
 	AssetsSyncRequest                      = app.AssetsSyncRequest
 	AuthError                              = app.AuthError
 	AuthSessionResult                      = app.AuthSessionResult
+	AdultContentStatus                     = app.AdultContentStatus
 	AuthUser                               = app.AuthUser
 	BillingOrderPage                       = app.BillingOrderPage
 	BindCharacterVoiceRequest              = app.BindCharacterVoiceRequest

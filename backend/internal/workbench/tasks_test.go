@@ -97,6 +97,29 @@ func TestResolveImageTaskAcceptsPublishedRemoteOfficialAsset(t *testing.T) {
 	}
 }
 
+func TestResolveImageTaskRequiresAdultConfirmationForAdultOfficialAsset(t *testing.T) {
+	s, db, _ := newWorkbenchTest(t)
+	official := model.OfficialAsset{
+		ID: "official-adult", ExternalURL: "https://assets.example/adult.png",
+		Title: "成人姿势", MediaType: model.OfficialAssetMediaTypeImage,
+		ContentRating: model.ContentRatingAdult, Status: model.OfficialAssetStatusPublished,
+	}
+	if err := db.Create(&official).Error; err != nil {
+		t.Fatal(err)
+	}
+	request := TaskInput{
+		Kind: KindImage, Prompt: "use this pose", Model: "image-model", ChannelID: "channel",
+		References: []TaskReference{{OfficialAssetID: official.ID, Kind: "image"}},
+	}
+	if _, err := s.ResolveTask("user", request); err == nil {
+		t.Fatal("adult official reference accepted without confirmation")
+	}
+	request.AdultContentAccess = true
+	if _, err := s.ResolveTask("user", request); err != nil {
+		t.Fatalf("confirmed adult official reference rejected: %v", err)
+	}
+}
+
 func TestResolveImageTaskValidatesOfficialAssetSourceAndStatus(t *testing.T) {
 	s, db, _ := newWorkbenchTest(t)
 	shared := model.Resource{ID: "shared-official", UserID: "admin", Kind: "image", Status: model.ResourceStatusReady}

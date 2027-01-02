@@ -202,6 +202,14 @@ description: 信封、错误码与 OpenAPI
 
 官方素材同时返回 `contentRating`，值为 `general` 或 `adult`。评级按来源和二级分类计算，并写入素材记录，后续同步继承。普通用户的列表、详情、引用、导入和任务准入默认只允许 `general` 素材；当前登录会话确认成年后，才可请求 `adult` 或 `all` 并访问成人素材。管理员后台不受用户端成人过滤影响。
 
+### 成人内容会话确认
+
+- `GET /api/adult-content`：返回当前登录会话的 `enabled`、`confirmedAt` 和 `consentVersion`。
+- `POST /api/adult-content/confirm`：确认当前会话已满 18 周岁，写入确认时间和协议版本。
+- `DELETE /api/adult-content`：关闭当前会话的成人内容访问。
+
+确认状态绑定当前登录会话，退出登录、会话过期或更换设备后自动失效。官方素材与独立姿势库的列表、详情、引用、文件、选用和任务准入都会重新校验该状态，前端隐藏不能代替服务端校验。
+
 ## 系统更新来源
 
 以下接口仅管理员可用，使用登录 Cookie 和统一业务信封，由 Backend 通过已认证 Unix Socket 调用宿主机 Host Updater。

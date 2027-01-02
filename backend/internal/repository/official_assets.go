@@ -34,6 +34,7 @@ type OfficialAssetPageFilter struct {
 	Tag               string
 	Query             string
 	Status            string
+	ContentRating     string
 }
 
 const (
@@ -76,6 +77,9 @@ func officialAssetFilteredQuery(query *gorm.DB, filter OfficialAssetPageFilter, 
 			pattern, pattern, pattern, pattern, pattern, pattern,
 		)
 	}
+	if value := strings.TrimSpace(filter.ContentRating); value != "" && value != "all" {
+		query = query.Where("content_rating = ?", value)
+	}
 	return query
 }
 
@@ -96,6 +100,12 @@ func (r *Repository) OfficialAssetsPage(page int, pageSize int, filter OfficialA
 	}
 	err := query.Order("sort_order ASC, updated_at DESC, id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&assets).Error
 	return assets, total, err
+}
+
+func (r *Repository) OfficialAssetCount(filter OfficialAssetPageFilter, publishedOnly bool) (int64, error) {
+	var total int64
+	err := officialAssetFilteredQuery(r.db.Model(&model.OfficialAsset{}), filter, publishedOnly).Count(&total).Error
+	return total, err
 }
 
 // OfficialAssetFacets 返回媒体类型、宽泛分类与两级素材分类计数。

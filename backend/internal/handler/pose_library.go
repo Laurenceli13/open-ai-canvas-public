@@ -23,7 +23,7 @@ func RegisterPoseLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		catalog, err := svc.PoseLibraryCatalog(user, service.PoseLibraryCatalogQuery{
-			Keyword: c.Query("keyword"), System: c.Query("system"), Category: c.Query("category"), Angle: c.Query("angle"), Page: page, PageSize: pageSize,
+			Keyword: c.Query("keyword"), System: c.Query("system"), Category: c.Query("category"), Angle: c.Query("angle"), Page: page, PageSize: pageSize, IncludeAdult: adultContentAccess(c, svc),
 		})
 		if err != nil {
 			failService(c, err)
@@ -46,7 +46,7 @@ func RegisterPoseLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failBind(c, err)
 			return
 		}
-		items, err := svc.UsePoseLibraryItems(user, req.IDs)
+		items, err := svc.UsePoseLibraryItems(user, req.IDs, adultContentAccess(c, svc))
 		if err != nil {
 			failService(c, err)
 			return
@@ -163,7 +163,7 @@ func servePoseLibraryFile(c *gin.Context, svc *service.Service, variant service.
 		failService(c, err)
 		return
 	}
-	opened, err := svc.OpenPoseLibraryFile(user, c.Param("id"), variant)
+	opened, err := svc.OpenPoseLibraryFile(user, c.Param("id"), variant, adultContentAccess(c, svc))
 	if err != nil {
 		failService(c, err)
 		return

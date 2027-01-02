@@ -25,6 +25,7 @@ type TaskInput struct {
 	Parameters         map[string]any  `json:"parameters,omitempty"`
 	References         []TaskReference `json:"references,omitempty"`
 	Batch              *TaskBatch      `json:"batch,omitempty"`
+	AdultContentAccess bool            `json:"-"`
 }
 
 // TaskBatch 关联同一次提交拆出的多个任务（例如一次生成 3 条视频），
@@ -172,6 +173,9 @@ func (s *Service) ResolveTask(userID string, req TaskInput) (*TaskResolution, er
 			official, err := s.repo.OfficialAssetByID(officialAssetID)
 			if err != nil || official.DeletedAt != nil || official.Status != model.OfficialAssetStatusPublished || official.MediaType != ref.Kind || (strings.TrimSpace(official.ResourceID) == "" && strings.TrimSpace(official.ExternalURL) == "") {
 				return nil, kernel.BadAuthRequest("官方参考素材不存在、已下架或类型不匹配")
+			}
+			if model.NormalizeContentRating(official.ContentRating) == model.ContentRatingAdult && !req.AdultContentAccess {
+				return nil, kernel.BadAuthRequest("官方参考素材需要先确认已满18周岁")
 			}
 			durationMs := int64(0)
 			if official.ResourceID != "" {

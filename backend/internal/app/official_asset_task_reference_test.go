@@ -63,6 +63,31 @@ func TestApplyStoredReferenceMediaMetadataValidatesOfficialAssets(t *testing.T) 
 	}
 }
 
+func TestApplyStoredReferenceMediaMetadataRequiresAdultConfirmation(t *testing.T) {
+	svc, db, _ := newResourceDeletionTestService(t)
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
+	official := model.OfficialAsset{
+		ID: "official-adult-task", ExternalURL: "http://127.0.0.1/adult.png",
+		Title: "成人姿势", MediaType: model.OfficialAssetMediaTypeImage,
+		ContentRating: model.ContentRatingAdult, Status: model.OfficialAssetStatusPublished,
+	}
+	if err := db.Create(&official).Error; err != nil {
+		t.Fatal(err)
+	}
+	input := map[string]any{
+		"mode": "image",
+		"referenceImages": []any{map[string]any{
+			"officialAssetId": official.ID,
+		}},
+	}
+	if err := svc.applyStoredReferenceMediaMetadataWithAdult("user", input, false); err == nil || !strings.Contains(err.Error(), "18周岁") {
+		t.Fatalf("locked adult reference error = %v", err)
+	}
+	if err := svc.applyStoredReferenceMediaMetadataWithAdult("user", input, true); err != nil {
+		t.Fatalf("confirmed adult reference rejected: %v", err)
+	}
+}
+
 func TestApplyStoredReferenceMediaMetadataUsesSharedOfficialResourceMetadata(t *testing.T) {
 	svc, db, _ := newResourceDeletionTestService(t)
 	resource := model.Resource{

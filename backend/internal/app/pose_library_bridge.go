@@ -68,14 +68,14 @@ func (s *Service) PoseLibraryCatalog(actor *model.User, query PoseLibraryCatalog
 	return s.poseLibraryDomain().Catalog(actor, query)
 }
 
-func (s *Service) OpenPoseLibraryFile(actor *model.User, id string, variant PoseLibraryFileVariant) (*PoseLibraryOpenedFile, error) {
-	return s.poseLibraryDomain().OpenFile(actor, id, variant)
+func (s *Service) OpenPoseLibraryFile(actor *model.User, id string, variant PoseLibraryFileVariant, allowAdult bool) (*PoseLibraryOpenedFile, error) {
+	return s.poseLibraryDomain().OpenFile(actor, id, variant, allowAdult)
 }
 
 // UsePoseLibraryItems 把选中的姿势原图复制成当前用户的资源，画布节点和生成任务只引用用户自己的资源。
 // 上传幂等键绑定条目与原图摘要：同一用户重复插入同一张图复用已有资源，不重复占用额度。
-func (s *Service) UsePoseLibraryItems(actor *model.User, ids []string) ([]PoseLibraryUseResult, error) {
-	sources, err := s.poseLibraryDomain().ImagesForUse(actor, ids)
+func (s *Service) UsePoseLibraryItems(actor *model.User, ids []string, allowAdult bool) ([]PoseLibraryUseResult, error) {
+	sources, err := s.poseLibraryDomain().ImagesForUse(actor, ids, allowAdult)
 	if err != nil {
 		return nil, err
 	}

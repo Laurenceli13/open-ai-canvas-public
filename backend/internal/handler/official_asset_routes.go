@@ -154,8 +154,9 @@ func listOfficialAssetsHandler(svc *service.Service) gin.HandlerFunc {
 			SecondaryCategory: c.Query("secondaryCategory"),
 			Tag:               c.Query("tag"),
 			Query:             c.Query("q"),
+			ContentRating:     c.Query("contentRating"),
 		}
-		result, err := svc.OfficialAssetsPage(user.ID, page, pageSize, filter)
+		result, err := svc.OfficialAssetsPage(user.ID, page, pageSize, filter, adultContentAccess(c, svc))
 		if err != nil {
 			failService(c, err)
 			return
@@ -171,7 +172,7 @@ func getOfficialAssetHandler(svc *service.Service) gin.HandlerFunc {
 			failService(c, err)
 			return
 		}
-		detail, err := svc.OfficialAssetDetail(user.ID, strings.TrimSpace(c.Param("id")))
+		detail, err := svc.OfficialAssetDetail(user.ID, strings.TrimSpace(c.Param("id")), adultContentAccess(c, svc))
 		if err != nil {
 			failService(c, err)
 			return
@@ -187,7 +188,7 @@ func importOfficialAssetToLibraryHandler(svc *service.Service) gin.HandlerFunc {
 			failService(c, err)
 			return
 		}
-		result, err := svc.ImportOfficialAssetToLibrary(user.ID, strings.TrimSpace(c.Param("id")))
+		result, err := svc.ImportOfficialAssetToLibrary(user.ID, strings.TrimSpace(c.Param("id")), adultContentAccess(c, svc))
 		if err != nil {
 			failService(c, err)
 			return
@@ -217,7 +218,7 @@ func importOfficialAssetToProjectHandler(svc *service.Service) gin.HandlerFunc {
 			fail(c, http.StatusBadRequest, errEmptyProjectID)
 			return
 		}
-		result, err := svc.ImportOfficialAssetToProject(user.ID, req.ProjectID, strings.TrimSpace(c.Param("id")))
+		result, err := svc.ImportOfficialAssetToProject(user.ID, req.ProjectID, strings.TrimSpace(c.Param("id")), adultContentAccess(c, svc))
 		if err != nil {
 			failService(c, err)
 			return
@@ -236,7 +237,7 @@ func getOfficialAssetReferenceHandler(svc *service.Service) gin.HandlerFunc {
 			failService(c, err)
 			return
 		}
-		reference, err := svc.OfficialAssetReferenceForUser(user.ID, strings.TrimSpace(c.Param("id")))
+		reference, err := svc.OfficialAssetReferenceForUser(user.ID, strings.TrimSpace(c.Param("id")), adultContentAccess(c, svc))
 		if err != nil {
 			failService(c, err)
 			return

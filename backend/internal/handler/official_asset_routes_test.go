@@ -108,6 +108,7 @@ func setupOfficialAssetTestEnv(t *testing.T) *officialAssetTestEnv {
 	svc := service.New(repository.New(db), t.TempDir())
 	router := gin.New()
 	RegisterOfficialAssetRoutes(router.Group("/api"), svc)
+	RegisterAdultContentRoutes(router.Group("/api"), svc)
 	return &officialAssetTestEnv{
 		db: db, router: router,
 		adminCookie: "admin-session.test-token",
@@ -334,6 +335,76 @@ func TestOfficialAssetsUserVisibility(t *testing.T) {
 	}
 	if page.Total != 1 || page.Items[0].ID != legacy.ID || page.Items[0].PrimaryCategory != "其他素材" || page.Items[0].SecondaryCategory != "其他" {
 		t.Fatalf("legacy taxonomy keyword search = %#v", page)
+	}
+}
+
+func TestOfficialAssetsAdultContentRequiresSessionConfirmation(t *testing.T) {
+	env := setupOfficialAssetTestEnv(t)
+	env.requireOfficialAssetPluginGate(t)
+	now := time.Now().UTC()
+	adult := model.OfficialAsset{
+		ID: "oa-published-adult", ResourceID: "res-image", Title: "成人姿势",
+		MediaType: model.OfficialAssetMediaTypeImage, Category: model.AssetCategoryCharacter,
+		PrimaryCategory: "人物姿势", SecondaryCategory: "靠近与互动", ContentRating: model.ContentRatingAdult,
+		TagsJSON: `[]`, Status: model.OfficialAssetStatusPublished, SortOrder: 99,
+		CreatedBy: "admin-user", CreatedAt: now, UpdatedAt: now, PublishedAt: &now,
+	}
+	if err := env.db.Create(&adult).Error; err != nil {
+		t.Fatal(err)
+	}
+	status, envelope := env.call(t, http.MethodGet, "/api/official-assets", nil, env.userCookie)
+	if status != http.StatusOK {
+		t.Fatalf("list general status = %d", status)
+	}
+	var page struct {
+		Items         []struct{ ID string } `json:"items"`
+		AdultCount    int64                 `json:"adultCount"`
+		AdultUnlocked bool                  `json:"adultUnlocked"`
+	}
+	if err := json.Unmarshal(envelope.Data, &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.AdultCount != 1 || page.AdultUnlocked {
+		t.Fatalf("locked page metadata = %+v", page)
+	}
+	for _, item := range page.Items {
+		if item.ID == adult.ID {
+			t.Fatalf("locked page exposed adult asset: %+v", item)
+		}
+	}
+	if status, _ := env.call(t, http.MethodGet, "/api/official-assets/"+adult.ID, nil, env.userCookie); status != http.StatusNotFound {
+		t.Fatalf("locked detail status = %d", status)
+	}
+	if status, _ := env.call(t, http.MethodGet, "/api/official-assets/"+adult.ID+"/reference", nil, env.userCookie); status != http.StatusNotFound {
+		t.Fatalf("locked reference status = %d", status)
+	}
+	if status, _ := env.call(t, http.MethodPost, "/api/adult-content/confirm", nil, env.userCookie); status != http.StatusOK {
+		t.Fatalf("confirm status = %d", status)
+	}
+	status, envelope = env.call(t, http.MethodGet, "/api/official-assets?contentRating=all", nil, env.userCookie)
+	if status != http.StatusOK {
+		t.Fatalf("unlocked list status = %d", status)
+	}
+	if err := json.Unmarshal(envelope.Data, &page); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range page.Items {
+		if item.ID == adult.ID {
+			found = true
+		}
+	}
+	if !found || !page.AdultUnlocked {
+		t.Fatalf("unlocked page did not expose adult asset: %+v", page)
+	}
+	if status, _ := env.call(t, http.MethodGet, "/api/official-assets/"+adult.ID, nil, env.userCookie); status != http.StatusOK {
+		t.Fatalf("unlocked detail status = %d", status)
+	}
+	if status, _ := env.call(t, http.MethodDelete, "/api/adult-content", nil, env.userCookie); status != http.StatusOK {
+		t.Fatalf("disable status = %d", status)
+	}
+	if status, _ := env.call(t, http.MethodGet, "/api/official-assets/"+adult.ID, nil, env.userCookie); status != http.StatusNotFound {
+		t.Fatalf("disabled detail status = %d", status)
 	}
 }
 

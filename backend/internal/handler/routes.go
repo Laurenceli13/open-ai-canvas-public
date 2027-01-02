@@ -49,6 +49,7 @@ func registerTaskSubmissionRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		req.TraceID = TraceID(c)
 		req.RequestID = RequestID(c)
+		req.AdultContentAccess = adultContentAccess(c, svc)
 		if teamID := c.Param("teamId"); teamID != "" {
 			result, err := svc.TeamWorkspaceTask(user.ID, teamID, req, strings.HasSuffix(c.FullPath(), "/quote"))
 			if err != nil {

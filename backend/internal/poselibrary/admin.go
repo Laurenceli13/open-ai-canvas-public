@@ -80,7 +80,7 @@ func (s *Service) AdminList(actor *model.User, query AdminQuery) (*AdminPage, er
 	}
 	page, pageSize := normalizePage(query.Page, query.PageSize)
 	pageSize = min(max(pageSize, 1), 100)
-	items, total, err := s.repo.AdminPoseLibraryItems(repository.PoseLibraryFilter{Keyword: clip(query.Keyword, 80), SourceKey: clip(query.SourceKey, 64), System: clip(query.System, 80), Status: query.Status}, pageSize, (page-1)*pageSize)
+	items, total, err := s.repo.AdminPoseLibraryItems(repository.PoseLibraryFilter{Keyword: clip(query.Keyword, 80), SourceKey: clip(query.SourceKey, 64), System: clip(query.System, 80), Status: query.Status, IncludeAdult: true}, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +226,7 @@ func (s *Service) Bulk(actor *model.User, req BulkRequest) (*BulkResult, error) 
 			return nil, kernel.BadAuthRequest("请指定条目或体系")
 		}
 		var err error
-		ids, err = s.repo.PoseLibraryItemIDs(repository.PoseLibraryFilter{SourceKey: clip(req.SourceKey, 64), System: system})
+		ids, err = s.repo.PoseLibraryItemIDs(repository.PoseLibraryFilter{SourceKey: clip(req.SourceKey, 64), System: system, IncludeAdult: true})
 		if err != nil {
 			return nil, err
 		}

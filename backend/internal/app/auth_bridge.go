@@ -21,6 +21,7 @@ type (
 	PublicAuthSettings          = auth.PublicAuthSettings
 	AuthSessionResult           = auth.AuthSessionResult
 	AuthUser                    = auth.AuthUser
+	AdultContentStatus          = auth.AdultContentStatus
 	RegistrationSettingRequest  = auth.RegistrationSettingRequest
 	PublicRegistrationSetting   = auth.PublicRegistrationSetting
 	CaptchaSettingRequest       = auth.CaptchaSettingRequest
@@ -197,6 +198,22 @@ func (s *Service) LogoutForExpectedUser(cookieValue, expectedUserID string, cont
 
 func (s *Service) CurrentUser(cookieValue string) (*model.User, error) {
 	return s.authDomain().CurrentUser(cookieValue)
+}
+
+func (s *Service) AdultContentStatus(cookieValue string) (*AdultContentStatus, error) {
+	return s.authDomain().AdultContentStatus(cookieValue)
+}
+
+func (s *Service) AdultContentEnabled(cookieValue string) (bool, error) {
+	return s.authDomain().AdultContentEnabled(cookieValue)
+}
+
+func (s *Service) ConfirmAdultContent(cookieValue string) (*AdultContentStatus, error) {
+	return s.authDomain().ConfirmAdultContent(cookieValue)
+}
+
+func (s *Service) DisableAdultContent(cookieValue string) (*AdultContentStatus, error) {
+	return s.authDomain().DisableAdultContent(cookieValue)
 }
 
 func (s *Service) PublicAuthUser(user *model.User) (AuthUser, error) {

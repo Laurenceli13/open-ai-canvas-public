@@ -123,6 +123,20 @@ func (r *Repository) AuthSession(id string) (*model.AuthSession, error) {
 	return &session, nil
 }
 
+func (r *Repository) SetAuthSessionAdultContent(id string, confirmedAt *time.Time, consentVersion string) error {
+	result := r.db.Model(&model.AuthSession{}).Where("id = ?", id).Updates(map[string]any{
+		"adult_confirmed_at":    confirmedAt,
+		"adult_consent_version": consentVersion,
+	})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
 func (r *Repository) DeleteAuthSession(id string) error {
 	return r.db.Delete(&model.AuthSession{}, "id = ?", id).Error
 }

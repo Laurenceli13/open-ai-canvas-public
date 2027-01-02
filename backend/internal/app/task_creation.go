@@ -46,7 +46,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	if err := s.applyStoredReferenceMediaMetadata(userID, normalizedInput); err != nil {
+	if err := s.applyStoredReferenceMediaMetadataWithAdult(userID, normalizedInput, req.AdultContentAccess); err != nil {
 		return nil, err
 	}
 	layeredGeneration, err := taskInputRequestsLayeredGeneration(normalizedInput)
@@ -511,6 +511,10 @@ func taskInputIsMuseAudio(input map[string]any) bool {
 // 同时校验 resource: 与 officialAssetId 引用。官方远程素材只保留服务端 ID，
 // 不接受客户端声明的 URL、字节数或宽高；其他外部引用由能力校验按协议处理。
 func (s *Service) applyStoredReferenceMediaMetadata(userID string, input map[string]any) error {
+	return s.applyStoredReferenceMediaMetadataWithAdult(userID, input, false)
+}
+
+func (s *Service) applyStoredReferenceMediaMetadataWithAdult(userID string, input map[string]any, adultAccess bool) error {
 	for _, name := range []string{"referenceImages", "referenceVideos", "referenceAudios"} {
 		list, ok := input[name].([]any)
 		if !ok {
@@ -538,6 +542,9 @@ func (s *Service) applyStoredReferenceMediaMetadata(userID string, input map[str
 				official, err := s.loadPublishedOfficialAsset(officialAssetID)
 				if err != nil || official.MediaType != model.OfficialAssetMediaTypeImage {
 					return BadAuthRequest(fmt.Sprintf("第 %d 个官方参考素材不存在、已下架或类型不匹配", index+1))
+				}
+				if model.NormalizeContentRating(official.ContentRating) == model.ContentRatingAdult && !adultAccess {
+					return BadAuthRequest(fmt.Sprintf("第 %d 个官方参考素材需要先确认已满18周岁", index+1))
 				}
 				for _, field := range []string{"bytes", "durationMs", "width", "height", "mimeType"} {
 					delete(media, field)
