@@ -339,3 +339,46 @@ func TestOfficialOnDemandReferenceHonorsModelImageLimits(t *testing.T) {
 		t.Fatalf("oversized official reference retained delivery: %#v", input.ReferenceImages[0])
 	}
 }
+
+func TestOfficialOnDemandReferenceHonorsTaskTotalBudget(t *testing.T) {
+	payload := officialReferenceTestPNG(t)
+	server, requests := officialReferenceTestServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "image/png")
+		_, _ = writer.Write(payload)
+	})
+	service, db, _ := newOfficialReferenceTestService(t)
+	official := model.OfficialAsset{
+		ID: "official-task-budget", ExternalURL: server.URL + "/pose.png",
+		MediaType: model.OfficialAssetMediaTypeImage, Status: model.OfficialAssetStatusPublished,
+		RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyOnDemand,
+	}
+	if err := db.Create(&official).Error; err != nil {
+		t.Fatal(err)
+	}
+	cache := officialReferenceCache{
+		"already-loaded": {bytes: officialReferenceTaskBudget - 10, dataURL: "data:image/png;base64,AA==", mimeType: "image/png"},
+	}
+	media := providerMedia{OfficialAssetID: official.ID, Type: "image/*"}
+	err := service.hydrateOfficialProviderMedia("user", &media, providerMediaHydrationPolicy{forceBase64: true}, cache)
+	if err == nil || !strings.Contains(err.Error(), "总量超过 128MB") {
+		t.Fatalf("task memory budget error = %v", err)
+	}
+	if requests.Load() != 1 {
+		t.Fatalf("task memory budget fetch requests = %d, want 1", requests.Load())
+	}
+	if media.DataURL != "" || media.URL != "" {
+		t.Fatalf("task memory budget retained media: %#v", media)
+	}
+
+	fullCache := officialReferenceCache{
+		"already-loaded": {bytes: officialReferenceTaskBudget, dataURL: "data:image/png;base64,AA==", mimeType: "image/png"},
+	}
+	before := requests.Load()
+	err = service.hydrateOfficialProviderMedia("user", &media, providerMediaHydrationPolicy{forceBase64: true}, fullCache)
+	if err == nil || !strings.Contains(err.Error(), "总量超过 128MB") {
+		t.Fatalf("full task memory budget error = %v", err)
+	}
+	if requests.Load() != before {
+		t.Fatalf("full task memory budget performed remote read: %d -> %d", before, requests.Load())
+	}
+}

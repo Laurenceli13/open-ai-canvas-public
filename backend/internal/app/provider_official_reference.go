@@ -25,6 +25,7 @@ import (
 const (
 	officialReferenceFetchTimeout = 20 * time.Second
 	officialReferenceFetchHardMax = int64(64 << 20)
+	officialReferenceTaskBudget   = int64(128 << 20)
 )
 
 type officialReferenceCache map[string]officialReferenceMedia
@@ -35,6 +36,14 @@ type officialReferenceMedia struct {
 	bytes    int64
 	width    int
 	height   int
+}
+
+func (c officialReferenceCache) totalBytes() int64 {
+	var total int64
+	for _, item := range c {
+		total += item.bytes
+	}
+	return total
 }
 
 func (s *Service) hydrateOfficialProviderMedia(userID string, media *providerMedia, policy providerMediaHydrationPolicy, cache officialReferenceCache) error {
@@ -89,7 +98,11 @@ func (s *Service) hydrateOfficialProviderMedia(userID string, media *providerMed
 
 	cached, ok := cache[official.ID]
 	if !ok {
-		fetched, fetchErr := s.fetchOfficialReferenceImage(parsed, policy)
+		remaining := officialReferenceTaskBudget - cache.totalBytes()
+		if remaining <= 0 {
+			return officialReferenceTaskBudgetError()
+		}
+		fetched, fetchErr := s.fetchOfficialReferenceImage(parsed, policy, remaining)
 		if fetchErr != nil {
 			return fetchErr
 		}
@@ -117,17 +130,18 @@ func officialReferenceCanUseURL(policy providerMediaHydrationPolicy) bool {
 	return policy.requireURL || policy.preferURL
 }
 
-func (s *Service) fetchOfficialReferenceImage(target *url.URL, policy providerMediaHydrationPolicy) (officialReferenceMedia, error) {
+func (s *Service) fetchOfficialReferenceImage(target *url.URL, policy providerMediaHydrationPolicy, taskRemaining int64) (officialReferenceMedia, error) {
 	runtimePolicy, err := s.RuntimePolicy()
 	if err != nil {
 		return officialReferenceMedia{}, err
 	}
-	limit := min(megabytes(runtimePolicy.Resource.ResourceUploadMB), officialReferenceFetchHardMax)
+	modelLimit := min(megabytes(runtimePolicy.Resource.ResourceUploadMB), officialReferenceFetchHardMax)
 	if policy.imageOnly {
-		limit = min(limit, textModelImageCompressionMaxInput)
+		modelLimit = min(modelLimit, textModelImageCompressionMaxInput)
 	} else if policy.maxBytes > 0 {
-		limit = min(limit, policy.maxBytes)
+		modelLimit = min(modelLimit, policy.maxBytes)
 	}
+	limit := min(modelLimit, taskRemaining)
 	if limit <= 0 {
 		return officialReferenceMedia{}, errors.New("官方远程参考素材大小限制无效")
 	}
@@ -152,6 +166,9 @@ func (s *Service) fetchOfficialReferenceImage(target *url.URL, policy providerMe
 		return officialReferenceMedia{}, fmt.Errorf("官方远程参考素材读取失败：HTTP %d", resp.StatusCode)
 	}
 	if resp.ContentLength > limit {
+		if taskRemaining < modelLimit && resp.ContentLength > taskRemaining {
+			return officialReferenceMedia{}, officialReferenceTaskBudgetError()
+		}
 		return officialReferenceMedia{}, errors.New("官方远程参考素材超过当前模型大小限制")
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
@@ -165,6 +182,9 @@ func (s *Service) fetchOfficialReferenceImage(target *url.URL, policy providerMe
 		return officialReferenceMedia{}, errors.New("官方远程参考素材内容为空")
 	}
 	if int64(len(data)) > limit {
+		if taskRemaining < modelLimit && int64(len(data)) > taskRemaining {
+			return officialReferenceMedia{}, officialReferenceTaskBudgetError()
+		}
 		return officialReferenceMedia{}, errors.New("官方远程参考素材超过当前模型大小限制")
 	}
 	mimeType, width, height, err := validateOfficialReferenceImage(data)
@@ -199,6 +219,10 @@ func (s *Service) fetchOfficialReferenceImage(target *url.URL, policy providerMe
 		width:    width,
 		height:   height,
 	}, nil
+}
+
+func officialReferenceTaskBudgetError() error {
+	return fmt.Errorf("本次官方参考图片总量超过 %dMB 限制，请减少参考图后重试", officialReferenceTaskBudget>>20)
 }
 
 func validateOfficialReferenceImage(data []byte) (string, int, int, error) {
