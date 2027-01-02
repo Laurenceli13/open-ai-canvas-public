@@ -544,7 +544,15 @@ func publicWorkbenchReferences(snapshotReferences any, input map[string]any) []m
 				resourceID = strings.TrimPrefix(storageKey, "resource:")
 			}
 		}
-		if resourceID == "" || strings.ContainsAny(resourceID, "/\\?#") {
+		officialAssetID := strings.TrimSpace(stringValue(value["officialAssetId"]))
+		if resourceID != "" && officialAssetID != "" {
+			return
+		}
+		if resourceID == "" && officialAssetID == "" {
+			return
+		}
+		if (resourceID != "" && (len(resourceID) > 80 || strings.ContainsAny(resourceID, "/\\?#"))) ||
+			(officialAssetID != "" && (len(officialAssetID) > 80 || strings.ContainsAny(officialAssetID, "/\\?#"))) {
 			return
 		}
 		kind := strings.TrimSpace(stringValue(value["kind"]))
@@ -554,7 +562,12 @@ func publicWorkbenchReferences(snapshotReferences any, input map[string]any) []m
 		if kind != "image" && kind != "video" && kind != "audio" {
 			return
 		}
-		item := map[string]any{"resourceId": resourceID, "kind": kind}
+		item := map[string]any{"kind": kind}
+		if officialAssetID != "" {
+			item["officialAssetId"] = officialAssetID
+		} else {
+			item["resourceId"] = resourceID
+		}
 		role := strings.TrimSpace(stringValue(value["role"]))
 		if role == "reference" || role == "first_frame" || role == "last_frame" {
 			item["role"] = role

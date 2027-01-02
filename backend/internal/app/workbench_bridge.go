@@ -54,6 +54,13 @@ func (g workbenchAdminGate) WorkbenchResourceAccess(resourceID string) (string, 
 	return access.URL, nil
 }
 
+func (g workbenchAdminGate) RequireWorkbenchOfficialAssetAccess(userID string) error {
+	if g.svc == nil {
+		return Unauthorized("请先登录")
+	}
+	return g.svc.requireOfficialAssetLibraryForUser(userID)
+}
+
 func (s *Service) workbenchDomain() *workbench.Service {
 	if s == nil {
 		return workbench.New(nil, nil, nil)

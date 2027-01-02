@@ -40,26 +40,28 @@ const (
 )
 
 type GitHubAssetFeed struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Kind         string `json:"kind"`
-	Format       string `json:"format,omitempty"`
-	DataURL      string `json:"dataUrl"`
-	AssetBaseURL string `json:"assetBaseUrl"`
-	RepoURL      string `json:"repoUrl,omitempty"`
-	SourceName   string `json:"sourceName,omitempty"`
-	LicenseNote  string `json:"licenseNote,omitempty"`
-	UsageNote    string `json:"usageNote,omitempty"`
+	ID                    string `json:"id"`
+	Name                  string `json:"name"`
+	Kind                  string `json:"kind"`
+	Format                string `json:"format,omitempty"`
+	DataURL               string `json:"dataUrl"`
+	AssetBaseURL          string `json:"assetBaseUrl"`
+	RepoURL               string `json:"repoUrl,omitempty"`
+	SourceName            string `json:"sourceName,omitempty"`
+	LicenseNote           string `json:"licenseNote,omitempty"`
+	UsageNote             string `json:"usageNote,omitempty"`
+	RemoteReferencePolicy string `json:"remoteReferencePolicy,omitempty"`
 }
 
 type GitHubAssetSource struct {
-	Name         string            `json:"name"`
-	RepoURL      string            `json:"repoUrl"`
-	Feeds        []GitHubAssetFeed `json:"feeds"`
-	DataURL      string            `json:"dataUrl,omitempty"`
-	AssetBaseURL string            `json:"assetBaseUrl,omitempty"`
-	LicenseNote  string            `json:"licenseNote"`
-	UsageNote    string            `json:"usageNote"`
+	Name                  string            `json:"name"`
+	RepoURL               string            `json:"repoUrl"`
+	Feeds                 []GitHubAssetFeed `json:"feeds"`
+	DataURL               string            `json:"dataUrl,omitempty"`
+	AssetBaseURL          string            `json:"assetBaseUrl,omitempty"`
+	LicenseNote           string            `json:"licenseNote"`
+	UsageNote             string            `json:"usageNote"`
+	RemoteReferencePolicy string            `json:"remoteReferencePolicy"`
 }
 
 type GitHubAssetSourceSetting struct {
@@ -175,11 +177,12 @@ func normalizeOfficialAssetTaxonomy(primary, secondary string) (string, string) 
 
 func defaultGitHubAssetSource() GitHubAssetSource {
 	return GitHubAssetSource{
-		Name:        "AI 参考图库合集",
-		RepoURL:     defaultGitHubAssetRepoURL,
-		Feeds:       defaultGitHubAssetFeeds(),
-		LicenseNote: "代码采用 MIT 许可；图片、原始数据和中文整理数据不适用 MIT，商用或再分发前请遵守各原站许可。姿势中文数据同时保留 Anhao 署名。详见仓库 THIRD_PARTY_NOTICES.md。",
-		UsageNote:   "远程按需引用，仅供创作参考；请勿批量下载、镜像、打包或转售原始图片。",
+		Name:                  "AI 参考图库合集",
+		RepoURL:               defaultGitHubAssetRepoURL,
+		Feeds:                 defaultGitHubAssetFeeds(),
+		LicenseNote:           "代码采用 MIT 许可；图片、原始数据和中文整理数据不适用 MIT，商用或再分发前请遵守各原站许可。姿势中文数据同时保留 Anhao 署名。详见仓库 THIRD_PARTY_NOTICES.md。",
+		UsageNote:             "远程按需引用，仅供创作参考；请勿批量下载、镜像、打包或转售原始图片。",
+		RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyOnDemand,
 	}
 }
 
@@ -229,16 +232,17 @@ func defaultOpenPoseCostumeFeeds() []GitHubAssetFeed {
 	result := make([]GitHubAssetFeed, 0, len(feeds))
 	for _, item := range feeds {
 		result = append(result, GitHubAssetFeed{
-			ID:           item.id,
-			Name:         item.name,
-			Kind:         item.kind,
-			Format:       githubGalleryFormatOpenPoseCostume,
-			DataURL:      defaultOpenPoseCostumeCatalogURL,
-			AssetBaseURL: defaultOpenPoseCostumeAssetBaseURL,
-			RepoURL:      defaultOpenPoseCostumeRepoURL,
-			SourceName:   "Open Pose & Costume",
-			LicenseNote:  licenseNote,
-			UsageNote:    usageNote,
+			ID:                    item.id,
+			Name:                  item.name,
+			Kind:                  item.kind,
+			Format:                githubGalleryFormatOpenPoseCostume,
+			DataURL:               defaultOpenPoseCostumeCatalogURL,
+			AssetBaseURL:          defaultOpenPoseCostumeAssetBaseURL,
+			RepoURL:               defaultOpenPoseCostumeRepoURL,
+			SourceName:            "Open Pose & Costume",
+			LicenseNote:           licenseNote,
+			UsageNote:             usageNote,
+			RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyURLOnly,
 		})
 	}
 	return result
@@ -251,6 +255,7 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 	value.AssetBaseURL = strings.TrimRight(strings.TrimSpace(value.AssetBaseURL), "/")
 	value.LicenseNote = strings.TrimSpace(value.LicenseNote)
 	value.UsageNote = strings.TrimSpace(value.UsageNote)
+	value.RemoteReferencePolicy = strings.TrimSpace(value.RemoteReferencePolicy)
 	if value.Name == "" {
 		value.Name = defaultGitHubAssetSource().Name
 	}
@@ -271,6 +276,16 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 	if len(value.Feeds) == 0 {
 		return value, BadAuthRequest("请至少配置一个素材图库数据源")
 	}
+	if value.RemoteReferencePolicy == "" {
+		if value.RepoURL == defaultGitHubAssetRepoURL || strings.Contains(value.UsageNote, "远程按需引用") {
+			value.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyOnDemand
+		} else {
+			value.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyURLOnly
+		}
+	}
+	if !validOfficialAssetRemoteReferencePolicy(value.RemoteReferencePolicy) {
+		return value, BadAuthRequest("远程素材读取策略只支持 url_only 或 on_demand")
+	}
 	if len(value.Feeds) > maxGitHubAssetFeeds {
 		return value, BadAuthRequest("单个 GitHub 素材源最多配置 24 个图库")
 	}
@@ -287,6 +302,19 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 		feed.SourceName = strings.TrimSpace(feed.SourceName)
 		feed.LicenseNote = strings.TrimSpace(feed.LicenseNote)
 		feed.UsageNote = strings.TrimSpace(feed.UsageNote)
+		feed.RemoteReferencePolicy = strings.TrimSpace(feed.RemoteReferencePolicy)
+		if feed.RemoteReferencePolicy == "" {
+			if feed.Format == githubGalleryFormatOpenPoseCostume || feed.RepoURL == defaultOpenPoseCostumeRepoURL || strings.Contains(feed.SourceName, "Open Pose & Costume") {
+				feed.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyURLOnly
+			} else if firstNonEmpty(feed.RepoURL, value.RepoURL) == defaultGitHubAssetRepoURL || strings.Contains(feed.UsageNote, "远程按需引用") {
+				feed.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyOnDemand
+			} else {
+				feed.RemoteReferencePolicy = value.RemoteReferencePolicy
+			}
+		}
+		if !validOfficialAssetRemoteReferencePolicy(feed.RemoteReferencePolicy) {
+			return value, BadAuthRequest(feed.Name + "：远程素材读取策略只支持 url_only 或 on_demand")
+		}
 		if feed.ID == "" {
 			feed.ID = "feed-" + githubAssetFeedKey(*feed)
 		}
@@ -335,6 +363,10 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 		return value, BadAuthRequest("授权说明和使用说明不能超过 4000 个字符")
 	}
 	return value, nil
+}
+
+func validOfficialAssetRemoteReferencePolicy(value string) bool {
+	return value == model.OfficialAssetRemoteReferencePolicyURLOnly || value == model.OfficialAssetRemoteReferencePolicyOnDemand
 }
 
 func normalizeGitHubGalleryKind(value string) string {
@@ -508,26 +540,28 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 		sourceURL := firstNonEmpty(group.feed.RepoURL, source.RepoURL, group.feed.DataURL)
 		licenseNote := firstNonEmpty(group.feed.LicenseNote, source.LicenseNote)
 		usageNote := firstNonEmpty(group.feed.UsageNote, source.UsageNote)
+		remoteReferencePolicy := firstNonEmpty(group.feed.RemoteReferencePolicy, source.RemoteReferencePolicy, model.OfficialAssetRemoteReferencePolicyURLOnly)
 		for _, item := range group.items {
 			fields := map[string]any{
-				"external_id":            item.ExternalID,
-				"external_url":           item.ExternalURL,
-				"external_thumbnail_url": item.ExternalThumbnailURL,
-				"title":                  item.Title,
-				"description":            item.Description,
-				"media_type":             model.OfficialAssetMediaTypeImage,
-				"category":               item.Category,
-				"primary_category":       item.PrimaryCategory,
-				"secondary_category":     item.SecondaryCategory,
-				"tags_json":              mustOfficialTags(item.Tags),
-				"source_name":            sourceName,
-				"source_url":             sourceURL,
-				"license_note":           licenseNote,
-				"usage_note":             usageNote,
-				"sort_order":             item.SortOrder,
-				"status":                 model.OfficialAssetStatusPublished,
-				"updated_at":             now,
-				"deleted_at":             nil,
+				"external_id":             item.ExternalID,
+				"external_url":            item.ExternalURL,
+				"external_thumbnail_url":  item.ExternalThumbnailURL,
+				"title":                   item.Title,
+				"description":             item.Description,
+				"media_type":              model.OfficialAssetMediaTypeImage,
+				"category":                item.Category,
+				"primary_category":        item.PrimaryCategory,
+				"secondary_category":      item.SecondaryCategory,
+				"tags_json":               mustOfficialTags(item.Tags),
+				"source_name":             sourceName,
+				"source_url":              sourceURL,
+				"license_note":            licenseNote,
+				"usage_note":              usageNote,
+				"remote_reference_policy": remoteReferencePolicy,
+				"sort_order":              item.SortOrder,
+				"status":                  model.OfficialAssetStatusPublished,
+				"updated_at":              now,
+				"deleted_at":              nil,
 			}
 			existing, findErr := s.repo.OfficialAssetByExternalID(item.ExternalID)
 			if findErr == nil {
@@ -553,7 +587,8 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 				Category: item.Category, PrimaryCategory: item.PrimaryCategory, SecondaryCategory: item.SecondaryCategory,
 				TagsJSON: mustOfficialTags(item.Tags), SourceName: sourceName,
 				SourceURL: sourceURL, LicenseNote: licenseNote, UsageNote: usageNote,
-				Status: model.OfficialAssetStatusPublished, SortOrder: item.SortOrder,
+				RemoteReferencePolicy: remoteReferencePolicy,
+				Status:                model.OfficialAssetStatusPublished, SortOrder: item.SortOrder,
 				CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now, PublishedAt: &now,
 			}
 			if createErr := s.repo.CreateOfficialAsset(asset); createErr != nil {

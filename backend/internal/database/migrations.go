@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 142
+const CurrentSchemaVersion int64 = 143
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -31,6 +31,7 @@ const prefixedIDSequenceReconcileChecksum = "sha256:prefixed-id-sequence-reconci
 const skillLibraryCategoriesChecksum = "sha256:skill-library-categories-v39-20260926"
 const builtinSkillTombstonesChecksum = "sha256:builtin-skill-tombstones-v40-20260927"
 const resourceThumbnailChecksum = "sha256:resource-thumbnail-v41-20260927"
+const officialAssetRemoteReferencePolicyChecksum = "sha256:official-asset-remote-reference-policy-v143"
 const workbenchToolsMigrationName = "workbench_tools_and_presets"
 const workbenchToolsMigrationChecksum = "sha256:workbench-tools-presets-v54-20261014"
 const legacyWorkbenchToolsMigrationChecksum = "sha256:workbench-tools-presets-v51-20261014"
@@ -480,6 +481,7 @@ var schemaMigrations = []migration{
 	{version: 140, name: "executable_workflow_catalog", checksum: "sha256:executable-workflow-catalog-v140", apply: migrateExecutableWorkflowCatalog},
 	{version: 141, name: "agent_blueprint_catalog", checksum: "sha256:agent-blueprint-catalog-v141", apply: migrateAgentBlueprintCatalog},
 	{version: 142, name: "executable_mineagent_media_catalog", checksum: "sha256:executable-mineagent-media-catalog-v142", apply: migrateExecutableMineAgentCatalog},
+	{version: 143, name: "official_asset_remote_reference_policy", checksum: officialAssetRemoteReferencePolicyChecksum, apply: migrateOfficialAssetRemoteReferencePolicy},
 }
 
 func migrateCreditSourceBuckets(tx *gorm.DB) error {
@@ -871,6 +873,25 @@ func migratePaymentOrderChargeMethod(tx *gorm.DB) error {
 	return tx.Model(&model.PaymentOrder{}).
 		Where("charge_currency = '' OR charge_currency IS NULL").
 		Updates(map[string]any{"charge_amount_fen": gorm.Expr("amount_fen"), "charge_currency": gorm.Expr("currency")}).Error
+}
+
+// migrateOfficialAssetRemoteReferencePolicy 为远程官方素材增加来源级读取策略。
+// 新值和未知来源都收敛到更严格的 url_only；现有 DEEYU 记录按原授权说明回填 on_demand。
+func migrateOfficialAssetRemoteReferencePolicy(tx *gorm.DB) error {
+	if !tx.Migrator().HasTable(&model.OfficialAsset{}) {
+		return nil
+	}
+	if err := ensureColumns(tx, &model.OfficialAsset{}, "RemoteReferencePolicy"); err != nil {
+		return err
+	}
+	if err := tx.Model(&model.OfficialAsset{}).
+		Where("remote_reference_policy = '' OR remote_reference_policy IS NULL").
+		UpdateColumn("remote_reference_policy", model.OfficialAssetRemoteReferencePolicyURLOnly).Error; err != nil {
+		return err
+	}
+	return tx.Model(&model.OfficialAsset{}).
+		Where("usage_note LIKE ?", "%远程按需引用%").
+		UpdateColumn("remote_reference_policy", model.OfficialAssetRemoteReferencePolicyOnDemand).Error
 }
 
 var yingceSchemaMigrations = []migration{

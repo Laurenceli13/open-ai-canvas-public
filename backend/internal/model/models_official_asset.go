@@ -48,6 +48,21 @@ const (
 	OfficialAssetMediaTypeEntity = "entity"
 )
 
+// 远程官方素材的读取策略。默认只允许把登记的远程地址交给供应商，
+// 只有明确允许按需读取的来源才能由后端临时读取图片字节。
+const (
+	OfficialAssetRemoteReferencePolicyURLOnly  = "url_only"
+	OfficialAssetRemoteReferencePolicyOnDemand = "on_demand"
+)
+
+// NormalizeOfficialAssetRemoteReferencePolicy 将空值和未知值收敛到更严格的 URL 模式。
+func NormalizeOfficialAssetRemoteReferencePolicy(value string) string {
+	if strings.TrimSpace(value) == OfficialAssetRemoteReferencePolicyOnDemand {
+		return OfficialAssetRemoteReferencePolicyOnDemand
+	}
+	return OfficialAssetRemoteReferencePolicyURLOnly
+}
+
 type OfficialAssetRecommendationStatus string
 
 const (
@@ -107,16 +122,20 @@ type OfficialAsset struct {
 	// TagsJSON 存 JSON 数组（如 `["a","b"]`），对外以 tags: string[] 呈现。
 	// 编解码用本文件的 EncodeOfficialAssetTags / DecodeOfficialAssetTags，
 	// 不要在 repository 里手写 LIKE 拼接。
-	TagsJSON    string              `json:"-" gorm:"type:text"`
-	SourceName  string              `json:"sourceName" gorm:"size:240"`
-	SourceURL   string              `json:"sourceUrl" gorm:"size:500"`
-	LicenseNote string              `json:"licenseNote" gorm:"type:text"`
-	UsageNote   string              `json:"usageNote" gorm:"type:text"`
-	Status      OfficialAssetStatus `json:"status" gorm:"index;size:24;index:idx_official_assets_status_sort,priority:1"`
-	SortOrder   int                 `json:"sortOrder" gorm:"index:idx_official_assets_status_sort,priority:2"`
-	CreatedBy   string              `json:"createdBy" gorm:"index;size:36"`
-	CreatedAt   time.Time           `json:"createdAt"`
-	UpdatedAt   time.Time           `json:"updatedAt" gorm:"index:idx_official_assets_status_sort,priority:3"`
+	TagsJSON    string `json:"-" gorm:"type:text"`
+	SourceName  string `json:"sourceName" gorm:"size:240"`
+	SourceURL   string `json:"sourceUrl" gorm:"size:500"`
+	LicenseNote string `json:"licenseNote" gorm:"type:text"`
+	UsageNote   string `json:"usageNote" gorm:"type:text"`
+	// RemoteReferencePolicy 控制远程官方素材能否在生成任务执行时临时读取。
+	// url_only 只允许把 ExternalURL 交给支持公网 URL 的供应商；
+	// on_demand 允许后端为必须接收字节的协议临时读取到内存，仍不得落盘或缓存。
+	RemoteReferencePolicy string              `json:"remoteReferencePolicy" gorm:"size:24;not null;default:url_only"`
+	Status                OfficialAssetStatus `json:"status" gorm:"index;size:24;index:idx_official_assets_status_sort,priority:1"`
+	SortOrder             int                 `json:"sortOrder" gorm:"index:idx_official_assets_status_sort,priority:2"`
+	CreatedBy             string              `json:"createdBy" gorm:"index;size:36"`
+	CreatedAt             time.Time           `json:"createdAt"`
+	UpdatedAt             time.Time           `json:"updatedAt" gorm:"index:idx_official_assets_status_sort,priority:3"`
 	// PublishedAt 只在首次发布时写入，之后再发布 / 下架不再改。
 	PublishedAt *time.Time `json:"publishedAt,omitempty"`
 	// DeletedAt 软删除标记。v1 只有“删除未被引用的草稿”走这条路；
@@ -125,6 +144,11 @@ type OfficialAsset struct {
 }
 
 func (OfficialAsset) TableName() string { return "official_assets" }
+
+// AllowsOnDemandRemoteRead 报告该素材是否允许任务执行时临时读取远程图片。
+func (a OfficialAsset) AllowsOnDemandRemoteRead() bool {
+	return NormalizeOfficialAssetRemoteReferencePolicy(a.RemoteReferencePolicy) == OfficialAssetRemoteReferencePolicyOnDemand
+}
 
 // NormalizeOfficialAssetTags 去空格、去空、按首次出现顺序去重。
 // 不做长度截断：超限由 service 层按 OfficialAssetTagMaxCount /

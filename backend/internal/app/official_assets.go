@@ -62,72 +62,75 @@ type OfficialAssetPage struct {
 // 封面与播放地址只给 resource: 存储键，不给签名地址；
 // 宽高/时长/体积从 Resource 取，不存在官方素材表里。
 type OfficialAssetDetail struct {
-	ID                   string                    `json:"id"`
-	ResourceID           string                    `json:"resourceId"`
-	ExternalID           string                    `json:"externalId,omitempty"`
-	ExternalURL          string                    `json:"externalUrl,omitempty"`
-	ExternalThumbnailURL string                    `json:"externalThumbnailUrl,omitempty"`
-	Remote               bool                      `json:"remote"`
-	Title                string                    `json:"title"`
-	Description          string                    `json:"description"`
-	MediaType            string                    `json:"mediaType"`
-	Category             model.AssetCategory       `json:"category"`
-	PrimaryCategory      string                    `json:"primaryCategory"`
-	SecondaryCategory    string                    `json:"secondaryCategory"`
-	Tags                 []string                  `json:"tags"`
-	SourceName           string                    `json:"sourceName"`
-	SourceURL            string                    `json:"sourceUrl"`
-	LicenseNote          string                    `json:"licenseNote"`
-	UsageNote            string                    `json:"usageNote"`
-	Status               model.OfficialAssetStatus `json:"status"`
-	SortOrder            int                       `json:"sortOrder"`
-	CoverStorageKey      string                    `json:"coverStorageKey"`
-	Width                int                       `json:"width"`
-	Height               int                       `json:"height"`
-	DurationMs           int64                     `json:"durationMs"`
-	Size                 int64                     `json:"size"`
-	PublishedAt          *time.Time                `json:"publishedAt,omitempty"`
-	UpdatedAt            time.Time                 `json:"updatedAt"`
-	Imported             bool                      `json:"imported"`
+	ID                    string                    `json:"id"`
+	ResourceID            string                    `json:"resourceId"`
+	ExternalID            string                    `json:"externalId,omitempty"`
+	ExternalURL           string                    `json:"externalUrl,omitempty"`
+	ExternalThumbnailURL  string                    `json:"externalThumbnailUrl,omitempty"`
+	Remote                bool                      `json:"remote"`
+	Title                 string                    `json:"title"`
+	Description           string                    `json:"description"`
+	MediaType             string                    `json:"mediaType"`
+	Category              model.AssetCategory       `json:"category"`
+	PrimaryCategory       string                    `json:"primaryCategory"`
+	SecondaryCategory     string                    `json:"secondaryCategory"`
+	Tags                  []string                  `json:"tags"`
+	SourceName            string                    `json:"sourceName"`
+	SourceURL             string                    `json:"sourceUrl"`
+	LicenseNote           string                    `json:"licenseNote"`
+	UsageNote             string                    `json:"usageNote"`
+	RemoteReferencePolicy string                    `json:"remoteReferencePolicy"`
+	Status                model.OfficialAssetStatus `json:"status"`
+	SortOrder             int                       `json:"sortOrder"`
+	CoverStorageKey       string                    `json:"coverStorageKey"`
+	Width                 int                       `json:"width"`
+	Height                int                       `json:"height"`
+	DurationMs            int64                     `json:"durationMs"`
+	Size                  int64                     `json:"size"`
+	PublishedAt           *time.Time                `json:"publishedAt,omitempty"`
+	UpdatedAt             time.Time                 `json:"updatedAt"`
+	Imported              bool                      `json:"imported"`
 }
 
 // CreateOfficialAssetRequest 是管理员新建官方素材的入参。
 // 新建默认 draft；文件本身不经此接口上传，管理员先走现有上传流程
 // 拿到 Resource ID 再调此接口。
 type CreateOfficialAssetRequest struct {
-	ResourceID        string   `json:"resourceId"`
-	Title             string   `json:"title"`
-	Description       string   `json:"description"`
-	MediaType         string   `json:"mediaType"`
-	Category          string   `json:"category"`
-	PrimaryCategory   string   `json:"primaryCategory"`
-	SecondaryCategory string   `json:"secondaryCategory"`
-	Tags              []string `json:"tags"`
-	SourceName        string   `json:"sourceName"`
-	SourceURL         string   `json:"sourceUrl"`
-	LicenseNote       string   `json:"licenseNote"`
-	UsageNote         string   `json:"usageNote"`
-	SortOrder         int      `json:"sortOrder"`
+	ResourceID            string   `json:"resourceId"`
+	Title                 string   `json:"title"`
+	Description           string   `json:"description"`
+	MediaType             string   `json:"mediaType"`
+	Category              string   `json:"category"`
+	PrimaryCategory       string   `json:"primaryCategory"`
+	SecondaryCategory     string   `json:"secondaryCategory"`
+	Tags                  []string `json:"tags"`
+	SourceName            string   `json:"sourceName"`
+	SourceURL             string   `json:"sourceUrl"`
+	LicenseNote           string   `json:"licenseNote"`
+	UsageNote             string   `json:"usageNote"`
+	RemoteReferencePolicy string   `json:"remoteReferencePolicy,omitempty"`
+	SortOrder             int      `json:"sortOrder"`
 }
 
 // UpdateOfficialAssetRequest 是管理员编辑官方素材的入参。
 // 指针字段表示“只改传了的字段”；Status 不走这个接口改，
 // 只接受 publish / unpublish 两个专用接口。
 type UpdateOfficialAssetRequest struct {
-	ResourceID        *string  `json:"resourceId,omitempty"`
-	Title             *string  `json:"title,omitempty"`
-	Description       *string  `json:"description,omitempty"`
-	MediaType         *string  `json:"mediaType,omitempty"`
-	Category          *string  `json:"category,omitempty"`
-	PrimaryCategory   *string  `json:"primaryCategory,omitempty"`
-	SecondaryCategory *string  `json:"secondaryCategory,omitempty"`
-	Tags              []string `json:"tags,omitempty"`
-	TagsSet           bool     `json:"-"`
-	SourceName        *string  `json:"sourceName,omitempty"`
-	SourceURL         *string  `json:"sourceUrl,omitempty"`
-	LicenseNote       *string  `json:"licenseNote,omitempty"`
-	UsageNote         *string  `json:"usageNote,omitempty"`
-	SortOrder         *int     `json:"sortOrder,omitempty"`
+	ResourceID            *string  `json:"resourceId,omitempty"`
+	Title                 *string  `json:"title,omitempty"`
+	Description           *string  `json:"description,omitempty"`
+	MediaType             *string  `json:"mediaType,omitempty"`
+	Category              *string  `json:"category,omitempty"`
+	PrimaryCategory       *string  `json:"primaryCategory,omitempty"`
+	SecondaryCategory     *string  `json:"secondaryCategory,omitempty"`
+	Tags                  []string `json:"tags,omitempty"`
+	TagsSet               bool     `json:"-"`
+	SourceName            *string  `json:"sourceName,omitempty"`
+	SourceURL             *string  `json:"sourceUrl,omitempty"`
+	LicenseNote           *string  `json:"licenseNote,omitempty"`
+	UsageNote             *string  `json:"usageNote,omitempty"`
+	RemoteReferencePolicy *string  `json:"remoteReferencePolicy,omitempty"`
+	SortOrder             *int     `json:"sortOrder,omitempty"`
 }
 
 // OfficialAssetImportResult 是导入接口的返回：导入后得到的 Asset
@@ -194,7 +197,8 @@ func officialAssetDetail(asset model.OfficialAsset, resource *model.Resource, im
 		PrimaryCategory: asset.PrimaryCategory, SecondaryCategory: asset.SecondaryCategory,
 		Tags: tags, SourceName: asset.SourceName, SourceURL: asset.SourceURL,
 		LicenseNote: asset.LicenseNote, UsageNote: asset.UsageNote, Status: asset.Status,
-		SortOrder: asset.SortOrder, CoverStorageKey: "",
+		RemoteReferencePolicy: model.NormalizeOfficialAssetRemoteReferencePolicy(asset.RemoteReferencePolicy),
+		SortOrder:             asset.SortOrder, CoverStorageKey: "",
 		PublishedAt: asset.PublishedAt, UpdatedAt: asset.UpdatedAt, Imported: imported,
 	}
 	detail.PrimaryCategory, detail.SecondaryCategory = normalizeOfficialAssetTaxonomy(detail.PrimaryCategory, detail.SecondaryCategory)
@@ -243,6 +247,13 @@ func validateOfficialAssetMediaType(value string) error {
 	default:
 		return BadAuthRequest("官方素材类型只支持图片、视频、音频或角色卡")
 	}
+}
+
+func validateOfficialAssetRemoteReferencePolicy(value string) error {
+	if !validOfficialAssetRemoteReferencePolicy(strings.TrimSpace(value)) {
+		return BadAuthRequest("远程素材读取策略只支持 url_only 或 on_demand")
+	}
+	return nil
 }
 
 func validateOfficialAssetTitle(value string) error {
@@ -723,6 +734,13 @@ func (s *Service) CreateOfficialAsset(actor *model.User, req CreateOfficialAsset
 	if err != nil {
 		return OfficialAssetDetail{}, err
 	}
+	remoteReferencePolicy := strings.TrimSpace(req.RemoteReferencePolicy)
+	if remoteReferencePolicy == "" {
+		remoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyURLOnly
+	}
+	if err := validateOfficialAssetRemoteReferencePolicy(remoteReferencePolicy); err != nil {
+		return OfficialAssetDetail{}, err
+	}
 	now := time.Now().UTC()
 	asset := &model.OfficialAsset{
 		ID: newID(), ResourceID: strings.TrimSpace(req.ResourceID),
@@ -733,7 +751,8 @@ func (s *Service) CreateOfficialAsset(actor *model.User, req CreateOfficialAsset
 		TagsJSON: tagsJSON, SourceName: strings.TrimSpace(req.SourceName),
 		SourceURL: strings.TrimSpace(req.SourceURL), LicenseNote: strings.TrimSpace(req.LicenseNote),
 		UsageNote: strings.TrimSpace(req.UsageNote), Status: model.OfficialAssetStatusDraft,
-		SortOrder: req.SortOrder, CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now,
+		RemoteReferencePolicy: remoteReferencePolicy,
+		SortOrder:             req.SortOrder, CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.repo.CreateOfficialAsset(asset); err != nil {
 		return OfficialAssetDetail{}, err
@@ -835,6 +854,13 @@ func (s *Service) UpdateOfficialAsset(actor *model.User, id string, req UpdateOf
 	}
 	if req.UsageNote != nil {
 		fields["usage_note"] = strings.TrimSpace(*req.UsageNote)
+	}
+	if req.RemoteReferencePolicy != nil {
+		policy := strings.TrimSpace(*req.RemoteReferencePolicy)
+		if err := validateOfficialAssetRemoteReferencePolicy(policy); err != nil {
+			return OfficialAssetDetail{}, err
+		}
+		fields["remote_reference_policy"] = policy
 	}
 	if req.SortOrder != nil {
 		fields["sort_order"] = *req.SortOrder
@@ -945,12 +971,13 @@ func (s *Service) DeleteOfficialAsset(actor *model.User, id string) error {
 // 取决于 v1692 的插入契约，待 Mac 核对后再决定是否启用。
 // 选择器先走路径 A（导入建资产），不要把“使用”默认做成自动导入。
 type OfficialAssetReference struct {
-	OfficialAssetID string          `json:"officialAssetId"`
-	StorageKey      string          `json:"storageKey,omitempty"`
-	URL             string          `json:"url,omitempty"`
-	MediaType       string          `json:"mediaType"`
-	Title           string          `json:"title"`
-	Character       json.RawMessage `json:"character,omitempty"`
+	OfficialAssetID       string          `json:"officialAssetId"`
+	StorageKey            string          `json:"storageKey,omitempty"`
+	URL                   string          `json:"url,omitempty"`
+	MediaType             string          `json:"mediaType"`
+	Title                 string          `json:"title"`
+	RemoteReferencePolicy string          `json:"remoteReferencePolicy"`
+	Character             json.RawMessage `json:"character,omitempty"`
 }
 
 // OfficialAssetReferenceForUser 返回一条已发布官方素材的直接引用载荷
@@ -970,6 +997,7 @@ func (s *Service) OfficialAssetReferenceForUser(userID string, id string) (Offic
 	ref := OfficialAssetReference{
 		OfficialAssetID: asset.ID,
 		MediaType:       asset.MediaType, Title: asset.Title,
+		RemoteReferencePolicy: model.NormalizeOfficialAssetRemoteReferencePolicy(asset.RemoteReferencePolicy),
 	}
 	if asset.ResourceID != "" {
 		ref.StorageKey = "resource:" + asset.ResourceID

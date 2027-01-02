@@ -508,7 +508,8 @@ func taskInputIsMuseAudio(input map[string]any) bool {
 // applyStoredReferenceMediaMetadata 在准入校验与计费之前，用服务端资源记录覆盖参考素材的
 // bytes / durationMs / width / height。客户端声明值可以压低大小与时长上限检查，也能压低视频
 // Token 预估值（结算在供应商未返回 usage 时回退到 VideoFormulaTokens 快照），因此不能信任。
-// 只处理 resource: 引用；其他引用由能力校验按各自协议处理。
+// 同时校验 resource: 与 officialAssetId 引用。官方远程素材只保留服务端 ID，
+// 不接受客户端声明的 URL、字节数或宽高；其他外部引用由能力校验按协议处理。
 func (s *Service) applyStoredReferenceMediaMetadata(userID string, input map[string]any) error {
 	for _, name := range []string{"referenceImages", "referenceVideos", "referenceAudios"} {
 		list, ok := input[name].([]any)
@@ -518,6 +519,46 @@ func (s *Service) applyStoredReferenceMediaMetadata(userID string, input map[str
 		for index, raw := range list {
 			media, ok := raw.(map[string]any)
 			if !ok {
+				continue
+			}
+			officialAssetID := strings.TrimSpace(stringValue(media["officialAssetId"]))
+			if officialAssetID != "" {
+				if name != "referenceImages" || strings.TrimSpace(stringValue(media["kind"])) != model.OfficialAssetMediaTypeImage {
+					return BadAuthRequest("当前仅支持在图片任务中使用官方图片参考素材")
+				}
+				if strings.TrimSpace(stringValue(media["resourceId"])) != "" ||
+					strings.TrimSpace(stringValue(media["storageKey"])) != "" ||
+					strings.TrimSpace(stringValue(media["url"])) != "" ||
+					strings.TrimSpace(stringValue(media["dataUrl"])) != "" {
+					return BadAuthRequest(fmt.Sprintf("第 %d 个官方参考素材不能同时携带资源或远程地址", index+1))
+				}
+				if err := s.requireOfficialAssetLibraryForUser(userID); err != nil {
+					return err
+				}
+				official, err := s.loadPublishedOfficialAsset(officialAssetID)
+				if err != nil || official.MediaType != model.OfficialAssetMediaTypeImage {
+					return BadAuthRequest(fmt.Sprintf("第 %d 个官方参考素材不存在、已下架或类型不匹配", index+1))
+				}
+				for _, field := range []string{"bytes", "durationMs", "width", "height", "mimeType"} {
+					delete(media, field)
+				}
+				media["officialAssetId"] = official.ID
+				media["kind"] = official.MediaType
+				if official.ResourceID != "" {
+					resource, err := s.repo.Resource(official.ResourceID)
+					if err != nil || resource.Status != model.ResourceStatusReady || resource.Kind != official.MediaType {
+						return BadAuthRequest(fmt.Sprintf("第 %d 个官方参考素材尚未就绪", index+1))
+					}
+					media["bytes"] = resource.Size
+					media["durationMs"] = resource.DurationMs
+					media["width"] = resource.Width
+					media["height"] = resource.Height
+					media["mimeType"] = resource.MimeType
+				} else {
+					if _, err := ValidateOutboundURL(official.ExternalURL); err != nil {
+						return BadAuthRequest(fmt.Sprintf("第 %d 个官方参考素材远程地址无效", index+1))
+					}
+				}
 				continue
 			}
 			key := strings.TrimSpace(stringValue(media["storageKey"]))

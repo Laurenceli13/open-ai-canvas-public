@@ -31,6 +31,10 @@ func (resourceAccessStub) WorkbenchResourceAccess(id string) (string, error) {
 	return "/api/public/resources/" + id, nil
 }
 
+func (resourceAccessStub) RequireWorkbenchOfficialAssetAccess(string) error {
+	return nil
+}
+
 func newWorkbenchTest(t *testing.T) (*Service, *gorm.DB, *allowAdmin) {
 	t.Helper()
 	dsn := "file:workbench-tests-" + strings.ReplaceAll(t.Name(), "/", "_") + "?mode=memory&cache=shared"
@@ -43,7 +47,7 @@ func newWorkbenchTest(t *testing.T) (*Service, *gorm.DB, *allowAdmin) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.AutoMigrate(&model.WorkbenchTool{}, &model.WorkbenchPreset{}, &model.Resource{}); err != nil {
+	if err := db.AutoMigrate(&model.WorkbenchTool{}, &model.WorkbenchPreset{}, &model.Resource{}, &model.OfficialAsset{}); err != nil {
 		t.Fatal(err)
 	}
 	admin := &allowAdmin{}

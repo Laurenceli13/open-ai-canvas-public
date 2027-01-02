@@ -67,6 +67,9 @@ func TestDefaultGitHubSourceContainsDeeyuAndOpenPoseFeeds(t *testing.T) {
 	if len(source.Feeds) != 9 {
 		t.Fatalf("feeds = %d", len(source.Feeds))
 	}
+	if source.RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyOnDemand {
+		t.Fatalf("source remote reference policy = %q", source.RemoteReferencePolicy)
+	}
 	kinds := map[string]bool{}
 	openPoseFeeds := 0
 	for _, feed := range source.Feeds {
@@ -76,9 +79,11 @@ func TestDefaultGitHubSourceContainsDeeyuAndOpenPoseFeeds(t *testing.T) {
 		}
 		if feed.Format == githubGalleryFormatOpenPoseCostume {
 			openPoseFeeds++
-			if feed.RepoURL != defaultOpenPoseCostumeRepoURL || feed.SourceName != "Open Pose & Costume" {
+			if feed.RepoURL != defaultOpenPoseCostumeRepoURL || feed.SourceName != "Open Pose & Costume" || feed.RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyURLOnly {
 				t.Fatalf("open pose feed metadata = %#v", feed)
 			}
+		} else if feed.RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyOnDemand {
+			t.Fatalf("deeyu feed remote reference policy = %#v", feed)
 		}
 	}
 	for _, kind := range []string{githubGalleryKindCostume, githubGalleryKindPose, githubGalleryKindPortrait, githubGalleryKindDepth, githubGalleryKindAnime} {
@@ -101,6 +106,45 @@ func TestNormalizeLegacySingleSourceCreatesFeed(t *testing.T) {
 	}
 	if len(source.Feeds) != 1 || source.Feeds[0].ID != "legacy" || source.Feeds[0].Kind != githubGalleryKindGeneric {
 		t.Fatalf("feeds = %#v", source.Feeds)
+	}
+	if source.RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyURLOnly || source.Feeds[0].RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyURLOnly {
+		t.Fatalf("unknown source must default to url_only: %#v", source)
+	}
+}
+
+func TestNormalizeLegacyDeeyuSourceInfersOnDemandPolicy(t *testing.T) {
+	source, err := normalizeGitHubAssetSource(GitHubAssetSource{
+		Name: "AI 参考图库合集", RepoURL: defaultGitHubAssetRepoURL,
+		UsageNote: "远程按需引用，仅供创作参考",
+		Feeds: []GitHubAssetFeed{{
+			ID: "pose", Name: "人物姿势", Kind: githubGalleryKindPose,
+			DataURL:      "https://raw.githubusercontent.com/Deeyu/ai-costume-gallery-zh/main/pose/data/pose-zh.json",
+			AssetBaseURL: "https://ai-pose-gallery.pages.dev",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if source.RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyOnDemand || source.Feeds[0].RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyOnDemand {
+		t.Fatalf("legacy deeyu source downgraded: %#v", source)
+	}
+}
+
+func TestNormalizeOpenPoseFeedNeverInheritsOnDemandPolicy(t *testing.T) {
+	source, err := normalizeGitHubAssetSource(GitHubAssetSource{
+		Name: "AI 参考图库合集", RepoURL: defaultGitHubAssetRepoURL,
+		RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyOnDemand,
+		Feeds: []GitHubAssetFeed{{
+			ID: "open-pose-pose", Name: "姿势", Kind: githubGalleryKindPose,
+			Format: githubGalleryFormatOpenPoseCostume, RepoURL: defaultOpenPoseCostumeRepoURL,
+			DataURL: defaultOpenPoseCostumeCatalogURL, AssetBaseURL: defaultOpenPoseCostumeAssetBaseURL,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if source.Feeds[0].RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyURLOnly {
+		t.Fatalf("open pose inherited unsafe policy: %#v", source.Feeds[0])
 	}
 }
 

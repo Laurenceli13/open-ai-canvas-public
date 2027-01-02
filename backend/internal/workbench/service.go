@@ -25,6 +25,7 @@ type AdminGate interface {
 
 type ResourceAccessIssuer interface {
 	WorkbenchResourceAccess(resourceID string) (string, error)
+	RequireWorkbenchOfficialAssetAccess(userID string) error
 }
 
 type Service struct {

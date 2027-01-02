@@ -63,6 +63,91 @@ func TestResolveVideoTaskOperationUsesReferenceRoles(t *testing.T) {
 	}
 }
 
+func TestResolveImageTaskAcceptsPublishedRemoteOfficialAsset(t *testing.T) {
+	s, db, _ := newWorkbenchTest(t)
+	official := model.OfficialAsset{
+		ID: "official-remote", ExternalURL: "https://assets.example/official.png",
+		Title: "官方姿势", MediaType: model.OfficialAssetMediaTypeImage,
+		RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyOnDemand,
+		Status:                model.OfficialAssetStatusPublished,
+	}
+	if err := db.Create(&official).Error; err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := s.ResolveTask("user", TaskInput{
+		Kind: KindImage, Prompt: "use this pose", Model: "image-model", ChannelID: "channel",
+		References: []TaskReference{{OfficialAssetID: official.ID, Kind: "image", Role: "reference", SlotKey: "pose"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := resolved.Input["referenceImages"].([]map[string]any)
+	if len(refs) != 1 || refs[0]["officialAssetId"] != official.ID || refs[0]["kind"] != "image" {
+		t.Fatalf("official provider reference = %#v", refs)
+	}
+	for _, key := range []string{"resourceId", "storageKey", "url", "dataUrl"} {
+		if _, exists := refs[0][key]; exists {
+			t.Fatalf("official reference leaked %s: %#v", key, refs[0])
+		}
+	}
+	metadata := resolved.Input["metadata"].(map[string]any)
+	snapshot := metadata["workbench"].(map[string]any)["references"].([]map[string]any)
+	if len(snapshot) != 1 || snapshot[0]["officialAssetId"] != official.ID || snapshot[0]["role"] != "reference" || snapshot[0]["slotKey"] != "pose" {
+		t.Fatalf("official snapshot = %#v", snapshot)
+	}
+}
+
+func TestResolveImageTaskValidatesOfficialAssetSourceAndStatus(t *testing.T) {
+	s, db, _ := newWorkbenchTest(t)
+	shared := model.Resource{ID: "shared-official", UserID: "admin", Kind: "image", Status: model.ResourceStatusReady}
+	official := model.OfficialAsset{
+		ID: "official-local", ResourceID: shared.ID, Title: "共享官方图", MediaType: model.OfficialAssetMediaTypeImage,
+		RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyURLOnly,
+		Status:                model.OfficialAssetStatusPublished,
+	}
+	if err := db.Create(&shared).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&official).Error; err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := s.ResolveTask("user", TaskInput{
+		Kind: KindImage, Prompt: "use shared official", Model: "image-model", ChannelID: "channel",
+		References: []TaskReference{{OfficialAssetID: official.ID, Kind: "image"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := resolved.Input["referenceImages"].([]map[string]any)[0]
+	if ref["officialAssetId"] != official.ID {
+		t.Fatalf("shared official reference = %#v", ref)
+	}
+	for _, invalid := range []TaskReference{
+		{ResourceID: shared.ID, OfficialAssetID: official.ID, Kind: "image"},
+		{OfficialAssetID: official.ID, Kind: "video"},
+		{OfficialAssetID: "missing", Kind: "image"},
+	} {
+		if _, err := s.ResolveTask("user", TaskInput{Kind: KindImage, Prompt: "invalid", Model: "image-model", ChannelID: "channel", References: []TaskReference{invalid}}); err == nil {
+			t.Fatalf("invalid official reference accepted: %#v", invalid)
+		}
+	}
+	if err := db.Model(&official).Update("status", model.OfficialAssetStatusDraft).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ResolveTask("user", TaskInput{
+		Kind: KindImage, Prompt: "draft", Model: "image-model", ChannelID: "channel",
+		References: []TaskReference{{OfficialAssetID: official.ID, Kind: "image"}},
+	}); err == nil {
+		t.Fatal("draft official asset accepted")
+	}
+	if _, err := s.ResolveTask("user", TaskInput{
+		Kind: KindVideo, Prompt: "video", Model: "video-model", ChannelID: "channel",
+		References: []TaskReference{{OfficialAssetID: official.ID, Kind: "image", Role: "first_frame"}},
+	}); err == nil {
+		t.Fatal("official reference accepted in video workbench")
+	}
+}
+
 func TestValidateTaskCapabilitiesInputContract(t *testing.T) {
 	capability := map[string]any{
 		"referenceKinds": []any{"image", "video"},

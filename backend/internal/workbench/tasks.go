@@ -64,11 +64,12 @@ type ModelChoice struct {
 }
 
 type TaskReference struct {
-	ResourceID string `json:"resourceId"`
-	Kind       string `json:"kind"`
-	Role       string `json:"role,omitempty"`
-	SlotKey    string `json:"slotKey,omitempty"`
-	durationMs int64
+	ResourceID      string `json:"resourceId,omitempty"`
+	OfficialAssetID string `json:"officialAssetId,omitempty"`
+	Kind            string `json:"kind"`
+	Role            string `json:"role,omitempty"`
+	SlotKey         string `json:"slotKey,omitempty"`
+	durationMs      int64
 }
 
 type TaskResolution struct {
@@ -138,8 +139,11 @@ func (s *Service) ResolveTask(userID string, req TaskInput) (*TaskResolution, er
 	}
 	refs := make([]TaskReference, 0, len(req.References))
 	frameRoles := map[string]bool{}
+	officialAccessChecked := false
 	for _, ref := range req.References {
-		if strings.TrimSpace(ref.ResourceID) == "" || !validReferenceKind(ref.Kind) {
+		resourceID := strings.TrimSpace(ref.ResourceID)
+		officialAssetID := strings.TrimSpace(ref.OfficialAssetID)
+		if (resourceID == "") == (officialAssetID == "") || !validReferenceKind(ref.Kind) {
 			return nil, kernel.BadAuthRequest("参考素材无效")
 		}
 		role := strings.TrimSpace(ref.Role)
@@ -152,7 +156,35 @@ func (s *Service) ResolveTask(userID string, req TaskInput) (*TaskResolution, er
 			}
 			frameRoles[role] = true
 		}
-		resource, err := s.repo.ResourceForUser(userID, strings.TrimSpace(ref.ResourceID))
+		if officialAssetID != "" {
+			if req.Kind != KindImage || ref.Kind != model.OfficialAssetMediaTypeImage {
+				return nil, kernel.BadAuthRequest("当前仅支持在图片创作中使用官方图片素材")
+			}
+			if !officialAccessChecked {
+				if s.access == nil {
+					return nil, errors.New("官方素材访问校验未配置")
+				}
+				if err := s.access.RequireWorkbenchOfficialAssetAccess(userID); err != nil {
+					return nil, err
+				}
+				officialAccessChecked = true
+			}
+			official, err := s.repo.OfficialAssetByID(officialAssetID)
+			if err != nil || official.DeletedAt != nil || official.Status != model.OfficialAssetStatusPublished || official.MediaType != ref.Kind || (strings.TrimSpace(official.ResourceID) == "" && strings.TrimSpace(official.ExternalURL) == "") {
+				return nil, kernel.BadAuthRequest("官方参考素材不存在、已下架或类型不匹配")
+			}
+			durationMs := int64(0)
+			if official.ResourceID != "" {
+				resource, err := s.repo.Resource(official.ResourceID)
+				if err != nil || resource.Status != model.ResourceStatusReady || resource.Kind != ref.Kind {
+					return nil, kernel.BadAuthRequest("官方参考素材文件尚未就绪")
+				}
+				durationMs = resource.DurationMs
+			}
+			refs = append(refs, TaskReference{OfficialAssetID: official.ID, Kind: ref.Kind, Role: role, SlotKey: strings.TrimSpace(ref.SlotKey), durationMs: durationMs})
+			continue
+		}
+		resource, err := s.repo.ResourceForUser(userID, resourceID)
 		if err != nil || resource.Status != model.ResourceStatusReady || resource.Kind != ref.Kind {
 			return nil, kernel.BadAuthRequest("参考素材不存在、未就绪或类型不匹配")
 		}
@@ -184,7 +216,12 @@ func (s *Service) ResolveTask(userID string, req TaskInput) (*TaskResolution, er
 	workbenchSnapshot := map[string]any{"kind": req.Kind, "parameters": parameters}
 	snapshotReferences := make([]map[string]any, 0, len(refs))
 	for _, ref := range refs {
-		reference := map[string]any{"resourceId": ref.ResourceID, "kind": ref.Kind}
+		reference := map[string]any{"kind": ref.Kind}
+		if ref.OfficialAssetID != "" {
+			reference["officialAssetId"] = ref.OfficialAssetID
+		} else {
+			reference["resourceId"] = ref.ResourceID
+		}
 		if ref.Role != "" {
 			reference["role"] = ref.Role
 		}
@@ -206,7 +243,14 @@ func (s *Service) ResolveTask(userID string, req TaskInput) (*TaskResolution, er
 	if len(refs) > 0 {
 		imageRefs, videoRefs, audioRefs := []map[string]any{}, []map[string]any{}, []map[string]any{}
 		for _, ref := range refs {
-			value := map[string]any{"id": ref.ResourceID, "resourceId": ref.ResourceID, "storageKey": "resource:" + ref.ResourceID}
+			value := map[string]any{"kind": ref.Kind}
+			if ref.OfficialAssetID != "" {
+				value["officialAssetId"] = ref.OfficialAssetID
+			} else {
+				value["id"] = ref.ResourceID
+				value["resourceId"] = ref.ResourceID
+				value["storageKey"] = "resource:" + ref.ResourceID
+			}
 			if ref.Role != "" {
 				value["role"] = ref.Role
 			}

@@ -5901,7 +5901,7 @@ paths:
     post:
       tags: [workbench]
       summary: 创建工作台生成任务
-      description: 仅接受模型选择意图、资源 ID、提示词和允许的生成参数；toolId 可选，服务端校验开关、所选工具、资源、模型能力和账单，不接受客户端 providerConfig、密钥或上游 URL。
+      description: 仅接受模型选择意图、资源 ID 或已发布官方素材 ID、提示词和允许的生成参数；toolId 可选，服务端校验开关、所选工具、资源、模型能力和账单，不接受客户端 providerConfig、密钥或上游 URL。官方素材第一版仅支持图片创作。
       requestBody:
         required: true
         content:
@@ -5966,9 +5966,11 @@ paths:
                   items:
                     type: object
                     additionalProperties: false
-                    required: [resourceId, kind]
+                    required: [kind]
+                    description: resourceId 与 officialAssetId 必须且只能提供一个；官方素材仅接受已发布的官方图片。
                     properties:
                       resourceId: { type: string }
+                      officialAssetId: { type: string }
                       kind: { type: string, enum: [image, video, audio] }
                       role:
                         {
