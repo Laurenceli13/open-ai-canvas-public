@@ -90,7 +90,7 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
             setCategory(ALL);
             setAngle(ALL);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "关闭成人内容失败，请稍后重试");
+            message.error(error instanceof Error ? error.message : "关闭特殊内容失败，请稍后重试");
         }
     };
 
@@ -249,10 +249,10 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
                         <div className="pose-adult-banner">
                             <span>
                                 <ShieldCheck aria-hidden />
-                                成人内容已开启，当前会显示已标记为 18+ 的姿势
+                                特殊内容已开启，当前会显示已标记为 18+ 的姿势
                             </span>
                             <Button size="small" loading={adultAccess.updating} onClick={() => void disableAdultMode()}>
-                                关闭成人内容
+                                关闭特殊内容
                             </Button>
                         </div>
                     ) : null}
@@ -273,12 +273,12 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
                                 />
                                 <PoseSideGroup label="分类" allLabel="全部分类" facets={facets?.categories} value={category} onChange={setCategory} />
                                 {!adultUnlocked ? (
-                                    <div className="pose-side-group" role="group" aria-label="成人内容">
-                                        <div className="pose-side-label">成人内容</div>
+                                    <div className="pose-side-group" role="group" aria-label="特殊内容">
+                                        <div className="pose-side-label">特殊内容</div>
                                         <button type="button" className="pose-side-item pose-adult-entry" onClick={() => setAdultGateOpen(true)}>
                                             <span className="pose-adult-entry-label">
                                                 <LockKeyhole aria-hidden />
-                                                成人姿势 18+
+                                                特殊姿势用途确认
                                             </span>
                                             <span className="pose-side-count">{adultCount > 0 ? adultCount : "确认"}</span>
                                         </button>

@@ -482,7 +482,7 @@ export function AssetLibraryPickerModal({
             setOfficialPage(1);
             setError("");
         } catch (reason) {
-            setError(reason instanceof Error ? reason.message : "关闭成人内容失败，请稍后重试");
+            setError(reason instanceof Error ? reason.message : "关闭特殊内容失败，请稍后重试");
         }
     };
 
@@ -1008,20 +1008,20 @@ export function AssetLibraryPickerModal({
                                             <span className="asset-picker-adult-copy">
                                                 <ShieldCheck aria-hidden />
                                                 <span>
-                                                    <strong>成人内容已开启</strong>
+                                                    <strong>特殊内容已开启</strong>
                                                     <small>当前会显示已标记为 18+ 的官方姿势</small>
                                                 </span>
                                             </span>
                                             <Button size="small" loading={adultAccess.updating} onClick={() => void disableAdultMode()}>
-                                                关闭成人内容
+                                                关闭特殊内容
                                             </Button>
                                         </>
                                     ) : (
                                         <button type="button" className="asset-picker-adult-entry" onClick={() => setAdultGateOpen(true)}>
                                             <LockKeyhole aria-hidden />
                                             <span>
-                                                <strong>成人姿势 18+</strong>
-                                                <small>{adultCount > 0 ? `${adultCount} 条成人素材，需先确认年龄` : "需先确认年龄后查看"}</small>
+                                                <strong>特殊姿势用途确认</strong>
+                                                <small>{adultCount > 0 ? `${adultCount} 条特殊素材，需先确认年龄` : "需先确认年龄后查看"}</small>
                                             </span>
                                             <span className="asset-picker-adult-enter">确认年龄</span>
                                         </button>

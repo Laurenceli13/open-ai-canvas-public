@@ -23,7 +23,7 @@ export function AdultContentGate({ open, onCancel, onConfirm }: { open: boolean;
         try {
             await onConfirm();
         } catch (reason) {
-            setError(reason instanceof Error ? reason.message : "成人内容确认失败，请稍后重试");
+            setError(reason instanceof Error ? reason.message : "特殊内容确认失败，请稍后重试");
         } finally {
             setLoading(false);
         }
@@ -35,9 +35,9 @@ export function AdultContentGate({ open, onCancel, onConfirm }: { open: boolean;
                 <span className="adult-content-gate-icon" aria-hidden>
                     <ShieldAlert />
                 </span>
-                <h2>成人内容确认</h2>
-                <p>此区域包含成人向姿势，仅限已满18周岁的用户查看。</p>
-                <p>请确认你已年满18周岁，并自愿继续查看。</p>
+                <h2>特殊内容确认</h2>
+                <p>此区域包含特殊姿势，仅限已满18周岁以上的用户参考。</p>
+                <p>并且请勿用于非法用途，同时模型也不会协助生成。</p>
                 {error ? (
                     <p className="adult-content-gate-error" role="alert">
                         {error}
