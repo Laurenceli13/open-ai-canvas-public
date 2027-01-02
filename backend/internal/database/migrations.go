@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 143
+const CurrentSchemaVersion int64 = 142
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -481,7 +481,6 @@ var schemaMigrations = []migration{
 	{version: 140, name: "executable_workflow_catalog", checksum: "sha256:executable-workflow-catalog-v140", apply: migrateExecutableWorkflowCatalog},
 	{version: 141, name: "agent_blueprint_catalog", checksum: "sha256:agent-blueprint-catalog-v141", apply: migrateAgentBlueprintCatalog},
 	{version: 142, name: "executable_mineagent_media_catalog", checksum: "sha256:executable-mineagent-media-catalog-v142", apply: migrateExecutableMineAgentCatalog},
-	{version: 143, name: "official_asset_remote_reference_policy", checksum: officialAssetRemoteReferencePolicyChecksum, apply: migrateOfficialAssetRemoteReferencePolicy},
 }
 
 func migrateCreditSourceBuckets(tx *gorm.DB) error {
@@ -905,6 +904,7 @@ var yingceSchemaMigrations = []migration{
 	{version: 6, name: "media_parse_logs", checksum: "sha256:yingce-media-parse-logs-v1", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.MediaParseLog{}) }},
 	{version: 7, name: "official_asset_taxonomy", checksum: "sha256:yingce-official-asset-taxonomy-v1", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.OfficialAsset{}) }},
 	{version: 8, name: "voice_provider_bindings", checksum: "sha256:yingce-voice-provider-bindings-v1", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.VoiceProviderBinding{}) }},
+	{version: 9, name: "official_asset_remote_reference_policy", checksum: officialAssetRemoteReferencePolicyChecksum, apply: migrateOfficialAssetRemoteReferencePolicy},
 }
 
 // migrateDramaCastVoiceLooks 为短剧设定补角色声音（声音库条目与样本音频）和造型（所属角色、造型名、默认适用章节）。

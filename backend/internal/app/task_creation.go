@@ -523,7 +523,7 @@ func (s *Service) applyStoredReferenceMediaMetadata(userID string, input map[str
 			}
 			officialAssetID := strings.TrimSpace(stringValue(media["officialAssetId"]))
 			if officialAssetID != "" {
-				if name != "referenceImages" || strings.TrimSpace(stringValue(media["kind"])) != model.OfficialAssetMediaTypeImage {
+				if name != "referenceImages" {
 					return BadAuthRequest("当前仅支持在图片任务中使用官方图片参考素材")
 				}
 				if strings.TrimSpace(stringValue(media["resourceId"])) != "" ||

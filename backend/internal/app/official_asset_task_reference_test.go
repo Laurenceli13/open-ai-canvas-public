@@ -20,8 +20,8 @@ func TestApplyStoredReferenceMediaMetadataValidatesOfficialAssets(t *testing.T) 
 	}
 	input := map[string]any{
 		"referenceImages": []any{map[string]any{
-			"officialAssetId": official.ID, "kind": "image",
-			"bytes": 1, "width": 99999, "height": 99999, "mimeType": "text/html",
+			"officialAssetId": official.ID,
+			"bytes":           1, "width": 99999, "height": 99999, "mimeType": "text/html",
 		}},
 	}
 	if err := svc.applyStoredReferenceMediaMetadata("user", input); err != nil {
