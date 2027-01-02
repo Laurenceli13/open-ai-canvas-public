@@ -148,6 +148,24 @@ func TestNormalizeOpenPoseFeedNeverInheritsOnDemandPolicy(t *testing.T) {
 	}
 }
 
+func TestNormalizeCustomFeedInsideDeeyuSourceDefaultsURLOnly(t *testing.T) {
+	source, err := normalizeGitHubAssetSource(GitHubAssetSource{
+		Name: "AI 参考图库合集", RepoURL: defaultGitHubAssetRepoURL,
+		UsageNote: "远程按需引用，仅供创作参考",
+		Feeds: []GitHubAssetFeed{{
+			ID: "custom-pose", Name: "自定义姿势", Kind: githubGalleryKindPose,
+			DataURL:      "https://raw.githubusercontent.com/example/custom/main/pose.json",
+			AssetBaseURL: "https://example.com",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if source.RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyOnDemand || source.Feeds[0].RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyURLOnly {
+		t.Fatalf("custom feed inherited inferred on_demand policy: %#v", source)
+	}
+}
+
 func TestExternalIDSeparatesFeedsWithSameRecordID(t *testing.T) {
 	source := GitHubAssetSource{Name: "Deeyu", RepoURL: defaultGitHubAssetRepoURL}
 	realFeed := GitHubAssetFeed{ID: "real-costume", DataURL: "https://example.com/real.json"}

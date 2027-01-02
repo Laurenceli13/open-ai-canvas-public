@@ -256,6 +256,7 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 	value.LicenseNote = strings.TrimSpace(value.LicenseNote)
 	value.UsageNote = strings.TrimSpace(value.UsageNote)
 	value.RemoteReferencePolicy = strings.TrimSpace(value.RemoteReferencePolicy)
+	sourcePolicyExplicit := value.RemoteReferencePolicy != ""
 	if value.Name == "" {
 		value.Name = defaultGitHubAssetSource().Name
 	}
@@ -306,10 +307,12 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 		if feed.RemoteReferencePolicy == "" {
 			if feed.Format == githubGalleryFormatOpenPoseCostume || feed.RepoURL == defaultOpenPoseCostumeRepoURL || strings.Contains(feed.SourceName, "Open Pose & Costume") {
 				feed.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyURLOnly
-			} else if firstNonEmpty(feed.RepoURL, value.RepoURL) == defaultGitHubAssetRepoURL || strings.Contains(feed.UsageNote, "远程按需引用") {
+			} else if isDefaultDeeyuFeed(*feed) || strings.Contains(feed.UsageNote, "远程按需引用") {
 				feed.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyOnDemand
-			} else {
+			} else if sourcePolicyExplicit {
 				feed.RemoteReferencePolicy = value.RemoteReferencePolicy
+			} else {
+				feed.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyURLOnly
 			}
 		}
 		if !validOfficialAssetRemoteReferencePolicy(feed.RemoteReferencePolicy) {
@@ -367,6 +370,15 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 
 func validOfficialAssetRemoteReferencePolicy(value string) bool {
 	return value == model.OfficialAssetRemoteReferencePolicyURLOnly || value == model.OfficialAssetRemoteReferencePolicyOnDemand
+}
+
+func isDefaultDeeyuFeed(feed GitHubAssetFeed) bool {
+	for _, known := range defaultGitHubAssetFeeds() {
+		if known.SourceName == "" && feed.DataURL == known.DataURL && (feed.ID == "" || feed.ID == known.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeGitHubGalleryKind(value string) string {
