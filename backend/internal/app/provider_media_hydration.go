@@ -21,6 +21,7 @@ func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationI
 	if err != nil {
 		return fmt.Errorf("读取生成媒体 metadata 失败：%w", err)
 	}
+	officialCache := make(officialReferenceCache)
 	groups := [][]providerMedia{input.ReferenceImages, input.ReferenceVideos, input.ReferenceAudios}
 	for groupIndex, group := range groups {
 		mediaPolicy := policy
@@ -47,18 +48,34 @@ func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationI
 			}
 		}
 		for index := range group {
-			if err := s.hydrateProviderMedia(userID, &group[index], mediaPolicy); err != nil {
+			if groupIndex != 0 && strings.TrimSpace(group[index].OfficialAssetID) != "" {
+				return errors.New("官方素材当前仅支持图片参考")
+			}
+			if err := s.hydrateProviderMediaWithOfficialCache(userID, &group[index], mediaPolicy, officialCache); err != nil {
 				return err
 			}
 		}
 	}
 	if input.Mask != nil {
-		return s.hydrateProviderMedia(userID, input.Mask, policy)
+		if strings.TrimSpace(input.Mask.OfficialAssetID) != "" {
+			return errors.New("官方素材不支持作为蒙版")
+		}
+		return s.hydrateProviderMediaWithOfficialCache(userID, input.Mask, policy, officialCache)
 	}
 	return nil
 }
 
 func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, policy providerMediaHydrationPolicy) error {
+	return s.hydrateProviderMediaWithOfficialCache(userID, media, policy, make(officialReferenceCache))
+}
+
+func (s *Service) hydrateProviderMediaWithOfficialCache(userID string, media *providerMedia, policy providerMediaHydrationPolicy, officialCache officialReferenceCache) error {
+	if strings.TrimSpace(media.OfficialAssetID) != "" {
+		if strings.TrimSpace(media.StorageKey) != "" {
+			return errors.New("参考素材来源冲突，不能同时指定官方素材和资源文件")
+		}
+		return s.hydrateOfficialProviderMedia(media, policy, officialCache)
+	}
 	if !strings.HasPrefix(media.StorageKey, "resource:") {
 		if policy.explicitTransport == "url" {
 			value := strings.TrimSpace(media.URL)

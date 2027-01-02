@@ -139,6 +139,7 @@ type providerMedia struct {
 	DataURL          string `json:"dataUrl"`
 	URL              string `json:"url"`
 	StorageKey       string `json:"storageKey"`
+	OfficialAssetID  string `json:"officialAssetId,omitempty"`
 	SourceResourceID string `json:"sourceResourceId,omitempty"`
 	Role             string `json:"role,omitempty"`
 	SlotKey          string `json:"slotKey,omitempty"`
