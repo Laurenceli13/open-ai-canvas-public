@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 142
+const CurrentSchemaVersion int64 = 143
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -33,6 +33,8 @@ const builtinSkillTombstonesChecksum = "sha256:builtin-skill-tombstones-v40-2026
 const resourceThumbnailChecksum = "sha256:resource-thumbnail-v41-20260927"
 const officialAssetRemoteReferencePolicyChecksum = "sha256:official-asset-remote-reference-policy-v143"
 const officialAssetRemoteReferencePolicyOpenPoseChecksum = "sha256:official-asset-remote-reference-policy-openpose-v10"
+const contentRatingChecksum = "sha256:content-rating-v143"
+const officialAssetContentRatingChecksum = "sha256:official-asset-content-rating-v11"
 const workbenchToolsMigrationName = "workbench_tools_and_presets"
 const workbenchToolsMigrationChecksum = "sha256:workbench-tools-presets-v54-20261014"
 const legacyWorkbenchToolsMigrationChecksum = "sha256:workbench-tools-presets-v51-20261014"
@@ -482,6 +484,7 @@ var schemaMigrations = []migration{
 	{version: 140, name: "executable_workflow_catalog", checksum: "sha256:executable-workflow-catalog-v140", apply: migrateExecutableWorkflowCatalog},
 	{version: 141, name: "agent_blueprint_catalog", checksum: "sha256:agent-blueprint-catalog-v141", apply: migrateAgentBlueprintCatalog},
 	{version: 142, name: "executable_mineagent_media_catalog", checksum: "sha256:executable-mineagent-media-catalog-v142", apply: migrateExecutableMineAgentCatalog},
+	{version: 143, name: "content_rating_and_adult_session", checksum: contentRatingChecksum, apply: migrateContentRatingAndAdultSession},
 }
 
 func migrateCreditSourceBuckets(tx *gorm.DB) error {
@@ -908,6 +911,60 @@ func migrateOfficialAssetRemoteReferencePolicyOpenPose(tx *gorm.DB) error {
 		UpdateColumn("remote_reference_policy", model.OfficialAssetRemoteReferencePolicyOnDemand).Error
 }
 
+func migrateContentRatingAndAdultSession(tx *gorm.DB) error {
+	if err := tx.AutoMigrate(&model.AuthSession{}); err != nil {
+		return err
+	}
+	if !tx.Migrator().HasTable(&model.PoseLibraryItem{}) {
+		return nil
+	}
+	if err := ensureColumns(tx, &model.PoseLibraryItem{}, "ContentRating"); err != nil {
+		return err
+	}
+	if err := tx.Model(&model.PoseLibraryItem{}).
+		Where("content_rating = '' OR content_rating IS NULL").
+		UpdateColumn("content_rating", model.ContentRatingGeneral).Error; err != nil {
+		return err
+	}
+	for _, category := range model.DeeyuAdultPoseCategories() {
+		if err := tx.Model(&model.PoseLibraryItem{}).
+			Where("source_key = ? AND category = ?", "ai-pose-gallery-zh", category).
+			UpdateColumn("content_rating", model.ContentRatingAdult).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func migrateOfficialAssetContentRating(tx *gorm.DB) error {
+	if !tx.Migrator().HasTable(&model.OfficialAsset{}) {
+		return nil
+	}
+	if err := ensureColumns(tx, &model.OfficialAsset{}, "ContentRating"); err != nil {
+		return err
+	}
+	if err := tx.Model(&model.OfficialAsset{}).
+		Where("content_rating = '' OR content_rating IS NULL").
+		UpdateColumn("content_rating", model.ContentRatingGeneral).Error; err != nil {
+		return err
+	}
+	for _, category := range model.DeeyuAdultPoseCategories() {
+		if err := tx.Model(&model.OfficialAsset{}).
+			Where("source_name LIKE ? AND primary_category IN ? AND secondary_category = ?", "Deeyu AI 参考图库%", []string{"人物姿势", "姿势深度图"}, category).
+			UpdateColumn("content_rating", model.ContentRatingAdult).Error; err != nil {
+			return err
+		}
+	}
+	for _, category := range model.OpenPoseAdultPoseCategories() {
+		if err := tx.Model(&model.OfficialAsset{}).
+			Where("source_name LIKE ? AND source_name LIKE ? AND secondary_category = ?", "Open Pose & Costume%", "%Open Pose · 姿势%", category).
+			UpdateColumn("content_rating", model.ContentRatingAdult).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 var yingceSchemaMigrations = []migration{
 	{version: 1, name: "official_assets", checksum: "sha256:official-assets-v61-20261026", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.OfficialAsset{}, &model.OfficialAssetImport{}) }},
 	{version: 2, name: "official_asset_recommendations", checksum: "sha256:official-asset-recommendations-v62-20261027", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.OfficialAssetRecommendation{}) }},
@@ -921,6 +978,7 @@ var yingceSchemaMigrations = []migration{
 	{version: 8, name: "voice_provider_bindings", checksum: "sha256:yingce-voice-provider-bindings-v1", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.VoiceProviderBinding{}) }},
 	{version: 9, name: "official_asset_remote_reference_policy", checksum: officialAssetRemoteReferencePolicyChecksum, apply: migrateOfficialAssetRemoteReferencePolicy},
 	{version: 10, name: "official_asset_remote_reference_policy_openpose", checksum: officialAssetRemoteReferencePolicyOpenPoseChecksum, apply: migrateOfficialAssetRemoteReferencePolicyOpenPose},
+	{version: 11, name: "official_asset_content_rating", checksum: officialAssetContentRatingChecksum, apply: migrateOfficialAssetContentRating},
 }
 
 // migrateDramaCastVoiceLooks 为短剧设定补角色声音（声音库条目与样本音频）和造型（所属角色、造型名、默认适用章节）。

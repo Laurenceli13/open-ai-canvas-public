@@ -115,7 +115,7 @@ func (r *Repository) SavePoseLibraryImport(source *model.PoseLibrarySource, crea
 		for index := range updated {
 			item := &updated[index]
 			if err := tx.Model(&model.PoseLibraryItem{ID: item.ID}).
-				Select("group_key", "code", "system", "category", "name", "angle", "search_text", "sort_order", "status", "error", "remote_thumb", "remote_image", "updated_at").
+				Select("group_key", "code", "system", "category", "content_rating", "name", "angle", "search_text", "sort_order", "status", "error", "remote_thumb", "remote_image", "updated_at").
 				Updates(item).Error; err != nil {
 				return err
 			}

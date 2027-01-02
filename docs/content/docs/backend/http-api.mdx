@@ -200,6 +200,8 @@ description: 信封、错误码与 OpenAPI
 
 远程官方素材额外返回 `remoteReferencePolicy`。`url_only` 只允许把登记的远程地址交给支持公网图片 URL 的模型，后端不读取图片字节；`on_demand` 允许在任务执行时为必须接收文件的协议临时读取到内存，但不落盘、不写入资源库或缓存。新来源和未知来源默认 `url_only`，DEEYU 与 Open Pose & Costume 同步为 `on_demand`。
 
+官方素材同时返回 `contentRating`，值为 `general` 或 `adult`。评级按来源和二级分类计算，并写入素材记录，后续同步继承。普通用户的列表、详情、引用、导入和任务准入默认只允许 `general` 素材；当前登录会话确认成年后，才可请求 `adult` 或 `all` 并访问成人素材。管理员后台不受用户端成人过滤影响。
+
 ## 系统更新来源
 
 以下接口仅管理员可用，使用登录 Cookie 和统一业务信封，由 Backend 通过已认证 Unix Socket 调用宿主机 Host Updater。
@@ -400,6 +402,8 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 ## 姿势库
 
 所有接口使用登录 Cookie 和标准业务信封。`/api/admin/pose-library/*` 由 service 校验管理员权限（匿名 401、普通用户 403），写入记录管理员审计。用户接口只返回 `enabled=true` 且图片已同步（`status=ready`）的条目；管理员还能预览停用条目。数据表与导入流程见 [后端数据库](/docs/backend/backend-database) 和 [姿势库](/docs/canvas/pose-library)。
+
+姿势条目返回 `contentRating=general|adult`。未确认成年的登录会话只返回普通条目，并可通过 `adultCount` 了解还有多少成人姿势；目录、缩略图、原图和选用接口都会校验当前会话的成年确认状态。确认状态保存在登录会话中，退出登录、会话过期或更换设备后自动失效。
 
 | 接口 | 入参与结果 |
 | --- | --- |

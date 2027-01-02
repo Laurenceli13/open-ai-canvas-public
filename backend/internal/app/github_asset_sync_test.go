@@ -291,6 +291,45 @@ func TestParseOpenPoseCostumeGalleryItems(t *testing.T) {
 	}
 }
 
+func TestParseOpenPosePoseContentRatingBySelectedCategory(t *testing.T) {
+	payload := []byte(`{
+		"items": [
+			{
+				"id": "adult-pose", "kind": "pose", "code": "P001",
+				"title": {"zh": "双人侧卧"}, "category": {"zh": "双人侧卧"},
+				"series": {"zh": "双人"}, "source": "https://example.com/source",
+				"variants": [{"id": "front", "label": {"zh": "正面"}, "original": "https://example.com/adult.png"}]
+			},
+			{
+				"id": "general-pose", "kind": "pose", "code": "P002",
+				"title": {"zh": "跪立"}, "category": {"zh": "跪立"},
+				"series": {"zh": "全身单人"}, "source": "https://example.com/source",
+				"variants": [{"id": "front", "label": {"zh": "正面"}, "original": "https://example.com/general.png"}]
+			}
+		]
+	}`)
+	source := GitHubAssetSource{Name: "AI 参考图库合集", RepoURL: defaultGitHubAssetRepoURL}
+	feed := GitHubAssetFeed{
+		ID: "open-pose-pose", Name: "Open Pose · 姿势", Kind: githubGalleryKindPose,
+		Format: githubGalleryFormatOpenPoseCostume, DataURL: defaultOpenPoseCostumeCatalogURL,
+		RepoURL: defaultOpenPoseCostumeRepoURL,
+	}
+	items, err := parseGitHubGalleryItems(payload, source, feed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("items = %d", len(items))
+	}
+	ratings := map[string]string{}
+	for _, item := range items {
+		ratings[item.SecondaryCategory] = item.ContentRating
+	}
+	if ratings["双人侧卧"] != model.ContentRatingAdult || ratings["跪立"] != model.ContentRatingGeneral {
+		t.Fatalf("ratings = %#v", ratings)
+	}
+}
+
 func TestParseDeeyuGalleryKinds(t *testing.T) {
 	source := GitHubAssetSource{Name: "Deeyu", RepoURL: defaultGitHubAssetRepoURL}
 	cases := []struct {
@@ -302,6 +341,7 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 		secondary string
 		titlePart string
 		urlPart   string
+		rating    string
 	}{
 		{
 			name:      "costume",
@@ -312,6 +352,7 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			secondary: "春装",
 			titlePart: "春装",
 			urlPart:   "https://costume.example/img/SPR-0001.webp",
+			rating:    model.ContentRatingGeneral,
 		},
 		{
 			name:      "portrait",
@@ -322,6 +363,7 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			secondary: "正面脸图 · 短发",
 			titlePart: "正面脸图",
 			urlPart:   "https://portrait.example/full.png",
+			rating:    model.ContentRatingGeneral,
 		},
 		{
 			name:      "depth",
@@ -332,6 +374,18 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			secondary: "站姿",
 			titlePart: "深度图",
 			urlPart:   "https://depth.example/full.png",
+			rating:    model.ContentRatingGeneral,
+		},
+		{
+			name:      "pose adult",
+			feed:      GitHubAssetFeed{ID: "pose", Name: "人物姿势", Kind: githubGalleryKindPose, DataURL: "https://example.com/pose.json"},
+			payload:   `[{"id":"pair-1","体系":"双人","姿势编号":"P001","分类":"后入位","姿势名称":"测试姿势","角度":"正面","原图":"https://pose.example/full.png"}]`,
+			category:  model.AssetCategoryCharacter,
+			primary:   "人物姿势",
+			secondary: "后入位",
+			titlePart: "测试姿势",
+			urlPart:   "https://pose.example/full.png",
+			rating:    model.ContentRatingAdult,
 		},
 		{
 			name:      "anime",
@@ -342,6 +396,7 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			secondary: "发型",
 			titlePart: "长发",
 			urlPart:   "https://anime.example/full.jpg",
+			rating:    model.ContentRatingGeneral,
 		},
 	}
 	for _, test := range cases {
@@ -359,6 +414,9 @@ func TestParseDeeyuGalleryKinds(t *testing.T) {
 			}
 			if item.PrimaryCategory != test.primary || item.SecondaryCategory != test.secondary {
 				t.Fatalf("taxonomy = %q / %q", item.PrimaryCategory, item.SecondaryCategory)
+			}
+			if item.ContentRating != test.rating {
+				t.Fatalf("content rating = %q, want %q", item.ContentRating, test.rating)
 			}
 			if !strings.Contains(item.ExternalID, githubAssetFeedKey(test.feed)) {
 				t.Fatalf("external ID missing feed key: %s", item.ExternalID)

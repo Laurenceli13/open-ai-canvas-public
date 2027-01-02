@@ -111,6 +111,11 @@ func parseOpenPoseCostumeGalleryItems(payload []byte, source GitHubAssetSource, 
 				primary = "人物形象"
 			}
 			item.PrimaryCategory, item.SecondaryCategory = normalizeOfficialAssetTaxonomy(primary, firstNonEmpty(category, series))
+			item.ContentRating = model.OfficialAssetContentRating(
+				"Open Pose & Costume · Open Pose · 姿势",
+				item.PrimaryCategory,
+				item.SecondaryCategory,
+			)
 			if _, duplicate := seen[item.ExternalID]; duplicate {
 				continue
 			}

@@ -453,6 +453,7 @@ func (s *Service) Import(actor *model.User, req ImportRequest) (*ImportResult, e
 		record.Code = entry.code
 		record.System = entry.system
 		record.Category = entry.category
+		record.ContentRating = model.PoseLibraryContentRating(record.SourceKey, record.Category)
 		record.Name = entry.name
 		record.Angle = entry.angle
 		record.SearchText = searchText(append([]string{entry.name, entry.category, entry.system, entry.code, entry.angle, entry.key}, entry.keywords...)...)

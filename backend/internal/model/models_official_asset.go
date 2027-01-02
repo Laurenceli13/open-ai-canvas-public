@@ -131,6 +131,7 @@ type OfficialAsset struct {
 	// url_only 只允许把 ExternalURL 交给支持公网 URL 的供应商；
 	// on_demand 允许后端为必须接收字节的协议临时读取到内存，仍不得落盘或缓存。
 	RemoteReferencePolicy string              `json:"remoteReferencePolicy" gorm:"size:24;not null;default:url_only"`
+	ContentRating         string              `json:"contentRating" gorm:"size:16;not null;default:general;index"`
 	Status                OfficialAssetStatus `json:"status" gorm:"index;size:24;index:idx_official_assets_status_sort,priority:1"`
 	SortOrder             int                 `json:"sortOrder" gorm:"index:idx_official_assets_status_sort,priority:2"`
 	CreatedBy             string              `json:"createdBy" gorm:"index;size:36"`

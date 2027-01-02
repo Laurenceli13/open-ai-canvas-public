@@ -159,6 +159,7 @@ type githubGalleryItem struct {
 	Category             model.AssetCategory
 	PrimaryCategory      string
 	SecondaryCategory    string
+	ContentRating        string
 	ExternalURL          string
 	ExternalThumbnailURL string
 }
@@ -564,6 +565,7 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 				"category":                item.Category,
 				"primary_category":        item.PrimaryCategory,
 				"secondary_category":      item.SecondaryCategory,
+				"content_rating":          item.ContentRating,
 				"tags_json":               mustOfficialTags(item.Tags),
 				"source_name":             sourceName,
 				"source_url":              sourceURL,
@@ -597,7 +599,8 @@ func (s *Service) SyncGitHubAssets(ctx context.Context, actor *model.User) (*Git
 				ID: newID(), ExternalID: item.ExternalID, ExternalURL: item.ExternalURL, ExternalThumbnailURL: item.ExternalThumbnailURL,
 				Title: item.Title, Description: item.Description, MediaType: model.OfficialAssetMediaTypeImage,
 				Category: item.Category, PrimaryCategory: item.PrimaryCategory, SecondaryCategory: item.SecondaryCategory,
-				TagsJSON: mustOfficialTags(item.Tags), SourceName: sourceName,
+				ContentRating: item.ContentRating,
+				TagsJSON:      mustOfficialTags(item.Tags), SourceName: sourceName,
 				SourceURL: sourceURL, LicenseNote: licenseNote, UsageNote: usageNote,
 				RemoteReferencePolicy: remoteReferencePolicy,
 				Status:                model.OfficialAssetStatusPublished, SortOrder: item.SortOrder,
@@ -817,6 +820,15 @@ func githubGalleryItemForRecord(source GitHubAssetSource, feed GitHubAssetFeed, 
 		}
 	}
 	item.PrimaryCategory, item.SecondaryCategory = normalizeOfficialAssetTaxonomy(feed.Name, secondary)
+	ratingSourceName := firstNonEmpty(feed.SourceName, source.Name) + " · " + feed.Name
+	if firstNonEmpty(feed.RepoURL, source.RepoURL) == defaultGitHubAssetRepoURL {
+		ratingSourceName = "Deeyu AI 参考图库 · " + feed.Name
+	}
+	item.ContentRating = model.OfficialAssetContentRating(
+		ratingSourceName,
+		item.PrimaryCategory,
+		item.SecondaryCategory,
+	)
 	return item, item.ExternalURL != "" || item.ExternalThumbnailURL != ""
 }
 

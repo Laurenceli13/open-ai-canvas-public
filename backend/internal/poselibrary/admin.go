@@ -154,6 +154,10 @@ func (s *Service) UpdateItem(actor *model.User, id string, req UpdateItemRequest
 	if err := text(req.Category, 80, "category", &item.Category, true); err != nil {
 		return nil, err
 	}
+	if req.Category != nil {
+		item.ContentRating = model.PoseLibraryContentRating(item.SourceKey, item.Category)
+		fields["content_rating"] = item.ContentRating
+	}
 	if err := text(req.Code, 40, "code", &item.Code, false); err != nil {
 		return nil, err
 	}
@@ -335,7 +339,8 @@ func (s *Service) CreateCustomItem(actor *model.User, req CreateItemRequest) (*A
 	item := &model.PoseLibraryItem{
 		ID: id, SourceKey: SourceCustom, ExternalKey: id, GroupKey: SourceCustom + ":" + group, Code: code,
 		System: system, Category: category, Name: name, Angle: angle, SearchText: searchText(name, category, system, code, angle),
-		SortOrder: maxOrder + 1, Enabled: true, Status: model.PoseLibraryStatusPending, CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now,
+		ContentRating: model.ContentRatingGeneral,
+		SortOrder:     maxOrder + 1, Enabled: true, Status: model.PoseLibraryStatusPending, CreatedBy: actor.ID, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.repo.CreatePoseLibraryItem(item); err != nil {
 		return nil, err

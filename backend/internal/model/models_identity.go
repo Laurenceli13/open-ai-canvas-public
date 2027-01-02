@@ -27,13 +27,15 @@ type User struct {
 }
 
 type AuthSession struct {
-	ReauthenticatedAt *time.Time `json:"-"`
-	ID                string     `json:"id" gorm:"primaryKey;size:36"`
-	UserID            string     `json:"userId" gorm:"index;size:36"`
-	TokenHash         string     `json:"-"`
-	ExpiresAt         time.Time  `json:"expiresAt" gorm:"index"`
-	CreatedAt         time.Time  `json:"createdAt"`
-	UpdatedAt         time.Time  `json:"updatedAt"`
+	ReauthenticatedAt   *time.Time `json:"-"`
+	AdultConfirmedAt    *time.Time `json:"-"`
+	AdultConsentVersion string     `json:"-" gorm:"size:40"`
+	ID                  string     `json:"id" gorm:"primaryKey;size:36"`
+	UserID              string     `json:"userId" gorm:"index;size:36"`
+	TokenHash           string     `json:"-"`
+	ExpiresAt           time.Time  `json:"expiresAt" gorm:"index"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	UpdatedAt           time.Time  `json:"updatedAt"`
 }
 
 type UserIdentity struct {
