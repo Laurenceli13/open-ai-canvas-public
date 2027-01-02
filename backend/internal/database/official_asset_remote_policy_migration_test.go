@@ -14,6 +14,9 @@ type legacyOfficialAssetPolicyRow struct {
 func (legacyOfficialAssetPolicyRow) TableName() string { return "official_assets" }
 
 func TestOfficialAssetRemoteReferencePolicyMigrationBackfillsDeeyuOnly(t *testing.T) {
+	if last := yingceSchemaMigrations[len(yingceSchemaMigrations)-1]; last.version != 9 || last.name != "official_asset_remote_reference_policy" {
+		t.Fatalf("yingce migration registration = %#v", last)
+	}
 	db, err := Open(Config{Driver: "sqlite", DSN: "file:official-remote-policy-migration?mode=memory&cache=shared"})
 	if err != nil {
 		t.Fatal(err)
