@@ -302,6 +302,94 @@
     padding: var(--space-4) var(--space-5) var(--space-5);
 }
 
+.asset-picker-adult-bar {
+    flex: none;
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-card);
+}
+
+.asset-picker-adult-entry,
+.asset-picker-adult-copy {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.asset-picker-adult-entry {
+    width: 100%;
+    padding: 11px 14px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+}
+
+.asset-picker-adult-entry:hover {
+    background: var(--surface-hover);
+}
+
+.asset-picker-adult-entry > svg,
+.asset-picker-adult-copy > svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--text-secondary);
+}
+
+.asset-picker-adult-entry > span:nth-child(2),
+.asset-picker-adult-copy > span {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.asset-picker-adult-entry strong,
+.asset-picker-adult-copy strong {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+}
+
+.asset-picker-adult-entry small,
+.asset-picker-adult-copy small {
+    color: var(--text-secondary);
+    font-size: var(--fs-caption);
+}
+
+.asset-picker-adult-enter {
+    flex: none;
+    color: var(--text-secondary);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+}
+
+.asset-picker-adult-bar.is-enabled {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: 10px 12px 10px 14px;
+    background: var(--control-selected-bg);
+    color: var(--control-selected-fg);
+}
+
+.asset-picker-adult-bar.is-enabled .asset-picker-adult-copy > svg,
+.asset-picker-adult-bar.is-enabled .asset-picker-adult-copy small {
+    color: inherit;
+    opacity: 0.76;
+}
+
+.asset-library-picker-modal .assets-cover-badge.is-adult {
+    background: var(--destructive);
+    color: var(--color-neutral-0);
+}
+
 .asset-picker-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));

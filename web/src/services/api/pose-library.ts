@@ -19,6 +19,7 @@ export type PoseLibraryPose = {
     system: string;
     category: string;
     sourceKey: string;
+    contentRating: "general" | "adult";
     items: PoseLibraryItem[];
 };
 
@@ -27,6 +28,8 @@ export type PoseLibraryCatalog = {
     total: number;
     page: number;
     pageSize: number;
+    adultCount: number;
+    adultUnlocked: boolean;
     facets: { systems: PoseLibraryFacet[]; categories: PoseLibraryFacet[]; angles: PoseLibraryFacet[] };
 };
 

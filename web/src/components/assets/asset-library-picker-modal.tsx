@@ -2,8 +2,8 @@ import { App, Button, Dropdown, Popconfirm } from "antd";
 import { useTranslation } from "react-i18next";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Kbd } from "@/components/ui/base/kbd";
-import { Check, ChevronDown, Download, FileText, FolderOpen, HardDrive, Image as ImageIcon, Info, LibraryBig, LoaderCircle, Music2, Puzzle, RotateCcw, Search, Trash2, Upload, UserRound, Video, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Download, FileText, FolderOpen, HardDrive, Image as ImageIcon, Info, LibraryBig, LoaderCircle, LockKeyhole, Music2, Puzzle, RotateCcw, Search, ShieldCheck, Trash2, Upload, UserRound, Video, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useUserStore } from "@/stores/use-user-store";
 import { workspaceTeamId } from "@/lib/workspace-routes";
@@ -11,6 +11,7 @@ import { workspaceTeamId } from "@/lib/workspace-routes";
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { AudioPlayButton, AudioWaveArt, CharacterAssetCover } from "@/components/assets/asset-rich-cover";
 import { AssetLibraryCard } from "@/components/assets/asset-library-card";
+import { AdultContentGate } from "@/components/adult-content/adult-content-gate";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { PaginationBar } from "@/components/layout/workspace-page";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ import { flushAssetStorePersistence, useAssetStore, type Asset } from "@/stores/
 import { listProjectAssetsPage, type ProjectAsset } from "@/services/api/projects";
 import { deleteAssetsWithRemoteSync, loadAssetLibraryPage, loadAssetsForUse, localSavedRemotePendingMessage, saveRemoteUserDataNow } from "@/services/user-data-sync";
 import { fetchOfficialAssets, importOfficialAssetToProject, type OfficialAsset } from "@/services/api/official-assets";
+import { useAdultContentAccess } from "@/hooks/use-adult-content-access";
 
 import "./asset-library-picker-modal.css";
 
@@ -163,6 +165,8 @@ type Props = {
     allowCharacters?: boolean;
     /** 仅支持个人素材 ID 的入口不能接收官方素材的直接引用。 */
     allowOfficial?: boolean;
+    /** 允许在官方素材来源中开启 18+ 成人姿势。 */
+    allowAdult?: boolean;
     /** 官方素材在非项目场景下的主操作文案；画布与工作台使用各自准确的提示。 */
     officialActionLabel?: string;
     officialSelectionMessage?: string;
@@ -217,6 +221,7 @@ export function AssetLibraryPickerModal({
     includeLocalItemsWithRemote = false,
     allowCharacters = false,
     allowOfficial = true,
+    allowAdult = false,
     officialActionLabel,
     officialSelectionMessage = "已选择官方素材，将直接引用到画布",
     officialAssetDisabledReason,
@@ -275,11 +280,14 @@ export function AssetLibraryPickerModal({
     const [importedPickerItems, setImportedPickerItems] = useState<AssetLibraryPickerItem[]>([]);
     const [importedOfficialIds, setImportedOfficialIds] = useState<Set<string>>(new Set());
     const [importingOfficialId, setImportingOfficialId] = useState("");
+    const [adultGateOpen, setAdultGateOpen] = useState(false);
     // 两个来源同时读取，角标不能随当前选中的来源切换统计口径。
     const remoteEnabled = (remoteLibrary || Boolean(projectId)) && Boolean(userId);
     const officialMediaKind = officialAssetMediaKind(remoteKind, mediaKind);
     const officialAvailable = allowOfficial && (!remoteKind || Boolean(officialMediaKind));
     const officialEnabled = open && Boolean(userId) && sessionHydrated && officialAvailable;
+    const adultAccess = useAdultContentAccess(open && allowAdult && officialAvailable && Boolean(userId));
+    const officialContentRating = allowAdult && adultAccess.unlocked ? "all" : "general";
     useEffect(() => {
         const timer = window.setTimeout(() => setRemoteKeyword(keyword.trim()), 250);
         return () => window.clearTimeout(timer);
@@ -287,7 +295,7 @@ export function AssetLibraryPickerModal({
     useEffect(() => setRemotePage(1), [category, mediaKind, remoteKeyword, open]);
     useEffect(() => setOfficialPage(1), [category, mediaKind, officialPrimaryCategory, officialSecondaryCategory, remoteKeyword, open]);
     const officialQuery = useQuery({
-        queryKey: ["official-assets-picker", userId, officialPage, officialPageSize, officialMediaKind, officialPrimaryCategory, officialSecondaryCategory, remoteKeyword],
+        queryKey: ["official-assets-picker", userId, officialPage, officialPageSize, officialMediaKind, officialPrimaryCategory, officialSecondaryCategory, remoteKeyword, officialContentRating],
         queryFn: ({ signal }) =>
             fetchOfficialAssets(
                 {
@@ -297,12 +305,13 @@ export function AssetLibraryPickerModal({
                     mediaType: officialMediaKind,
                     primaryCategory: officialPrimaryCategory === "all" ? undefined : officialPrimaryCategory,
                     secondaryCategory: officialSecondaryCategory === "all" ? undefined : officialSecondaryCategory,
+                    contentRating: officialContentRating,
                 },
                 signal,
             ),
         enabled: officialEnabled,
         placeholderData: (previous, previousQuery) => {
-            if (previousQuery?.queryKey[1] !== userId) return undefined;
+            if (previousQuery?.queryKey[1] !== userId || previousQuery?.queryKey[8] !== officialContentRating) return undefined;
             return keepPreviousData(previous);
         },
     });
@@ -432,6 +441,50 @@ export function AssetLibraryPickerModal({
         [allItems, selected],
     );
     const archivedSelectedIds = useMemo(() => selectedIds.filter((id) => allItems.find((item) => item.id === id)?.archived), [allItems, selectedIds]);
+    const adultUnlocked = allowAdult && adultAccess.unlocked;
+    const adultCount = officialQuery.data?.adultCount ?? 0;
+
+    const clearAdultSelections = useCallback(() => {
+        const adultPickerIds = new Set<string>();
+        const adultOfficialAssetIds = new Set<string>();
+        for (const item of officialQuery.data?.items ?? []) {
+            if (item.contentRating !== "adult") continue;
+            adultOfficialAssetIds.add(item.id);
+            adultPickerIds.add(`official:${item.id}`);
+        }
+        for (const item of importedPickerItems) {
+            if (item.officialAsset?.contentRating !== "adult") continue;
+            adultOfficialAssetIds.add(item.officialAsset.id);
+            adultPickerIds.add(item.id);
+        }
+        for (const [id, item] of pickedRemoteRef.current) {
+            if (item.officialAsset?.contentRating !== "adult") continue;
+            adultOfficialAssetIds.add(item.officialAsset.id);
+            adultPickerIds.add(id);
+            pickedRemoteRef.current.delete(id);
+        }
+        if (!adultPickerIds.size && !adultOfficialAssetIds.size) return;
+        setSelected((current) => {
+            const next = new Set(Array.from(current).filter((id) => !adultPickerIds.has(id)));
+            return next.size === current.size ? current : next;
+        });
+        setImportedPickerItems((current) => (current.some((item) => item.officialAsset?.contentRating === "adult") ? current.filter((item) => item.officialAsset?.contentRating !== "adult") : current));
+        setImportedOfficialIds((current) => {
+            const next = new Set(Array.from(current).filter((id) => !adultOfficialAssetIds.has(id)));
+            return next.size === current.size ? current : next;
+        });
+    }, [importedPickerItems, officialQuery.data?.items]);
+
+    const disableAdultMode = async () => {
+        try {
+            await adultAccess.disable();
+            clearAdultSelections();
+            setOfficialPage(1);
+            setError("");
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "关闭成人内容失败，请稍后重试");
+        }
+    };
 
     useEffect(() => {
         if (!open) return;
@@ -450,8 +503,14 @@ export function AssetLibraryPickerModal({
         setWorking(false);
         setUploadingCount(0);
         setDraggingFile(false);
+        setAdultGateOpen(false);
         setError("");
     }, [initialCategory, initialFolderId, open]);
+
+    useEffect(() => {
+        if (!allowAdult || adultAccess.loading || adultAccess.unlocked) return;
+        clearAdultSelections();
+    }, [adultAccess.loading, adultAccess.unlocked, allowAdult, clearAdultSelections]);
 
     useEffect(() => {
         if (source === "official" || category === "all" || category === "archived" || normalCategories.includes(category)) return;
@@ -942,6 +1001,33 @@ export function AssetLibraryPickerModal({
                     </nav>
                     <div className="asset-picker-main">
                         <div ref={gridWrapRef} className="asset-picker-grid-wrap" data-canvas-wheel-scroll>
+                            {source === "official" && allowAdult && officialAvailable && !officialQuery.isError ? (
+                                <div className={cn("asset-picker-adult-bar", adultUnlocked && "is-enabled")}>
+                                    {adultUnlocked ? (
+                                        <>
+                                            <span className="asset-picker-adult-copy">
+                                                <ShieldCheck aria-hidden />
+                                                <span>
+                                                    <strong>成人内容已开启</strong>
+                                                    <small>当前会显示已标记为 18+ 的官方姿势</small>
+                                                </span>
+                                            </span>
+                                            <Button size="small" loading={adultAccess.updating} onClick={() => void disableAdultMode()}>
+                                                关闭成人内容
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <button type="button" className="asset-picker-adult-entry" onClick={() => setAdultGateOpen(true)}>
+                                            <LockKeyhole aria-hidden />
+                                            <span>
+                                                <strong>成人姿势 18+</strong>
+                                                <small>{adultCount > 0 ? `${adultCount} 条成人素材，需先确认年龄` : "需先确认年龄后查看"}</small>
+                                            </span>
+                                            <span className="asset-picker-adult-enter">确认年龄</span>
+                                        </button>
+                                    )}
+                                </div>
+                            ) : null}
                             {source === "official" && officialQuery.isError ? (
                                 <div className="asset-picker-empty" role="alert">
                                     <LibraryBig />
@@ -1143,6 +1229,15 @@ export function AssetLibraryPickerModal({
                         )}
                     </div>
                 </footer>
+                <AdultContentGate
+                    open={adultGateOpen}
+                    onCancel={() => setAdultGateOpen(false)}
+                    onConfirm={async () => {
+                        await adultAccess.confirm();
+                        setOfficialPage(1);
+                        setAdultGateOpen(false);
+                    }}
+                />
             </div>
         </AppModal>
     );
@@ -1208,6 +1303,7 @@ function OfficialPickerCard({ item, importing, onImport, projectId, actionLabel,
                 <span className="assets-cover-vignette" aria-hidden="true" />
                 <span className="assets-cover-badges">
                     <span className="assets-cover-badge is-kind">官方{item.mediaType === "video" ? "视频" : "图片"}</span>
+                    {item.contentRating === "adult" ? <span className="assets-cover-badge is-adult">18+</span> : null}
                 </span>
             </div>
             <div className="asset-picker-card-copy">

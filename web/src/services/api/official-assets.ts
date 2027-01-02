@@ -29,6 +29,7 @@ import type { ProjectCharacterDetail } from "@/services/api/projects";
 export type OfficialAssetMediaType = "image" | "video" | "audio" | "entity";
 export type OfficialAssetStatus = "draft" | "published" | "unpublished";
 export type OfficialAssetRemoteReferencePolicy = "url_only" | "on_demand";
+export type OfficialAssetContentRating = "general" | "adult";
 
 export type OfficialAsset = {
     id: string;
@@ -38,6 +39,7 @@ export type OfficialAsset = {
     externalThumbnailUrl?: string;
     remote: boolean;
     remoteReferencePolicy: OfficialAssetRemoteReferencePolicy;
+    contentRating: OfficialAssetContentRating;
     title: string;
     description: string;
     mediaType: OfficialAssetMediaType;
@@ -74,6 +76,8 @@ export type OfficialAssetPage = {
     pageSize: number;
     total: number;
     hasMore: boolean;
+    adultCount: number;
+    adultUnlocked: boolean;
 };
 
 export type OfficialAssetListParams = {
@@ -86,6 +90,7 @@ export type OfficialAssetListParams = {
     primaryCategory?: string;
     secondaryCategory?: string;
     tag?: string;
+    contentRating?: OfficialAssetContentRating | "all";
 };
 
 /** 导入接口的返回：导入后得到的 Asset（已是客户端可直接用的 PayloadJSON 形状）。 */
@@ -258,6 +263,7 @@ export async function fetchOfficialAssets(params: OfficialAssetListParams, signa
             primaryCategory: params.primaryCategory,
             secondaryCategory: params.secondaryCategory,
             tag: params.tag,
+            contentRating: params.contentRating === "all" ? "all" : params.contentRating,
         }),
         signal,
     });

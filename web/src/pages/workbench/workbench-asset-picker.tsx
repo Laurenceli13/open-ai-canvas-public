@@ -118,6 +118,7 @@ export function WorkbenchAssetPicker({
             remoteLibrary
             acceptRemoteItems
             allowOfficial={allowOfficial}
+            allowAdult={allowOfficial}
             officialActionLabel="选择为参考素材"
             officialSelectionMessage="已选择官方素材，将作为参考图片"
             officialAssetDisabledReason={(asset) => officialAssetRemoteReferenceDisabledReason(asset, remoteReferenceURLSupported)}

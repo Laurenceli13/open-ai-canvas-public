@@ -16,6 +16,7 @@ describe("official workbench references", () => {
             externalThumbnailUrl: "https://cdn.example/pair60_P040_low-thumb.png",
             remote: true,
             remoteReferencePolicy: "on_demand",
+            contentRating: "general",
             title: "人物姿势 · pair60_P040_low",
             description: "",
             mediaType: "image",

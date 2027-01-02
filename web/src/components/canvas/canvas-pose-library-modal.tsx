@@ -1,13 +1,15 @@
 import { App, Button, Input } from "antd";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { Check, ImageOff, Maximize2, PersonStanding, Search, X } from "lucide-react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Check, ImageOff, LockKeyhole, Maximize2, PersonStanding, Search, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { type InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import { WorkspaceErrorState, WorkspaceNoResultsState, WorkspaceState } from "@/components/layout/workspace-state";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { AdultContentGate } from "@/components/adult-content/adult-content-gate";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useAdultContentAccess } from "@/hooks/use-adult-content-access";
 import { copyPoseLibraryItems, listPoseLibrary, poseLibraryFileUrl, POSE_LIBRARY_MAX_USE, type PoseLibraryFacet, type PoseLibraryItem, type PoseLibraryPose } from "@/services/api/pose-library";
 import { resourceFileUrl, resourceStorageKey } from "@/services/api/resources";
 import { useUserStore } from "@/stores/use-user-store";
@@ -36,6 +38,7 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
     const [shownAngles, setShownAngles] = useState<Record<string, string>>({});
     const [preview, setPreview] = useState<Picked | null>(null);
     const [inserting, setInserting] = useState(false);
+    const [adultGateOpen, setAdultGateOpen] = useState(false);
     const debouncedKeyword = useDebouncedValue(keyword.trim(), 250);
     const bodyRef = useRef<HTMLDivElement>(null);
     const sentinelRef = useRef<HTMLDivElement>(null);
@@ -44,15 +47,18 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
         if (open) return;
         setPicked(new Map());
         setPreview(null);
+        setAdultGateOpen(false);
     }, [open]);
 
+    const adultAccess = useAdultContentAccess(open);
+    const adultUnlocked = adultAccess.unlocked;
     const query = useInfiniteQuery({
-        queryKey: ["pose-library", userId, debouncedKeyword, system, category, angle],
+        queryKey: ["pose-library", userId, debouncedKeyword, system, category, angle, adultUnlocked ? "adult" : "general"],
         initialPageParam: 1,
         queryFn: ({ pageParam, signal }) => listPoseLibrary({ keyword: debouncedKeyword || undefined, system: system || undefined, category: category || undefined, angle: angle || undefined, page: pageParam, pageSize: PAGE_SIZE }, signal),
         getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
         // 切换筛选时保留上一屏内容与侧栏计数，避免整块闪成空白。
-        placeholderData: keepPreviousData,
+        placeholderData: (previousData, previousQuery) => (previousQuery?.queryKey[6] === (adultUnlocked ? "adult" : "general") ? previousData : undefined),
         enabled: open,
     });
     const firstPage = query.data?.pages[0];
@@ -61,6 +67,32 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
     const systemTotal = facets?.systems.reduce((sum, item) => sum + item.count, 0) || 0;
     const filtered = Boolean(debouncedKeyword || system || category || angle);
     const libraryEmpty = Boolean(firstPage) && !query.isPlaceholderData && systemTotal === 0;
+    const adultCount = firstPage?.adultCount ?? 0;
+
+    const clearAdultPoseSelection = useCallback(() => {
+        setPicked((current) => {
+            const next = new Map(Array.from(current).filter(([, value]) => value.pose.contentRating !== "adult"));
+            return next.size === current.size ? current : next;
+        });
+        setPreview((current) => (current?.pose.contentRating === "adult" ? null : current));
+    }, []);
+
+    useEffect(() => {
+        if (!open || adultAccess.loading || adultAccess.unlocked) return;
+        clearAdultPoseSelection();
+    }, [adultAccess.loading, adultAccess.unlocked, clearAdultPoseSelection, open]);
+
+    const disableAdultMode = async () => {
+        try {
+            await adultAccess.disable();
+            clearAdultPoseSelection();
+            setSystem(ALL);
+            setCategory(ALL);
+            setAngle(ALL);
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "关闭成人内容失败，请稍后重试");
+        }
+    };
 
     useEffect(() => {
         bodyRef.current?.scrollTo({ top: 0 });
@@ -213,6 +245,18 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
                         )}
                     </header>
 
+                    {adultUnlocked ? (
+                        <div className="pose-adult-banner">
+                            <span>
+                                <ShieldCheck aria-hidden />
+                                成人内容已开启，当前会显示已标记为 18+ 的姿势
+                            </span>
+                            <Button size="small" loading={adultAccess.updating} onClick={() => void disableAdultMode()}>
+                                关闭成人内容
+                            </Button>
+                        </div>
+                    ) : null}
+
                     <div className="pose-layout" data-empty={libraryEmpty || undefined}>
                         {libraryEmpty ? null : (
                             <nav className="pose-side" aria-label="姿势筛选">
@@ -228,6 +272,18 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
                                     }}
                                 />
                                 <PoseSideGroup label="分类" allLabel="全部分类" facets={facets?.categories} value={category} onChange={setCategory} />
+                                {!adultUnlocked ? (
+                                    <div className="pose-side-group" role="group" aria-label="成人内容">
+                                        <div className="pose-side-label">成人内容</div>
+                                        <button type="button" className="pose-side-item pose-adult-entry" onClick={() => setAdultGateOpen(true)}>
+                                            <span className="pose-adult-entry-label">
+                                                <LockKeyhole aria-hidden />
+                                                成人姿势 18+
+                                            </span>
+                                            <span className="pose-side-count">{adultCount > 0 ? adultCount : "确认"}</span>
+                                        </button>
+                                    </div>
+                                ) : null}
                             </nav>
                         )}
 
@@ -328,6 +384,15 @@ export function CanvasPoseLibraryModal({ open, onClose, onInsert }: { open: bool
                     </div>
                 ) : null}
             </AppModal>
+
+            <AdultContentGate
+                open={adultGateOpen}
+                onCancel={() => setAdultGateOpen(false)}
+                onConfirm={async () => {
+                    await adultAccess.confirm();
+                    setAdultGateOpen(false);
+                }}
+            />
         </>
     );
 }
@@ -375,6 +440,7 @@ function PoseCard({
                     <PoseImage src={poseLibraryFileUrl(item)} alt={`${pose.name}（${item.angle}）`} />
                 </button>
                 {pose.code ? <span className="pose-card-code">{pose.code}</span> : null}
+                {pose.contentRating === "adult" ? <span className="pose-card-rating">18+</span> : null}
                 <span className="pose-card-check" aria-hidden>
                     <Check className="size-3.5" strokeWidth={3} />
                 </span>
