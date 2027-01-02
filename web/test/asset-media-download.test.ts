@@ -76,6 +76,7 @@ describe("asset-media-download", () => {
             externalUrl: "https://cdn.example/full.mp4",
             externalThumbnailUrl: "https://cdn.example/thumb.jpg",
             remote: true,
+            remoteReferencePolicy: "on_demand",
             title: "远程视频",
             description: "",
             mediaType: "video",

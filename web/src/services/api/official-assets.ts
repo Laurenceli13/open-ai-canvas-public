@@ -28,6 +28,7 @@ import type { ProjectCharacterDetail } from "@/services/api/projects";
 
 export type OfficialAssetMediaType = "image" | "video" | "audio" | "entity";
 export type OfficialAssetStatus = "draft" | "published" | "unpublished";
+export type OfficialAssetRemoteReferencePolicy = "url_only" | "on_demand";
 
 export type OfficialAsset = {
     id: string;
@@ -36,6 +37,7 @@ export type OfficialAsset = {
     externalUrl?: string;
     externalThumbnailUrl?: string;
     remote: boolean;
+    remoteReferencePolicy: OfficialAssetRemoteReferencePolicy;
     title: string;
     description: string;
     mediaType: OfficialAssetMediaType;
@@ -128,6 +130,8 @@ export type OfficialAssetReference = {
     /** GitHub 等远程素材的公开地址；storageKey 为空时使用。 */
     url?: string;
     mediaType: OfficialAssetMediaType;
+    remote?: boolean;
+    remoteReferencePolicy?: OfficialAssetRemoteReferencePolicy;
     title: string;
     character?: {
         versionId?: string;
@@ -161,6 +165,7 @@ export type GitHubAssetSource = {
     assetBaseUrl?: string;
     licenseNote: string;
     usageNote: string;
+    remoteReferencePolicy?: OfficialAssetRemoteReferencePolicy;
 };
 
 export type GitHubAssetFeedKind = "generic" | "costume" | "pose" | "portrait" | "depth" | "anime";
@@ -177,6 +182,7 @@ export type GitHubAssetFeed = {
     sourceName?: string;
     licenseNote?: string;
     usageNote?: string;
+    remoteReferencePolicy?: OfficialAssetRemoteReferencePolicy;
 };
 
 export type GitHubAssetSourceView = {

@@ -1,4 +1,5 @@
 import type { WorkbenchTool } from "@/services/api/workbench";
+import { workbenchReferenceHasSource } from "./workbench-official-references";
 
 export function workbenchVideoOperation(references: ReadonlyArray<{ kind: string; role?: string }>) {
     if (references.some((reference) => reference.kind === "video" || (reference.kind === "image" && reference.role !== "first_frame" && reference.role !== "last_frame"))) return "reference_to_video";
@@ -11,6 +12,8 @@ export function workbenchPromptRequired(tool: WorkbenchTool | null) {
     return !tool || tool.inputContract?.promptRequired !== false || (tool.inputContract?.minTextReferences || 0) > 0;
 }
 
-export function missingWorkbenchInput(tool: WorkbenchTool | null, references: Array<{ slotKey?: string; resourceId?: string; uploading?: boolean; error?: string }>) {
-    return tool?.inputContract?.slots.find((slot) => references.filter((reference) => reference.slotKey === slot.key && reference.resourceId && !reference.uploading && !reference.error).length < Math.max(slot.minCount, slot.required ? 1 : 0));
+export function missingWorkbenchInput(tool: WorkbenchTool | null, references: Array<{ slotKey?: string; resourceId?: string; officialAssetId?: string; uploading?: boolean; error?: string }>) {
+    return tool?.inputContract?.slots.find(
+        (slot) => references.filter((reference) => reference.slotKey === slot.key && workbenchReferenceHasSource(reference) && !reference.uploading && !reference.error).length < Math.max(slot.minCount, slot.required ? 1 : 0),
+    );
 }

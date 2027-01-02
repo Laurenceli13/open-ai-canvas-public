@@ -88,12 +88,13 @@ export type CreateWorkbenchTaskInput = {
     channelId?: string;
     modelChoice?: { logicalModelId?: string; userChannelId?: string; modelName?: string };
     parameters?: Record<string, unknown>;
-    references?: Array<{
-        resourceId: string;
-        kind: "image" | "video" | "audio";
-        role?: "reference" | "first_frame" | "last_frame";
-        slotKey?: string;
-    }>;
+    references?: Array<
+        ({ resourceId: string; officialAssetId?: never } | { officialAssetId: string; resourceId?: never }) & {
+            kind: "image" | "video" | "audio";
+            role?: "reference" | "first_frame" | "last_frame";
+            slotKey?: string;
+        }
+    >;
     /** 一次提交拆成多个任务时共用的批次标识，只用于列表分组，不影响准入和计费。 */
     batch?: WorkbenchTaskBatch;
 };

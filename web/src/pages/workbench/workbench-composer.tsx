@@ -6,6 +6,7 @@ import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip"
 import { toolCoverPosition } from "@/constant/creation-presets";
 import { promptHasPhrase } from "@/lib/prompt-phrases";
 import { cn } from "@/lib/utils";
+import type { OfficialAssetRemoteReferencePolicy } from "@/services/api/official-assets";
 import type { WorkbenchKind, WorkbenchPromptPreset, WorkbenchReferenceSlot, WorkbenchTool } from "@/services/api/workbench";
 
 import { workbenchMediaLabel } from "./workbench-catalog";
@@ -16,6 +17,9 @@ export type WorkbenchReference = {
     name: string;
     kind: "image" | "video" | "audio";
     resourceId?: string;
+    officialAssetId?: string;
+    officialRemote?: boolean;
+    remoteReferencePolicy?: OfficialAssetRemoteReferencePolicy;
     previewUrl: string;
     progress: number;
     uploading: boolean;
@@ -166,7 +170,8 @@ function ReferenceThumb({ reference, kind, onRemove, onRoleChange }: { reference
                         <Progress type="circle" percent={Math.round(reference.progress)} size={30} strokeWidth={10} showInfo={false} />
                     </span>
                 ) : null}
-                {reference.error ? <span className="wb-ref-error">上传失败</span> : null}
+                {reference.officialAssetId ? <span className="wb-ref-source">官方</span> : null}
+                {reference.error ? <span className="wb-ref-error">{reference.officialAssetId ? "不可用" : "上传失败"}</span> : null}
             </span>
             <button type="button" className="wb-ref-remove" data-icon-only aria-label={`移除${reference.name}`} onClick={onRemove}>
                 <X />
@@ -335,7 +340,7 @@ export function ReferenceSection({
                 {slots.map((slot) => {
                     const items = references.filter((reference) => reference.slotKey === slot.key);
                     const required = slot.required || slot.minCount > 0;
-                    const missing = required && !items.some((item) => item.resourceId && !item.uploading && !item.error);
+                    const missing = required && !items.some((item) => (item.resourceId || item.officialAssetId) && !item.uploading && !item.error);
                     return (
                         <div key={slot.key} className={cn("wb-slot", missing && "is-missing")}>
                             <div className="wb-slot-head">

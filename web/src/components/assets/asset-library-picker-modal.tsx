@@ -163,6 +163,9 @@ type Props = {
     allowCharacters?: boolean;
     /** 仅支持个人素材 ID 的入口不能接收官方素材的直接引用。 */
     allowOfficial?: boolean;
+    /** 官方素材在非项目场景下的主操作文案；画布与工作台使用各自准确的提示。 */
+    officialActionLabel?: string;
+    officialSelectionMessage?: string;
     /** 调用方能处理 onConfirm 的 pickedItems 时设为 true：远端分页里不在本地缓存的素材也可选。 */
     acceptRemoteItems?: boolean;
     /** 远端条目不依赖本地缓存，仍需按调用方当前能力校验。 */
@@ -212,6 +215,8 @@ export function AssetLibraryPickerModal({
     includeLocalItemsWithRemote = false,
     allowCharacters = false,
     allowOfficial = true,
+    officialActionLabel,
+    officialSelectionMessage = "已选择官方素材，将直接引用到画布",
     acceptRemoteItems = false,
     remoteItemDisabledReason,
     mediaKinds = DEFAULT_MEDIA_KINDS,
@@ -503,7 +508,7 @@ export function AssetLibraryPickerModal({
                 setImportedPickerItems((current) => [...current.filter((entry) => entry.officialAsset?.id !== item.id), pickerItem]);
                 setImportedOfficialIds((current) => new Set(current).add(item.id));
                 setSelected((current) => new Set(multiple ? [...current, pickerItem.id] : [pickerItem.id]));
-                message.success("已选择官方素材，将直接引用到画布");
+                message.success(officialSelectionMessage);
                 return;
             }
             const result = await importOfficialAssetToProject(item.id, projectId);
@@ -949,7 +954,7 @@ export function AssetLibraryPickerModal({
                                         return imported ? (
                                             <PickerCard key={item.id} item={imported} selected={selected.has(imported.id)} onToggle={() => toggle(imported)} />
                                         ) : (
-                                            <OfficialPickerCard key={item.id} item={item} importing={importingOfficialId === item.id} onImport={() => void handleOfficialImport(item)} projectId={projectId} />
+                                            <OfficialPickerCard key={item.id} item={item} importing={importingOfficialId === item.id} onImport={() => void handleOfficialImport(item)} projectId={projectId} actionLabel={officialActionLabel} />
                                         );
                                     })}
                                 </div>
@@ -1172,7 +1177,7 @@ export function pickerItemMediaKind(item: AssetLibraryPickerItem): AssetPickerMe
     return kind === "image" || kind === "video" || kind === "audio" || kind === "text" ? kind : undefined;
 }
 
-function OfficialPickerCard({ item, importing, onImport, projectId }: { item: OfficialAsset; importing: boolean; onImport: () => void; projectId?: string }) {
+function OfficialPickerCard({ item, importing, onImport, projectId, actionLabel }: { item: OfficialAsset; importing: boolean; onImport: () => void; projectId?: string; actionLabel?: string }) {
     return (
         <AssetLibraryCard className="asset-picker-card relative">
             <div className="assets-cover asset-picker-card-media">
@@ -1204,7 +1209,7 @@ function OfficialPickerCard({ item, importing, onImport, projectId }: { item: Of
             </div>
             <div className="flex gap-2 px-3 pb-3">
                 <Button type="primary" size="small" loading={importing} disabled={Boolean(item.remote && projectId)} onClick={onImport}>
-                    {item.remote ? (projectId ? "请在画布中使用" : "选择并插入画布") : projectId ? "加入当前项目" : "加入素材库"}
+                    {actionLabel || (item.remote ? (projectId ? "请在画布中使用" : "选择并插入画布") : projectId ? "加入当前项目" : "加入素材库")}
                 </Button>
             </div>
         </AssetLibraryCard>

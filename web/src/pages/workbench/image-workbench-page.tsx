@@ -24,7 +24,8 @@ import { creationVideoConfig } from "@/pages/create/creation-generation-config";
 import { resolveBrowserMediaDownloadHref, startBrowserDownload } from "@/services/browser-download";
 import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import { quoteModel } from "@/services/api/logical-models";
-import { resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
+import { fetchOfficialAsset, type OfficialAsset } from "@/services/api/official-assets";
+import { resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { cancelGenerationTask, createGenerationTask, queryGenerationTask, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import {
     capabilitySupportedModes,
@@ -61,9 +62,11 @@ import {
 import { ChoiceChips, ComposerFooter, ComposerSection, CountStepper, PromptSection, ReferenceSection, SceneSection, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
 import { WorkbenchGallery, type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
 import { missingWorkbenchInput, workbenchPromptRequired, workbenchVideoOperation } from "./workbench-input";
+import { officialReferenceCompatibilityError, workbenchReferenceHasSource, workbenchReferenceSnapshot } from "./workbench-official-references";
 import { isModelIdLike, WORKBENCH_INSPIRATIONS, WORKBENCH_SPEC_TIPS, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
 import { SceneLibraryModal } from "./workbench-scene-library";
 import { WorkbenchViewer } from "./workbench-viewer";
+import type { PickedWorkbenchAsset } from "./workbench-asset-picker";
 import "./workbench.css";
 
 export { filterWorkbenchTools } from "./workbench-presets";
@@ -115,6 +118,12 @@ function revokeReferencePreview(reference: WorkbenchReference) {
 
 function errorMessage(error: unknown, fallback: string) {
     return error instanceof Error && error.message ? error.message : fallback;
+}
+
+async function officialAssetPreviewUrl(asset: OfficialAsset) {
+    if (asset.remote) return asset.externalThumbnailUrl || asset.externalUrl || "";
+    const resourceId = resourceIdFromStorageKey(asset.coverStorageKey);
+    return resourceId ? (await resolveWorkbenchResourceURL(resourceId, "thumbnail")) || "" : "";
 }
 
 function mediaKindOfFile(file: File): MediaKind | null {
@@ -241,6 +250,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const profile = useMemo(() => modelCapabilityConfigFor(config, selectedModel), [config, selectedModel]);
     const imageProfile = profile.image;
     const videoProfile = profile.video;
+    const selectedInterfaceType = useMemo(() => (selectedModel ? resolveModelRequestConfig(config, selectedModel).interfaceType : undefined), [config, selectedModel]);
     const maxOutputsPerTask = kind === "image" ? Math.max(1, imageProfile?.maxOutputs || 1) : 1;
     const batchLimit = workbenchBatchLimit(kind, maxOutputsPerTask, activeTaskLimit);
     const requestedCount = Math.min(batchLimit, Math.max(1, Math.floor(count) || 1));
@@ -250,6 +260,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const quickTools = useMemo(() => workbenchQuickTools(tools), [tools]);
     const promptRequired = workbenchPromptRequired(tool);
     const missingInput = missingWorkbenchInput(tool, references);
+    const officialCompatibilityError = officialReferenceCompatibilityError(references, selectedInterfaceType);
     const kindLabel = kind === "image" ? "图片" : "视频";
 
     const promptReferences = useMemo<CanvasResourceReference[]>(
@@ -771,7 +782,19 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         return slots.find(fits) || null;
     };
 
-    const appendReferences = (items: Array<{ kind: MediaKind; name: string; previewUrl: string; resourceId?: string; file?: File }>, preferredSlotKey?: string) => {
+    const appendReferences = (
+        items: Array<{
+            kind: MediaKind;
+            name: string;
+            previewUrl: string;
+            resourceId?: string;
+            officialAssetId?: string;
+            officialRemote?: boolean;
+            remoteReferencePolicy?: WorkbenchReference["remoteReferencePolicy"];
+            file?: File;
+        }>,
+        preferredSlotKey?: string,
+    ) => {
         const slots = tool?.inputContract?.slots || [];
         const accepted: Array<{ reference: WorkbenchReference; file?: File }> = [];
         const rejected = new Set<string>();
@@ -810,6 +833,13 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     kind: item.kind,
                     previewUrl: item.previewUrl,
                     ...(item.resourceId ? { resourceId: item.resourceId } : {}),
+                    ...(item.officialAssetId
+                        ? {
+                              officialAssetId: item.officialAssetId,
+                              officialRemote: Boolean(item.officialRemote),
+                              remoteReferencePolicy: item.remoteReferencePolicy || "url_only",
+                          }
+                        : {}),
                     progress: item.file ? 0 : 100,
                     uploading: Boolean(item.file),
                     role,
@@ -849,13 +879,30 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         );
     };
 
-    /** 已在服务端的资源直接作为参考；换不到展示地址通常是资源已删除或不属于当前账号，不放进面板。 */
-    const addResourceReferences = async (items: Array<{ resourceId: string; kind: MediaKind; name: string }>, preferredSlotKey?: string) => {
-        const resolved = await Promise.all(items.map(async (item) => ({ ...item, previewUrl: (await resolveWorkbenchResourceURL(item.resourceId, item.kind === "image" ? "thumbnail" : "original")) || "" })));
+    /** 个人素材与官方素材共用同一面板；官方远程图片只保存引用 ID，不进入用户素材库。 */
+    const addPickedAssets = async (items: PickedWorkbenchAsset[], preferredSlotKey?: string) => {
+        const resolved = await Promise.all(
+            items.map(async (item) => {
+                if (item.officialAssetId) return item;
+                return {
+                    ...item,
+                    previewUrl: item.previewUrl || (await resolveWorkbenchResourceURL(item.resourceId, item.kind === "image" ? "thumbnail" : "original")) || "",
+                };
+            }),
+        );
         const available = resolved.filter((item) => item.previewUrl);
-        if (available.length < resolved.length) message.warning(`${resolved.length - available.length} 个素材已不存在或暂时无法读取，未添加`);
+        if (available.length < resolved.length) {
+            message.warning(`${resolved.length - available.length} 个素材已不存在或暂时无法读取，未添加`);
+        }
         return appendReferences(available, preferredSlotKey);
     };
+
+    /** 已在服务端的资源直接作为参考；换不到展示地址通常是资源已删除或不属于当前账号，不放进面板。 */
+    const addResourceReferences = (items: Array<{ resourceId: string; kind: MediaKind; name: string }>, preferredSlotKey?: string) =>
+        addPickedAssets(
+            items.map((item) => ({ ...item, previewUrl: "" })),
+            preferredSlotKey,
+        );
 
     const removeReference = (reference: WorkbenchReference) => {
         revokeReferencePreview(reference);
@@ -949,10 +996,12 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             : references.some((reference) => reference.uploading)
               ? "素材上传中，请稍候"
               : references.some((reference) => reference.error)
-                ? "请移除上传失败的素材"
-                : promptRequired && !prompt.trim()
-                  ? "请填写画面描述"
-                  : undefined;
+                ? "请移除不可用或上传失败的素材"
+                : officialCompatibilityError
+                  ? officialCompatibilityError
+                  : promptRequired && !prompt.trim()
+                    ? "请填写画面描述"
+                    : undefined;
 
     const buildBatchRequest = (): BatchRequest | string => {
         if (settingsError) return settingsError;
@@ -962,7 +1011,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         if (missing) return `请上传“${missing.name || "必填素材"}”`;
         if (!selectedModel || !models.includes(selectedModel)) return `请选择可用的${kindLabel}模型`;
         if (!isAiConfigReady(config, selectedModel)) return "当前模型配置不完整，请先完成模型设置";
-        if (references.some((reference) => reference.uploading || reference.error || !reference.resourceId)) return "请等待素材上传完成，或移除上传失败的素材";
+        if (references.some((reference) => reference.uploading || reference.error || !workbenchReferenceHasSource(reference))) return "请等待素材上传完成，或移除上传失败的素材";
+        if (officialCompatibilityError) return officialCompatibilityError;
         if (submittedPrompt.length > promptMaxChars) return "描述超过当前模型支持的长度";
         const logicalModelId = logicalModelIDForConfig({ ...composerConfig, model: selectedModel });
         const channel = resolveModelChannel(config, selectedModel);
@@ -994,7 +1044,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             ...(imageRequest ? { imageModel: selectedModel, size: imageRequest.size, quality: imageRequest.quality, imageResolution: imageRequest.imageResolution } : {}),
             ...(videoRequest ? { videoModel: selectedModel, size: videoRequest.ratio, videoSeconds: videoRequest.seconds, vquality: videoRequest.resolution.replace(/p$/i, "") } : {}),
         };
-        const readyReferences = references.filter((reference) => reference.resourceId);
+        const readyReferences = references.filter(workbenchReferenceHasSource);
         return {
             kind,
             route: logicalModelId || channel?.scope === "system" ? "workbench" : "tasks",
@@ -1014,7 +1064,11 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         const batch = { id: batchId, index, count: batchPlan.length };
         const outputs = batchPlan[index] || 1;
         const parameters = request.kind === "image" ? { ...request.parameters, count: outputs } : request.parameters;
-        const referenceSnapshot = request.references.map((reference) => ({ resourceId: reference.resourceId!, kind: reference.kind, role: reference.role, ...(reference.slotKey ? { slotKey: reference.slotKey } : {}) }));
+        const referenceSnapshot = request.references.map((reference) =>
+            reference.resourceId
+                ? workbenchReferenceSnapshot({ resourceId: reference.resourceId, kind: reference.kind, role: reference.role, ...(reference.slotKey ? { slotKey: reference.slotKey } : {}) })
+                : workbenchReferenceSnapshot({ officialAssetId: reference.officialAssetId!, kind: reference.kind, role: reference.role, ...(reference.slotKey ? { slotKey: reference.slotKey } : {}) }),
+        );
         if (request.route === "workbench") {
             const created = await createWorkbenchTask({
                 kind: request.kind,
@@ -1033,7 +1087,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             id: reference.id,
             name: reference.name,
             type,
-            storageKey: resourceStorageKey(reference.resourceId!),
+            ...(reference.resourceId ? { storageKey: resourceStorageKey(reference.resourceId) } : { officialAssetId: reference.officialAssetId! }),
             role: reference.role,
             ...(reference.slotKey ? { slotKey: reference.slotKey } : {}),
         });
@@ -1288,17 +1342,46 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setUploadSlotKey(undefined);
         referencesRef.current.forEach(revokeReferencePreview);
         const restoredReferences = await Promise.all(
-            snapshot.references.map(async (reference, index): Promise<WorkbenchReference> => ({
-                id: createClientUUID(),
-                name: `${mediaLabel(reference.kind)} ${index + 1}`,
-                kind: reference.kind,
-                resourceId: reference.resourceId,
-                previewUrl: (await resolveWorkbenchResourceURL(reference.resourceId, reference.kind === "image" ? "thumbnail" : "original")) || "",
-                progress: 100,
-                uploading: false,
-                role: reference.role || "reference",
-                ...(reference.slotKey ? { slotKey: reference.slotKey } : {}),
-            })),
+            snapshot.references.map(async (reference, index): Promise<WorkbenchReference> => {
+                const shared = {
+                    id: createClientUUID(),
+                    kind: reference.kind,
+                    progress: 100,
+                    uploading: false,
+                    role: reference.role || "reference",
+                    ...(reference.slotKey ? { slotKey: reference.slotKey } : {}),
+                } as const;
+                if (reference.officialAssetId) {
+                    const fallback: WorkbenchReference = {
+                        ...shared,
+                        name: `官方图片 ${index + 1}`,
+                        officialAssetId: reference.officialAssetId,
+                        officialRemote: true,
+                        remoteReferencePolicy: "url_only",
+                        previewUrl: "",
+                    };
+                    try {
+                        const asset = await fetchOfficialAsset(reference.officialAssetId);
+                        if (asset.mediaType !== reference.kind) throw new Error("官方素材类型不匹配");
+                        return {
+                            ...shared,
+                            name: asset.title || fallback.name,
+                            officialAssetId: asset.id,
+                            officialRemote: asset.remote,
+                            remoteReferencePolicy: asset.remoteReferencePolicy || "url_only",
+                            previewUrl: await officialAssetPreviewUrl(asset),
+                        };
+                    } catch {
+                        return { ...fallback, error: "官方素材已不可用，请重新选择" };
+                    }
+                }
+                return {
+                    ...shared,
+                    name: `${mediaLabel(reference.kind)} ${index + 1}`,
+                    resourceId: reference.resourceId,
+                    previewUrl: (await resolveWorkbenchResourceURL(reference.resourceId, reference.kind === "image" ? "thumbnail" : "original")) || "",
+                };
+            }),
         );
         setReferences(restoredReferences);
         const params = new URLSearchParams(searchParams);
@@ -1309,7 +1392,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setSearchParams(params, { replace: true });
         setViewer(null);
         setMobileTab("compose");
-        message.success("参数已载入创作面板，确认后点击生成");
+        if (restoredReferences.some((reference) => reference.error)) message.warning("部分官方素材已不可用，请移除或重新选择后再生成");
+        else message.success("参数已载入创作面板，确认后点击生成");
     };
 
     const downloadOutputs = async (items: Array<{ output: WorkbenchOutput; ordinal: number }>, baseName: string) => {
@@ -1764,6 +1848,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 <Suspense fallback={null}>
                     <WorkbenchAssetPicker
                         open
+                        allowOfficial={kind === "image"}
                         accept={(() => {
                             const slot = tool?.inputContract?.slots.find((item) => item.key === assetPicker.slotKey);
                             if (slot) return slot.mediaTypes;
@@ -1776,7 +1861,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                         })()}
                         slotName={tool?.inputContract?.slots.find((item) => item.key === assetPicker.slotKey)?.name}
                         onClose={() => setAssetPicker(null)}
-                        onPick={(items) => void addResourceReferences(items, assetPicker.slotKey)}
+                        onPick={(items) => void addPickedAssets(items, assetPicker.slotKey)}
                     />
                 </Suspense>
             ) : null}

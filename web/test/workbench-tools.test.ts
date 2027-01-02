@@ -39,6 +39,38 @@ describe("workbenchTaskSnapshot", () => {
     test("does not treat a task-list summary as loaded restore data", () => {
         expect(workbenchTaskSnapshot({ id: "summary" } as GenerationTask)).toBeNull();
     });
+
+    test("restores official references without inventing a user resource id", () => {
+        const task = {
+            inputJson: JSON.stringify({
+                metadata: {
+                    source: "workbench",
+                    workbenchKind: "image",
+                    workbench: {
+                        kind: "image",
+                        parameters: { size: "1:1" },
+                        references: [{ officialAssetId: "official-pose-1", kind: "image", role: "reference", slotKey: "product" }],
+                    },
+                },
+            }),
+        } as GenerationTask;
+
+        expect(workbenchTaskSnapshot(task)?.references).toEqual([{ officialAssetId: "official-pose-1", kind: "image", role: "reference", slotKey: "product" }]);
+    });
+
+    test("drops invalid reference snapshots that contain both source ids", () => {
+        const task = {
+            inputJson: JSON.stringify({
+                metadata: {
+                    source: "workbench",
+                    workbenchKind: "image",
+                    workbench: { kind: "image", parameters: {}, references: [{ resourceId: "resource-1", officialAssetId: "official-pose-1", kind: "image" }] },
+                },
+            }),
+        } as GenerationTask;
+
+        expect(workbenchTaskSnapshot(task)?.references).toEqual([]);
+    });
 });
 
 describe("filterWorkbenchTools", () => {

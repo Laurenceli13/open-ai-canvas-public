@@ -36,6 +36,7 @@ import {
     updateGitHubAssetSource,
     type OfficialAsset,
     type OfficialAssetMediaType,
+    type OfficialAssetRemoteReferencePolicy,
     type OfficialAssetStatus,
 } from "@/services/api/official-assets";
 
@@ -61,14 +62,19 @@ const GITHUB_FEED_KIND_OPTIONS: Array<{ value: GitHubAssetFeedKind; label: strin
     { value: "anime", label: "二次元" },
 ];
 
+const REMOTE_REFERENCE_POLICY_OPTIONS: Array<{ value: OfficialAssetRemoteReferencePolicy; label: string }> = [
+    { value: "url_only", label: "仅远程 URL · 不读取图片字节" },
+    { value: "on_demand", label: "按需临时读取 · 不保存不缓存" },
+];
+
 const DEEYU_RAW_BASE = "https://raw.githubusercontent.com/Deeyu/ai-costume-gallery-zh/main";
 const DEEYU_FEEDS: GitHubAssetFeed[] = [
-    { id: "real-costume", name: "写实服装", kind: "costume", dataUrl: `${DEEYU_RAW_BASE}/data/costume-zh.json`, assetBaseUrl: "https://ai-costume-gallery.pages.dev" },
-    { id: "anime-costume", name: "动画服装", kind: "costume", dataUrl: `${DEEYU_RAW_BASE}/costume-anime/data/costume-zh.json`, assetBaseUrl: "https://ai-costume-anime-gallery.pages.dev" },
-    { id: "pose", name: "人物姿势", kind: "pose", dataUrl: `${DEEYU_RAW_BASE}/pose/data/pose-zh.json`, assetBaseUrl: "https://ai-pose-gallery.pages.dev" },
-    { id: "portrait", name: "人物脸型", kind: "portrait", dataUrl: `${DEEYU_RAW_BASE}/portrait/data/portrait-zh.json`, assetBaseUrl: "https://ai-portrait-gallery.pages.dev" },
-    { id: "depth", name: "姿势深度图", kind: "depth", dataUrl: `${DEEYU_RAW_BASE}/depth/data/depth-zh.json`, assetBaseUrl: "https://ai-pose-depth-gallery.pages.dev" },
-    { id: "anime", name: "二次元角色素材", kind: "anime", dataUrl: `${DEEYU_RAW_BASE}/anime/data/anime-zh.json`, assetBaseUrl: "https://charadb-2fi.pages.dev" },
+    { id: "real-costume", name: "写实服装", kind: "costume", dataUrl: `${DEEYU_RAW_BASE}/data/costume-zh.json`, assetBaseUrl: "https://ai-costume-gallery.pages.dev", remoteReferencePolicy: "on_demand" },
+    { id: "anime-costume", name: "动画服装", kind: "costume", dataUrl: `${DEEYU_RAW_BASE}/costume-anime/data/costume-zh.json`, assetBaseUrl: "https://ai-costume-anime-gallery.pages.dev", remoteReferencePolicy: "on_demand" },
+    { id: "pose", name: "人物姿势", kind: "pose", dataUrl: `${DEEYU_RAW_BASE}/pose/data/pose-zh.json`, assetBaseUrl: "https://ai-pose-gallery.pages.dev", remoteReferencePolicy: "on_demand" },
+    { id: "portrait", name: "人物脸型", kind: "portrait", dataUrl: `${DEEYU_RAW_BASE}/portrait/data/portrait-zh.json`, assetBaseUrl: "https://ai-portrait-gallery.pages.dev", remoteReferencePolicy: "on_demand" },
+    { id: "depth", name: "姿势深度图", kind: "depth", dataUrl: `${DEEYU_RAW_BASE}/depth/data/depth-zh.json`, assetBaseUrl: "https://ai-pose-depth-gallery.pages.dev", remoteReferencePolicy: "on_demand" },
+    { id: "anime", name: "二次元角色素材", kind: "anime", dataUrl: `${DEEYU_RAW_BASE}/anime/data/anime-zh.json`, assetBaseUrl: "https://charadb-2fi.pages.dev", remoteReferencePolicy: "on_demand" },
 ];
 const DEEYU_SOURCE_TEMPLATE: GitHubAssetSource = {
     name: "Deeyu AI 参考图库",
@@ -76,6 +82,7 @@ const DEEYU_SOURCE_TEMPLATE: GitHubAssetSource = {
     feeds: DEEYU_FEEDS,
     licenseNote: "代码采用 MIT 许可；图片、原始数据和中文整理数据不适用 MIT，商用或再分发前请遵守各原站许可。姿势中文数据同时保留 Anhao 署名。详见仓库 THIRD_PARTY_NOTICES.md。",
     usageNote: "远程按需引用，仅供创作参考；请勿批量下载、镜像、打包或转售原始图片。",
+    remoteReferencePolicy: "on_demand",
 };
 
 const OPEN_POSE_COSTUME_REPO_URL = "https://github.com/hongye007/open-pose-costume";
@@ -95,6 +102,7 @@ const OPEN_POSE_COSTUME_FEEDS: GitHubAssetFeed[] = [
         sourceName: "Open Pose & Costume",
         licenseNote: OPEN_POSE_COSTUME_LICENSE_NOTE,
         usageNote: OPEN_POSE_COSTUME_USAGE_NOTE,
+        remoteReferencePolicy: "url_only",
     },
     {
         id: "open-pose-costume",
@@ -107,6 +115,7 @@ const OPEN_POSE_COSTUME_FEEDS: GitHubAssetFeed[] = [
         sourceName: "Open Pose & Costume",
         licenseNote: OPEN_POSE_COSTUME_LICENSE_NOTE,
         usageNote: OPEN_POSE_COSTUME_USAGE_NOTE,
+        remoteReferencePolicy: "url_only",
     },
     {
         id: "open-pose-character",
@@ -119,6 +128,7 @@ const OPEN_POSE_COSTUME_FEEDS: GitHubAssetFeed[] = [
         sourceName: "Open Pose & Costume",
         licenseNote: OPEN_POSE_COSTUME_LICENSE_NOTE,
         usageNote: OPEN_POSE_COSTUME_USAGE_NOTE,
+        remoteReferencePolicy: "url_only",
     },
 ];
 
@@ -294,7 +304,7 @@ export default function AdminOfficialAssetsPage() {
             if (!current || current.feeds.length >= 24) return current;
             return {
                 ...current,
-                feeds: [...current.feeds, { id: `custom-${Date.now().toString(36)}`, name: "自定义图库", kind: "generic", dataUrl: "", assetBaseUrl: "" }],
+                feeds: [...current.feeds, { id: `custom-${Date.now().toString(36)}`, name: "自定义图库", kind: "generic", dataUrl: "", assetBaseUrl: "", remoteReferencePolicy: "url_only" }],
             };
         });
     };
@@ -1011,6 +1021,15 @@ export default function AdminOfficialAssetsPage() {
                                     <div className="mt-2 grid grid-cols-2 gap-2">
                                         <Input value={feed.dataUrl} placeholder="数据 JSON 地址" onChange={(event) => patchGitHubFeed(index, { dataUrl: event.target.value })} />
                                         <Input value={feed.assetBaseUrl} placeholder="图片 Base URL，可留空使用绝对地址" onChange={(event) => patchGitHubFeed(index, { assetBaseUrl: event.target.value })} />
+                                    </div>
+                                    <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+                                        <Select
+                                            aria-label={`${feed.name || "图库"}远程引用策略`}
+                                            value={feed.remoteReferencePolicy || "url_only"}
+                                            options={REMOTE_REFERENCE_POLICY_OPTIONS}
+                                            onChange={(value) => patchGitHubFeed(index, { remoteReferencePolicy: value as OfficialAssetRemoteReferencePolicy })}
+                                        />
+                                        <span className="self-center text-xs leading-5 text-foreground/50">新图库默认仅远程 URL。只有确认授权允许的来源才可选择按需临时读取。</span>
                                     </div>
                                     {feed.sourceName || feed.repoUrl ? (
                                         <div className="mt-1 text-xs leading-5 text-foreground/50">

@@ -1,6 +1,7 @@
 import { playbackVariantUrl, resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import type { GenerationTask } from "@/services/api/task-center";
 import type { WorkbenchKind } from "@/services/api/workbench";
+import type { WorkbenchReferenceSnapshot } from "./workbench-official-references";
 
 /** 一次提交的作品数上限：图片宫格最多 12 张，视频最多 8 条。实际上限还受模型单次张数和账号并发约束。 */
 export const IMAGE_BATCH_MAX = 12;
@@ -231,12 +232,7 @@ export function parseWorkbenchInput(inputJson?: string) {
     }
 }
 
-export type WorkbenchTaskReferenceSnapshot = {
-    resourceId: string;
-    kind: "image" | "video" | "audio";
-    role?: "reference" | "first_frame" | "last_frame";
-    slotKey?: string;
-};
+export type WorkbenchTaskReferenceSnapshot = WorkbenchReferenceSnapshot;
 
 export type WorkbenchTaskSnapshot = {
     kind: WorkbenchKind;
@@ -262,11 +258,12 @@ export function workbenchTaskSnapshot(task: GenerationTask): WorkbenchTaskSnapsh
         if (!value || typeof value !== "object") return [];
         const reference = value as Record<string, unknown>;
         const resourceId = typeof reference.resourceId === "string" ? reference.resourceId.trim() : "";
+        const officialAssetId = typeof reference.officialAssetId === "string" ? reference.officialAssetId.trim() : "";
         const referenceKind = reference.kind;
-        if (!resourceId || (referenceKind !== "image" && referenceKind !== "video" && referenceKind !== "audio")) return [];
+        if ((!resourceId && !officialAssetId) || (resourceId && officialAssetId) || (referenceKind !== "image" && referenceKind !== "video" && referenceKind !== "audio")) return [];
         const role = reference.role === "first_frame" || reference.role === "last_frame" || reference.role === "reference" ? reference.role : undefined;
         const slotKey = typeof reference.slotKey === "string" ? reference.slotKey : undefined;
-        return [{ resourceId, kind: referenceKind, ...(role ? { role } : {}), ...(slotKey ? { slotKey } : {}) }];
+        return [{ ...(resourceId ? { resourceId } : { officialAssetId }), kind: referenceKind, ...(role ? { role } : {}), ...(slotKey ? { slotKey } : {}) }];
     });
     const rawParameters = snapshot.parameters && typeof snapshot.parameters === "object" ? snapshot.parameters : {};
     const toolName = typeof metadata.workbenchToolName === "string" ? metadata.workbenchToolName : undefined;
