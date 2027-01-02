@@ -687,6 +687,37 @@ describe("画布连线能力", () => {
         const nodes = [node("voice", CanvasNodeType.Audio), node("target", CanvasNodeType.Audio)];
         expect(canvasConnectionError(config, nodes, [], { fromNodeId: "voice", toNodeId: "target" })).toContain("不支持参考音频");
     });
+
+    test("空音频节点存在音色复刻模型时自动切换并允许参考音频连线", () => {
+        const config = {
+            ...defaultConfig,
+            audioModel: "mimo::mimo-v2.5-tts",
+            audioModels: ["mimo::mimo-v2.5-tts", "mimo::mimo-v2.5-tts-voiceclone"],
+            channels: [
+                {
+                    id: "mimo",
+                    name: "MiMo",
+                    baseUrl: "https://api.example.com",
+                    apiKey: "test-key",
+                    apiFormat: "openai" as const,
+                    models: ["mimo-v2.5-tts", "mimo-v2.5-tts-voiceclone"],
+                    modelCosts: ["mimo-v2.5-tts", "mimo-v2.5-tts-voiceclone"].map((model) => ({
+                        model,
+                        capability: "audio" as const,
+                        protocol: "mimo-audio",
+                        billingMode: "fixed_request" as const,
+                        unitPriceMicrocredits: 1,
+                    })),
+                },
+            ],
+        } satisfies AiConfig;
+        const target = node("target", CanvasNodeType.Audio, "audio");
+        target.metadata = { ...target.metadata, model: "mimo::mimo-v2.5-tts" };
+        const input = { textCount: 0, imageCount: 0, videoCount: 0, audioCount: 1, characterCount: 0 };
+
+        expect(audioModelForConnectionInput(config, input, "mimo::mimo-v2.5-tts")).toBe("mimo::mimo-v2.5-tts-voiceclone");
+        expect(canvasConnectionError(config, [node("voice", CanvasNodeType.Audio), target], [], { fromNodeId: "voice", toNodeId: "target" })).toBe("");
+    });
 });
 
 describe("图片参考图上限", () => {

@@ -1,4 +1,4 @@
-import { audioModelForConnection, audioReferenceCapacity, doubaoAudioInputError, isDoubaoAudioModel, maxModelInputCapacity, resolveCompatibleModel, type ModelInputSummary } from "@/lib/model-selection";
+import { audioModelForConnection, audioModelForConnectionInput, audioReferenceCapacity, doubaoAudioInputError, isDoubaoAudioModel, maxModelInputCapacity, resolveCompatibleModel, type ModelInputSummary } from "@/lib/model-selection";
 import { getNodeAcceptedInputKinds, getNodeGenerationMode, getNodeInputKind, getNodeMaxInputCount } from "@/lib/canvas/node-registry";
 import { readNodeGenerationSpec, resolveGenerationSelection } from "@/lib/canvas/generation-contract";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -61,10 +61,11 @@ export function canvasConnectionError(config: AiConfig, nodes: CanvasNodeData[],
 function routedAudioModel(config: AiConfig, target: CanvasNodeData, input: ModelInputSummary) {
     const generationSpec = readNodeGenerationSpec(target);
     const selectedModel = generationSpec?.mode === "audio" ? resolveGenerationSelection(config, generationSpec.modelSelection) : "";
-    const explicit = audioModelForConnection(config, selectedModel || target.metadata?.model || "");
-    // 同名模型组会在生成时改选到能接受当前参考的成员。连线必须按这个结果判断，
-    // 不能拿组里一个不支持图片的模型把豆包音频挡掉。
-    return resolveCompatibleModel(config, explicit, { capability: "audio", input }) || explicit;
+    const preferred = audioModelForConnection(config, selectedModel || target.metadata?.model || "");
+    // 空音频节点常停在普通 TTS。连线时如果现有模型接不住输入，就按可用音频模型
+    // 解析出兼容项，避免“克隆模型缺参考音频被禁用，普通模型又拒绝连参考音频”的死锁。
+    const resolved = audioModelForConnectionInput(config, input, preferred);
+    return resolveCompatibleModel(config, resolved, { capability: "audio", input }) || resolved;
 }
 
 function acceptedInputKindLabel(kind: "image" | "video" | "audio" | "text" | "table_data") {

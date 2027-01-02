@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { encodeAudioStemWav, mixAudioStem } from "@/lib/audio-stem/audio";
 import type { AudioStemWorkerMessage, SeparationResult, StereoStem } from "@/lib/audio-stem/contracts";
 import { runAudioStemWorker, decodeAudioStemInput } from "@/services/audio-stem";
+import { readAudioStemModel } from "@/services/audio-stem-model";
 
 const stereo = (values: number[]): StereoStem => ({ left: new Float32Array(values), right: new Float32Array(values.map((value) => -value)) });
 
@@ -143,5 +144,28 @@ describe("分离 Worker 生命周期", () => {
         } finally {
             globalThis.AudioContext = previous;
         }
+    });
+});
+
+describe("分离模型下载", () => {
+    test("默认从 Hugging Face 下载，并把网络错误转换为可读提示", async () => {
+        const originalFetch = globalThis.fetch;
+        let requested = "";
+        globalThis.fetch = (async (input: string | URL | Request) => {
+            requested = String(input);
+            throw new TypeError("Failed to fetch");
+        }) as typeof fetch;
+        try {
+            await expect(readAudioStemModel(new AbortController().signal, () => {})).rejects.toThrow("分离模型下载失败，请检查网络连接或模型镜像配置");
+            expect(requested).toBe("https://huggingface.co/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx");
+        } finally {
+            globalThis.fetch = originalFetch;
+        }
+    });
+
+    test("用户取消时保留 AbortError", async () => {
+        const controller = new AbortController();
+        controller.abort(new DOMException("已取消分离", "AbortError"));
+        await expect(readAudioStemModel(controller.signal, () => {})).rejects.toHaveProperty("name", "AbortError");
     });
 });

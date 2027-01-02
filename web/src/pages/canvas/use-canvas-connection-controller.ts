@@ -14,9 +14,10 @@ import { connectedNodeCenterFromEdgeDrop } from "@/lib/canvas/canvas-connected-n
 import { canvasConnectionError, connectionInputSummary } from "@/lib/canvas/canvas-connection-policy";
 import { resolveCanvasConnectionTarget, type CanvasConnectionDropTarget as ConnectionDropTarget } from "@/lib/canvas/canvas-connection-hit";
 import { CANVAS_WHEEL_POPUP_SELECTOR } from "@/lib/canvas/canvas-wheel-intent";
+import { readNodeGenerationSpec, resolveGenerationSelection } from "@/lib/canvas/generation-contract";
 import { useCanvasEdgePan } from "./use-canvas-edge-pan";
 import { audioModelForConnectionInput } from "@/lib/model-selection";
-import { attachNodeToStoryboardRow, createCanvasNode, normalizeConnection, storyboardRowMediaDraft } from "@/lib/canvas/canvas-project-domain";
+import { applyNodeConfigPatch, attachNodeToStoryboardRow, createCanvasNode, normalizeConnection, storyboardRowMediaDraft } from "@/lib/canvas/canvas-project-domain";
 import { canvasImageNodeDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import { imageNodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { createCanvasDrawingFromImage } from "@/lib/canvas/canvas-drawing-storage";
@@ -311,13 +312,22 @@ export function useCanvasConnectionController({
                 message.warning(policyError);
                 return;
             }
+            const targetNode = nodesRef.current.find((node) => node.id === toNodeId);
+            const targetSpec = targetNode?.type === CanvasNodeType.Audio ? readNodeGenerationSpec(targetNode) : undefined;
+            const selectedAudioModel = targetSpec?.mode === "audio" ? resolveGenerationSelection(config, targetSpec.modelSelection) : "";
+            const currentAudioModel = selectedAudioModel || targetNode?.metadata?.model || "";
+            const resolvedAudioModel = targetNode?.type === CanvasNodeType.Audio ? audioModelForConnectionInput(config, connectionInputSummary(toNodeId, nodesRef.current, connectionsRef.current, { fromNodeId, toNodeId }), currentAudioModel) : "";
+            const switchAudioModel = Boolean(resolvedAudioModel && resolvedAudioModel !== currentAudioModel);
             const exists = connectionsRef.current.find((item) => item.fromNodeId === fromNodeId && item.toNodeId === toNodeId && item.fromHandleId === fromHandleId && item.toHandleId === toHandleId);
             if (exists) {
                 setConnections((currentConnections) => currentConnections.map((item) => (item.id === exists.id ? { ...item, fromAnchorRatio, toAnchorRatio } : item)));
             } else {
                 setConnections((currentConnections) => [...currentConnections, { id: `conn-${Date.now()}`, fromNodeId, toNodeId, fromHandleId, toHandleId, fromAnchorRatio, toAnchorRatio }]);
-                setNodes((currentNodes) => attachNodeToStoryboardRow(currentNodes, { fromNodeId, toNodeId, fromHandleId, toHandleId }));
             }
+            setNodes((currentNodes) => {
+                const nextNodes = exists ? currentNodes : attachNodeToStoryboardRow(currentNodes, { fromNodeId, toNodeId, fromHandleId, toHandleId });
+                return switchAudioModel ? nextNodes.map((node) => (node.id === toNodeId ? applyNodeConfigPatch(node, { model: resolvedAudioModel, generationMode: "audio" }, config) : node)) : nextNodes;
+            });
             setContextMenu(null);
         },
         [config, connectionsRef, message, nodesRef, onBatchCellConnect, setConnections, setContextMenu, setNodes],

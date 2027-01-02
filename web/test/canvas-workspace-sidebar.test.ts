@@ -40,6 +40,8 @@ test("asset panel uses scoped paginated data and existing insertion contract", (
     expect(source).toContain("query.fetchNextPage()");
     expect(source).toContain('role="alert"');
     expect(source).toContain("disabled={!insertable || Boolean(inserting)}");
+    expect(source).toContain("asset.remote ? asset.externalThumbnailUrl || asset.externalUrl : undefined");
+    expect(source).toContain("cover={asset.externalThumbnailUrl}");
 });
 
 test("image style and presets remain visible without the prompt template picker", () => {

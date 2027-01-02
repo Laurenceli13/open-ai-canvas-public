@@ -2,6 +2,7 @@ import { AUDIO_STEM_MODEL } from "@/lib/audio-stem/contracts";
 
 const CACHE_NAME = "pixelshort-audio-stem-v1";
 const CACHE_KEY = `/__audio-stem-model__/${AUDIO_STEM_MODEL.sha256}`;
+const DEFAULT_MODEL_BASE_URL = "https://huggingface.co";
 
 async function validateModel(buffer: ArrayBuffer) {
     if (buffer.byteLength !== AUDIO_STEM_MODEL.bytes) throw new Error("分离模型下载不完整，请重试");
@@ -32,11 +33,18 @@ export async function readAudioStemModel(signal: AbortSignal, onProgress: (perce
         // 缓存被禁用或配额不足时，本次下载和推理仍然可用。
     }
     signal.throwIfAborted();
-    const base = (import.meta.env.VITE_AUDIO_STEM_MODEL_BASE_URL || "https://hf-mirror.com").replace(/\/$/, "");
+    const base = (import.meta.env.VITE_AUDIO_STEM_MODEL_BASE_URL || DEFAULT_MODEL_BASE_URL).replace(/\/$/, "");
     const url = new URL(`${base}/${AUDIO_STEM_MODEL.path}`);
     if (url.protocol !== "https:" || url.username || url.password) throw new Error("分离模型下载源必须使用无凭据的 HTTPS 地址");
     const downloadSignal = AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]);
-    const response = await fetch(url, { signal: downloadSignal, credentials: "omit" });
+    let response: Response;
+    try {
+        response = await fetch(url, { signal: downloadSignal, credentials: "omit" });
+    } catch (error) {
+        if (signal.aborted) throw signal.reason || error;
+        if (downloadSignal.aborted) throw new Error("分离模型下载超时，请检查网络后重试");
+        throw new Error("分离模型下载失败，请检查网络连接或模型镜像配置");
+    }
     if (!response.ok || !response.body) throw new Error(`分离模型下载失败（${response.status}）`);
     const reader = response.body.getReader();
     const bytes = new Uint8Array(AUDIO_STEM_MODEL.bytes);

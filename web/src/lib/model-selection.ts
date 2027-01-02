@@ -72,8 +72,8 @@ export function audioModelForConnection(config: AiConfig, explicit = "") {
  * 从连线新建音频节点时选模型：默认音频模型接得住当前输入就用它，
  * 否则改用第一个接得住的音频模型（例如图片连过来时改用豆包音频）。
  */
-export function audioModelForConnectionInput(config: AiConfig, input: ModelInputSummary) {
-    const preferred = audioModelForConnection(config);
+export function audioModelForConnectionInput(config: AiConfig, input: ModelInputSummary, preferredModel?: string) {
+    const preferred = String(preferredModel ?? audioModelForConnection(config)).trim();
     const requirements: ModelRequirements = { capability: "audio", input };
     if (preferred && !modelCompatibilityError(config, preferred, requirements)) return preferred;
     const candidates = config.audioModels?.length ? config.audioModels : selectableModelsByCapability(config, "audio");

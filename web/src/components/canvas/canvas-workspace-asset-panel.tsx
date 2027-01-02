@@ -39,9 +39,19 @@ async function insertPayloads(asset: Asset | OfficialAsset): Promise<InsertAsset
 
 function AssetThumbnail({ asset }: { asset: Asset | OfficialAsset }) {
     if ("mediaType" in asset) {
-        if (asset.mediaType === "video") return <CanvasWorkspaceVideoThumbnail coverStorageKey={asset.coverStorageKey} videoStorageKey={asset.coverStorageKey} />;
+        if (asset.mediaType === "video")
+            return (
+                <CanvasWorkspaceVideoThumbnail
+                    cover={asset.externalThumbnailUrl}
+                    coverStorageKey={asset.remote ? undefined : asset.coverStorageKey}
+                    videoStorageKey={asset.remote ? undefined : asset.coverStorageKey}
+                    videoUrl={asset.remote ? asset.externalUrl : undefined}
+                />
+            );
         const Icon = personalAssetIcon(asset.mediaType);
-        return asset.coverStorageKey ? <CachedResourceImage storageKey={asset.coverStorageKey} variant="thumbnail" alt="" className="size-full object-cover" fallback={<Icon />} /> : <Icon />;
+        const remoteCover = asset.remote ? asset.externalThumbnailUrl || asset.externalUrl : undefined;
+        const storageKey = asset.remote ? undefined : asset.coverStorageKey;
+        return remoteCover || storageKey ? <CachedResourceImage src={remoteCover} storageKey={storageKey} variant="thumbnail" alt="" className="size-full object-cover" fallback={<Icon />} /> : <Icon />;
     }
     if (asset.kind === "video") return <CanvasWorkspaceVideoThumbnail cover={asset.coverUrl && asset.coverUrl !== asset.data.url ? asset.coverUrl : undefined} videoStorageKey={asset.data.storageKey} videoUrl={asset.data.url} />;
     const Icon = personalAssetIcon(asset.kind);
