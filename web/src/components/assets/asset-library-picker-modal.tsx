@@ -166,6 +166,8 @@ type Props = {
     /** 官方素材在非项目场景下的主操作文案；画布与工作台使用各自准确的提示。 */
     officialActionLabel?: string;
     officialSelectionMessage?: string;
+    /** 当前调用方无法使用某些官方素材时给出明确原因并禁用主操作。 */
+    officialAssetDisabledReason?: (asset: OfficialAsset) => string | undefined;
     /** 调用方能处理 onConfirm 的 pickedItems 时设为 true：远端分页里不在本地缓存的素材也可选。 */
     acceptRemoteItems?: boolean;
     /** 远端条目不依赖本地缓存，仍需按调用方当前能力校验。 */
@@ -217,6 +219,7 @@ export function AssetLibraryPickerModal({
     allowOfficial = true,
     officialActionLabel,
     officialSelectionMessage = "已选择官方素材，将直接引用到画布",
+    officialAssetDisabledReason,
     acceptRemoteItems = false,
     remoteItemDisabledReason,
     mediaKinds = DEFAULT_MEDIA_KINDS,
@@ -496,6 +499,11 @@ export function AssetLibraryPickerModal({
 
     const handleOfficialImport = async (item: OfficialAsset) => {
         if (importingOfficialId || working) return;
+        const disabledReason = officialAssetDisabledReason?.(item);
+        if (disabledReason) {
+            setError(disabledReason);
+            return;
+        }
         if (item.remote && projectId) {
             setError("远程 GitHub 素材只支持在画布中直接使用");
             return;
@@ -954,7 +962,15 @@ export function AssetLibraryPickerModal({
                                         return imported ? (
                                             <PickerCard key={item.id} item={imported} selected={selected.has(imported.id)} onToggle={() => toggle(imported)} />
                                         ) : (
-                                            <OfficialPickerCard key={item.id} item={item} importing={importingOfficialId === item.id} onImport={() => void handleOfficialImport(item)} projectId={projectId} actionLabel={officialActionLabel} />
+                                            <OfficialPickerCard
+                                                key={item.id}
+                                                item={item}
+                                                importing={importingOfficialId === item.id}
+                                                onImport={() => void handleOfficialImport(item)}
+                                                projectId={projectId}
+                                                actionLabel={officialActionLabel}
+                                                disabledReason={officialAssetDisabledReason?.(item)}
+                                            />
                                         );
                                     })}
                                 </div>
@@ -1177,9 +1193,9 @@ export function pickerItemMediaKind(item: AssetLibraryPickerItem): AssetPickerMe
     return kind === "image" || kind === "video" || kind === "audio" || kind === "text" ? kind : undefined;
 }
 
-function OfficialPickerCard({ item, importing, onImport, projectId, actionLabel }: { item: OfficialAsset; importing: boolean; onImport: () => void; projectId?: string; actionLabel?: string }) {
+function OfficialPickerCard({ item, importing, onImport, projectId, actionLabel, disabledReason }: { item: OfficialAsset; importing: boolean; onImport: () => void; projectId?: string; actionLabel?: string; disabledReason?: string }) {
     return (
-        <AssetLibraryCard className="asset-picker-card relative">
+        <AssetLibraryCard className={cn("asset-picker-card relative", disabledReason && "opacity-60")}>
             <div className="assets-cover asset-picker-card-media">
                 <CachedResourceImage
                     eager
@@ -1206,10 +1222,16 @@ function OfficialPickerCard({ item, importing, onImport, projectId, actionLabel 
                         {item.licenseNote || item.usageNote}
                     </span>
                 ) : null}
+                {disabledReason ? (
+                    <span className="flex items-center gap-1">
+                        <Info className="size-3" />
+                        {disabledReason}
+                    </span>
+                ) : null}
             </div>
             <div className="flex gap-2 px-3 pb-3">
-                <Button type="primary" size="small" loading={importing} disabled={Boolean(item.remote && projectId)} onClick={onImport}>
-                    {actionLabel || (item.remote ? (projectId ? "请在画布中使用" : "选择并插入画布") : projectId ? "加入当前项目" : "加入素材库")}
+                <Button type="primary" size="small" loading={importing} disabled={Boolean(disabledReason) || Boolean(item.remote && projectId)} title={disabledReason} onClick={onImport}>
+                    {disabledReason ? "当前模型不兼容" : actionLabel || (item.remote ? (projectId ? "请在画布中使用" : "选择并插入画布") : projectId ? "加入当前项目" : "加入素材库")}
                 </Button>
             </div>
         </AssetLibraryCard>

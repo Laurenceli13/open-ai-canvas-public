@@ -32,6 +32,7 @@ const skillLibraryCategoriesChecksum = "sha256:skill-library-categories-v39-2026
 const builtinSkillTombstonesChecksum = "sha256:builtin-skill-tombstones-v40-20260927"
 const resourceThumbnailChecksum = "sha256:resource-thumbnail-v41-20260927"
 const officialAssetRemoteReferencePolicyChecksum = "sha256:official-asset-remote-reference-policy-v143"
+const officialAssetRemoteReferencePolicyOpenPoseChecksum = "sha256:official-asset-remote-reference-policy-openpose-v10"
 const workbenchToolsMigrationName = "workbench_tools_and_presets"
 const workbenchToolsMigrationChecksum = "sha256:workbench-tools-presets-v54-20261014"
 const legacyWorkbenchToolsMigrationChecksum = "sha256:workbench-tools-presets-v51-20261014"
@@ -893,6 +894,20 @@ func migrateOfficialAssetRemoteReferencePolicy(tx *gorm.DB) error {
 		UpdateColumn("remote_reference_policy", model.OfficialAssetRemoteReferencePolicyOnDemand).Error
 }
 
+// migrateOfficialAssetRemoteReferencePolicyOpenPose 允许图片创作在模型只接收文件字节时
+// 为 Open Pose 远程素材执行单次任务内的临时读取。文件仍不落盘、不进入资源库或缓存。
+func migrateOfficialAssetRemoteReferencePolicyOpenPose(tx *gorm.DB) error {
+	if !tx.Migrator().HasTable(&model.OfficialAsset{}) {
+		return nil
+	}
+	if err := ensureColumns(tx, &model.OfficialAsset{}, "RemoteReferencePolicy"); err != nil {
+		return err
+	}
+	return tx.Model(&model.OfficialAsset{}).
+		Where("source_name LIKE ? OR usage_note LIKE ?", "Open Pose & Costume%", "%按需远程加载%").
+		UpdateColumn("remote_reference_policy", model.OfficialAssetRemoteReferencePolicyOnDemand).Error
+}
+
 var yingceSchemaMigrations = []migration{
 	{version: 1, name: "official_assets", checksum: "sha256:official-assets-v61-20261026", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.OfficialAsset{}, &model.OfficialAssetImport{}) }},
 	{version: 2, name: "official_asset_recommendations", checksum: "sha256:official-asset-recommendations-v62-20261027", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.OfficialAssetRecommendation{}) }},
@@ -905,6 +920,7 @@ var yingceSchemaMigrations = []migration{
 	{version: 7, name: "official_asset_taxonomy", checksum: "sha256:yingce-official-asset-taxonomy-v1", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.OfficialAsset{}) }},
 	{version: 8, name: "voice_provider_bindings", checksum: "sha256:yingce-voice-provider-bindings-v1", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.VoiceProviderBinding{}) }},
 	{version: 9, name: "official_asset_remote_reference_policy", checksum: officialAssetRemoteReferencePolicyChecksum, apply: migrateOfficialAssetRemoteReferencePolicy},
+	{version: 10, name: "official_asset_remote_reference_policy_openpose", checksum: officialAssetRemoteReferencePolicyOpenPoseChecksum, apply: migrateOfficialAssetRemoteReferencePolicyOpenPose},
 }
 
 // migrateDramaCastVoiceLooks 为短剧设定补角色声音（声音库条目与样本音频）和造型（所属角色、造型名、默认适用章节）。

@@ -13,6 +13,7 @@ export type WorkbenchReferenceSnapshot = WorkbenchReferenceSource & {
 
 export type WorkbenchOfficialReference = {
     officialAssetId?: string;
+    name?: string;
     officialRemote?: boolean;
     remoteReferencePolicy?: OfficialAssetRemoteReferencePolicy;
     resourceId?: string;
@@ -27,9 +28,21 @@ export function modelProtocolAcceptsRemoteReferenceURL(interfaceType?: string) {
 }
 
 export function officialReferenceCompatibilityError(references: ReadonlyArray<WorkbenchOfficialReference>, interfaceType?: string) {
-    const restricted = references.find((reference) => reference.officialAssetId && reference.officialRemote && (reference.remoteReferencePolicy || "url_only") === "url_only");
-    if (!restricted || modelProtocolAcceptsRemoteReferenceURL(interfaceType)) return undefined;
-    return "当前模型需要读取图片文件，不能使用仅支持远程 URL 的官方素材，请更换支持图片 URL 的模型";
+    const restricted = references.filter((reference) => reference.officialAssetId && reference.officialRemote && (reference.remoteReferencePolicy || "url_only") === "url_only");
+    if (!restricted.length || modelProtocolAcceptsRemoteReferenceURL(interfaceType)) return undefined;
+    const names = restricted.map((reference) => reference.name?.trim()).filter((name): name is string => Boolean(name));
+    const subject = names.length
+        ? `${names
+              .slice(0, 3)
+              .map((name) => `“${name}”`)
+              .join("")}${names.length > 3 ? `等 ${names.length} 个素材` : ""}`
+        : "所选官方素材";
+    return `${subject}仅支持远程 URL，当前模型需要读取图片文件。请移除不兼容素材或更换支持图片 URL 的模型`;
+}
+
+export function officialAssetRemoteReferenceDisabledReason(asset: { remote: boolean; remoteReferencePolicy?: OfficialAssetRemoteReferencePolicy }, supportsRemoteURL: boolean) {
+    if (!asset.remote || (asset.remoteReferencePolicy || "url_only") !== "url_only" || supportsRemoteURL) return undefined;
+    return "当前模型需要读取图片文件，请先选择支持图片 URL 的模型";
 }
 
 export function workbenchReferenceHasSource(reference: { resourceId?: string; officialAssetId?: string }) {

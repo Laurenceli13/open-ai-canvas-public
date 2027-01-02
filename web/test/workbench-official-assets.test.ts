@@ -5,7 +5,7 @@ import type { OfficialAsset } from "@/services/api/official-assets";
 import type { WorkbenchTool } from "@/services/api/workbench";
 import { pickedResource } from "../src/pages/workbench/workbench-asset-picker";
 import { missingWorkbenchInput } from "../src/pages/workbench/workbench-input";
-import { officialReferenceCompatibilityError, workbenchReferenceSnapshot } from "../src/pages/workbench/workbench-official-references";
+import { officialAssetRemoteReferenceDisabledReason, officialReferenceCompatibilityError, workbenchReferenceSnapshot } from "../src/pages/workbench/workbench-official-references";
 
 describe("official workbench references", () => {
     test("maps a remote official image to an official reference without uploading it", async () => {
@@ -97,10 +97,18 @@ describe("official workbench references", () => {
         });
     });
 
-    test("allows DEEYU on-demand images on byte protocols but restricts OpenPose to URL protocols", () => {
+    test("allows on-demand official images on byte protocols but restricts URL-only official images", () => {
         expect(officialReferenceCompatibilityError([{ officialAssetId: "deeyu-1", officialRemote: true, remoteReferencePolicy: "on_demand" }], "openai-image")).toBeUndefined();
-        expect(officialReferenceCompatibilityError([{ officialAssetId: "openpose-1", officialRemote: true, remoteReferencePolicy: "url_only" }], "openai-image")).toContain("仅支持远程 URL");
+        expect(officialReferenceCompatibilityError([{ officialAssetId: "openpose-1", name: "Open Pose · 人物形象 · faa41cb8657", officialRemote: true, remoteReferencePolicy: "url_only" }], "openai-image")).toContain(
+            "“Open Pose · 人物形象 · faa41cb8657”仅支持远程 URL",
+        );
         expect(officialReferenceCompatibilityError([{ officialAssetId: "openpose-1", officialRemote: true, remoteReferencePolicy: "url_only" }], "grok-image")).toBeUndefined();
+    });
+
+    test("disables URL-only official cards when the selected model cannot receive remote URLs", () => {
+        expect(officialAssetRemoteReferenceDisabledReason({ remote: true, remoteReferencePolicy: "on_demand" }, false)).toBeUndefined();
+        expect(officialAssetRemoteReferenceDisabledReason({ remote: true, remoteReferencePolicy: "url_only" }, true)).toBeUndefined();
+        expect(officialAssetRemoteReferenceDisabledReason({ remote: true, remoteReferencePolicy: "url_only" }, false)).toContain("当前模型需要读取图片文件");
     });
 
     test("treats official assets as satisfying required workbench slots", () => {

@@ -198,7 +198,7 @@ description: 信封、错误码与 OpenAPI
 
 官方素材支持 `primaryCategory`、`secondaryCategory` 两级分类筛选；列表响应同时返回 `primaryCategoryCounts`、`secondaryCategoryCounts`，其中二级计数会随已选一级分类收窄。同步素材按“统一素材一级分类 → 上游细分分类”写入两级分类，Open Pose 的写实服装与动漫服装会分别归入对应一级分类；管理员新建或编辑时也可手动维护，留空分别回退为“其他素材”和“其他”。
 
-远程官方素材额外返回 `remoteReferencePolicy`。`url_only` 只允许把登记的远程地址交给支持公网图片 URL 的模型，后端不读取图片字节；`on_demand` 允许在任务执行时为必须接收文件的协议临时读取到内存，但不落盘、不写入资源库或缓存。新来源和未知来源默认 `url_only`，DEEYU 同步为 `on_demand`，Open Pose & Costume 保持 `url_only`。
+远程官方素材额外返回 `remoteReferencePolicy`。`url_only` 只允许把登记的远程地址交给支持公网图片 URL 的模型，后端不读取图片字节；`on_demand` 允许在任务执行时为必须接收文件的协议临时读取到内存，但不落盘、不写入资源库或缓存。新来源和未知来源默认 `url_only`，DEEYU 与 Open Pose & Costume 同步为 `on_demand`。
 
 ## 系统更新来源
 

@@ -7,6 +7,7 @@ import type { OfficialAssetRemoteReferencePolicy } from "@/services/api/official
 import { resolveWorkbenchResourceURL } from "@/services/api/workbench";
 import { getImageBlob, uploadImage } from "@/services/image-storage";
 import { useAssetStore, type Asset } from "@/stores/use-asset-store";
+import { officialAssetRemoteReferenceDisabledReason } from "./workbench-official-references";
 
 const CATEGORY_LABELS: Record<string, string> = { all: "全部素材", ...ASSET_CATEGORY_LABELS };
 
@@ -81,6 +82,7 @@ export function WorkbenchAssetPicker({
     maxCount,
     slotName,
     allowOfficial = false,
+    remoteReferenceURLSupported = false,
     onClose,
     onPick,
 }: {
@@ -89,6 +91,7 @@ export function WorkbenchAssetPicker({
     maxCount: number;
     slotName?: string;
     allowOfficial?: boolean;
+    remoteReferenceURLSupported?: boolean;
     onClose: () => void;
     onPick: (assets: PickedWorkbenchAsset[]) => void;
 }) {
@@ -117,6 +120,7 @@ export function WorkbenchAssetPicker({
             allowOfficial={allowOfficial}
             officialActionLabel="选择为参考素材"
             officialSelectionMessage="已选择官方素材，将作为参考图片"
+            officialAssetDisabledReason={(asset) => officialAssetRemoteReferenceDisabledReason(asset, remoteReferenceURLSupported)}
             remoteKind={onlyImages ? "image" : undefined}
             remoteItemDisabledReason={(asset) => disabledReason(asset, accept)}
             mediaKinds={[...accept]}

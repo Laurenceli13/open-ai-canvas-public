@@ -242,7 +242,7 @@ func defaultOpenPoseCostumeFeeds() []GitHubAssetFeed {
 			SourceName:            "Open Pose & Costume",
 			LicenseNote:           licenseNote,
 			UsageNote:             usageNote,
-			RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyURLOnly,
+			RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyOnDemand,
 		})
 	}
 	return result
@@ -306,7 +306,7 @@ func normalizeGitHubAssetSource(value GitHubAssetSource) (GitHubAssetSource, err
 		feed.RemoteReferencePolicy = strings.TrimSpace(feed.RemoteReferencePolicy)
 		if feed.RemoteReferencePolicy == "" {
 			if feed.Format == githubGalleryFormatOpenPoseCostume || feed.RepoURL == defaultOpenPoseCostumeRepoURL || strings.Contains(feed.SourceName, "Open Pose & Costume") {
-				feed.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyURLOnly
+				feed.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyOnDemand
 			} else if isDefaultDeeyuFeed(*feed) || strings.Contains(feed.UsageNote, "远程按需引用") {
 				feed.RemoteReferencePolicy = model.OfficialAssetRemoteReferencePolicyOnDemand
 			} else if sourcePolicyExplicit {

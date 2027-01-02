@@ -79,7 +79,7 @@ func TestDefaultGitHubSourceContainsDeeyuAndOpenPoseFeeds(t *testing.T) {
 		}
 		if feed.Format == githubGalleryFormatOpenPoseCostume {
 			openPoseFeeds++
-			if feed.RepoURL != defaultOpenPoseCostumeRepoURL || feed.SourceName != "Open Pose & Costume" || feed.RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyURLOnly {
+			if feed.RepoURL != defaultOpenPoseCostumeRepoURL || feed.SourceName != "Open Pose & Costume" || feed.RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyOnDemand {
 				t.Fatalf("open pose feed metadata = %#v", feed)
 			}
 		} else if feed.RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyOnDemand {
@@ -130,7 +130,7 @@ func TestNormalizeLegacyDeeyuSourceInfersOnDemandPolicy(t *testing.T) {
 	}
 }
 
-func TestNormalizeOpenPoseFeedNeverInheritsOnDemandPolicy(t *testing.T) {
+func TestNormalizeOpenPoseFeedDefaultsOnDemandPolicy(t *testing.T) {
 	source, err := normalizeGitHubAssetSource(GitHubAssetSource{
 		Name: "AI 参考图库合集", RepoURL: defaultGitHubAssetRepoURL,
 		RemoteReferencePolicy: model.OfficialAssetRemoteReferencePolicyOnDemand,
@@ -143,8 +143,8 @@ func TestNormalizeOpenPoseFeedNeverInheritsOnDemandPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if source.Feeds[0].RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyURLOnly {
-		t.Fatalf("open pose inherited unsafe policy: %#v", source.Feeds[0])
+	if source.Feeds[0].RemoteReferencePolicy != model.OfficialAssetRemoteReferencePolicyOnDemand {
+		t.Fatalf("open pose policy = %#v", source.Feeds[0])
 	}
 }
 

@@ -102,7 +102,7 @@ const OPEN_POSE_COSTUME_FEEDS: GitHubAssetFeed[] = [
         sourceName: "Open Pose & Costume",
         licenseNote: OPEN_POSE_COSTUME_LICENSE_NOTE,
         usageNote: OPEN_POSE_COSTUME_USAGE_NOTE,
-        remoteReferencePolicy: "url_only",
+        remoteReferencePolicy: "on_demand",
     },
     {
         id: "open-pose-costume",
@@ -115,7 +115,7 @@ const OPEN_POSE_COSTUME_FEEDS: GitHubAssetFeed[] = [
         sourceName: "Open Pose & Costume",
         licenseNote: OPEN_POSE_COSTUME_LICENSE_NOTE,
         usageNote: OPEN_POSE_COSTUME_USAGE_NOTE,
-        remoteReferencePolicy: "url_only",
+        remoteReferencePolicy: "on_demand",
     },
     {
         id: "open-pose-character",
@@ -128,7 +128,7 @@ const OPEN_POSE_COSTUME_FEEDS: GitHubAssetFeed[] = [
         sourceName: "Open Pose & Costume",
         licenseNote: OPEN_POSE_COSTUME_LICENSE_NOTE,
         usageNote: OPEN_POSE_COSTUME_USAGE_NOTE,
-        remoteReferencePolicy: "url_only",
+        remoteReferencePolicy: "on_demand",
     },
 ];
 

@@ -62,7 +62,7 @@ import {
 import { ChoiceChips, ComposerFooter, ComposerSection, CountStepper, PromptSection, ReferenceSection, SceneSection, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
 import { WorkbenchGallery, type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
 import { missingWorkbenchInput, workbenchPromptRequired, workbenchVideoOperation } from "./workbench-input";
-import { officialReferenceCompatibilityError, workbenchReferenceHasSource, workbenchReferenceSnapshot } from "./workbench-official-references";
+import { modelProtocolAcceptsRemoteReferenceURL, officialReferenceCompatibilityError, workbenchReferenceHasSource, workbenchReferenceSnapshot } from "./workbench-official-references";
 import { isModelIdLike, WORKBENCH_INSPIRATIONS, WORKBENCH_SPEC_TIPS, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
 import { SceneLibraryModal } from "./workbench-scene-library";
 import { WorkbenchViewer } from "./workbench-viewer";
@@ -1849,6 +1849,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     <WorkbenchAssetPicker
                         open
                         allowOfficial={kind === "image"}
+                        remoteReferenceURLSupported={modelProtocolAcceptsRemoteReferenceURL(selectedInterfaceType)}
                         accept={(() => {
                             const slot = tool?.inputContract?.slots.find((item) => item.key === assetPicker.slotKey);
                             if (slot) return slot.mediaTypes;
